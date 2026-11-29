@@ -46,3 +46,21 @@
 @media(max-width:440px){.bd-dates{padding:14px;gap:12px}.bd-dates strong{font-size:13px}.bd-balance strong{font-size:22px}}
 
 .booking-detail-page>.customer-account:not(.ca-booking-intro){padding-top:0}.ca-booking-intro .ca-header{margin-bottom:12px}
+
+.ca-voucher{padding:22px 0;border-top:1px solid var(--ca-rule)}.ca-voucher h3{font-weight:600;font-size:16px;margin:12px 0 4px}.ca-voucher .ca-actions{justify-content:flex-start;margin-top:12px}
+.ca-modal-overlay{--ca-surface:#fff;--ca-ink:#241c18;--ca-muted:#71675e;--ca-rule:#e6ded4;--ca-accent:#a64729;position:fixed;inset:0;z-index:80;background:rgba(36,28,24,.52);display:flex;align-items:center;justify-content:center;padding:20px}
+.ca-modal{width:min(100%,480px);background:var(--ca-surface);color:var(--ca-ink);border:1px solid var(--ca-rule);border-radius:14px;padding:28px;box-shadow:0 24px 70px rgba(0,0,0,.22);font-size:15px;line-height:1.6}
+.ca-modal-eyebrow{font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--ca-accent);font-weight:700;margin:0 0 10px}
+.ca-modal h2{font-family:Georgia,serif;font-size:26px;line-height:1.35;margin:0 0 12px;font-weight:600}
+.ca-modal p{font-size:14px;color:var(--ca-muted);line-height:1.65;margin:0 0 16px}
+.ca-modal .ca-alert{margin:0 0 16px}
+.ca-modal-actions{display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;margin-top:20px}
+.ca-modal button:disabled{opacity:.5;cursor:not-allowed}.ca-modal button:focus-visible{outline:2px solid var(--ca-accent);outline-offset:4px}
+@media(max-width:440px){.ca-modal{padding:22px;border-radius:12px}.ca-modal h2{font-size:22px}.ca-modal-actions .ca-button{flex:1}}
+
+.ca-account-upgrade{display:flex;justify-content:space-between;align-items:center;gap:24px;margin-bottom:20px}
+.ca-account-upgrade h2{font-size:18px;font-weight:600;margin-bottom:6px}
+.ca-account-upgrade p{margin:0}
+.ca-account-upgrade .ca-alert{margin:10px 0 0}
+.ca-account-upgrade .ca-button{flex-shrink:0}
+@media(max-width:600px){.ca-account-upgrade{flex-direction:column;align-items:flex-start;gap:14px}.ca-account-upgrade .ca-button{width:100%}}

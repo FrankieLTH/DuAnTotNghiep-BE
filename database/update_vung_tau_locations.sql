@@ -2,7 +2,7 @@
 -- Safe to run more than once; keeps apartment IDs and all booking relationships.
 SET NAMES utf8mb4;
 
-UPDATE apartment
+UPDATE apartments
 SET
   name = CASE id
     WHEN 1 THEN 'Đồi Bông Gòn - CN1: Hải Đăng'
@@ -30,6 +30,21 @@ SET
     'Riverside Cầu Giấy', 'Đồi Bông Gòn - CN1: Thiền Môn'),
     'Old Quarter Hoàn Kiếm', 'Đồi Bông Gòn - CN2: Triền Núi'),
     'Sunshine Villa Phố Cổ', 'Đồi Bông Gòn - CN1: Hải Đăng');
+
+-- Staff display names follow the Vũng Tàu branches. Emails stay unchanged
+-- because they are the manager login identifiers.
+UPDATE staff
+SET full_name = CASE email
+  WHEN 'manager.badinh@homestay.vn' THEN 'Trần Quản Lý Hải Đăng'
+  WHEN 'manager.caugiay@homestay.vn' THEN 'Lê Quản Lý Thiền Môn'
+  WHEN 'manager.hoankiem@homestay.vn' THEN 'Phạm Quản Lý Triền Núi'
+  ELSE full_name
+END
+WHERE email IN (
+  'manager.badinh@homestay.vn',
+  'manager.caugiay@homestay.vn',
+  'manager.hoankiem@homestay.vn'
+);
 
 UPDATE bookings
 SET stay_reason = CASE

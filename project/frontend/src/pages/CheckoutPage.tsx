@@ -1,5 +1,5 @@
 import { paymentService } from '../services/paymentService';
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
 import { FixedTopBookingBar } from '../components/ui/FixedTopBookingBar';
@@ -248,11 +248,6 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   const [bookerError, setBookerError] = useState<string | null>(null);
   const [accountProfile, setAccountProfile] = useState<CustomerProfile | null>(null);
   const [checkingAccount, setCheckingAccount] = useState(() => !!getCustomerToken('account'));
-  const [accountLoginOpen, setAccountLoginOpen] = useState(false);
-  const [accountEmail, setAccountEmail] = useState(draft.booker.email || '');
-  const [accountPassword, setAccountPassword] = useState('');
-  const [accountBusy, setAccountBusy] = useState(false);
-  const [accountError, setAccountError] = useState<string | null>(null);
 
   useEffect(() => {
     const scope = !bookingData?.server_booking_id && getCustomerToken('account')
@@ -271,29 +266,27 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
     return () => { active = false; };
   }, []);
 
-  const handleAccountLogin = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setAccountError(null);
-    setAccountBusy(true);
-    try {
-      const { customer } = await customerService.login(accountEmail, accountPassword);
-      setAccountProfile(customer);
-      setBookerName(customer.full_name);
-      setBookerEmail(customer.email);
-      setBookerPhone(customer.phone || '');
-      setBookingScope('account');
-      setEmailVerified(true);
-      setOtpSent(false);
-      setOtpCode('');
-      setOtpError(null);
-      setAccountPassword('');
-      setAccountLoginOpen(false);
-    } catch (error) { setAccountError(customerError(error)); }
-    finally { setAccountBusy(false); }
-  };
-
   // Danh sách slot người đi cùng (khởi tạo đầy đủ cả người lớn và trẻ em)
   const [slots, setSlots] = useState<BookingGuestSlot[]>(() => buildInitialSlots(draft));
+
+  // Tài khoản đã đăng nhập: điền sẵn danh tính của người đặt vào slot đầu tiên.
+  // Chỉ điền khi slot còn trống để không ghi đè thông tin khách đã sửa tay.
+  useEffect(() => {
+    if (!accountProfile || !isStaying) return;
+    setSlots(previous => {
+      if (!previous.length) return previous;
+      const first = previous[0];
+      if (first.date_of_birth && first.id_number) return previous;
+      return previous.map((slot, index) => index === 0 ? {
+        ...slot,
+        full_name: slot.full_name || accountProfile.full_name,
+        date_of_birth: slot.date_of_birth || accountProfile.date_of_birth || '',
+        id_type: accountProfile.id_type || slot.id_type,
+        id_number: slot.id_number || accountProfile.id_number || '',
+        is_booker: true,
+      } : slot);
+    });
+  }, [accountProfile, isStaying]);
 
   const [guestDraftNotice, setGuestDraftNotice] = useState('');
   useEffect(() => {
@@ -326,6 +319,11 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   // Thanh toán
 
   const [isProcessingPayment, setIsProcessingPayment] = useState(false);
+  const [voucherCode, setVoucherCode] = useState('');
+  const [voucherInfo, setVoucherInfo] = useState<{ code: string; title: string; discount_amount: number } | null>(null);
+  const [voucherError, setVoucherError] = useState<string | null>(null);
+  const [voucherBusy, setVoucherBusy] = useState(false);
+  const voucherAutoTried = useRef(false);
 
   // Hết hạn giữ phòng
   const [holdExpiredModal, setHoldExpiredModal] = useState(false);
@@ -378,10 +376,77 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
         if (!bookerPhone.trim() && profile.phone) setBookerPhone(profile.phone);
         if (profile.email) setBookerEmail(profile.email);
       }
-      setBookingScope('lookup'); setEmailVerified(true);
+      if (data.scope === 'account' && profile) setAccountProfile(profile);
+      else setAccountProfile(null);
+      setBookingScope(data.scope); setEmailVerified(true);
     }
     catch (error) { setOtpError(customerError(error)); }
   };
+
+  const applyVoucherCode = async (rawCode?: string) => {
+    const code = (rawCode ?? voucherCode).trim().toUpperCase();
+    if (!code) { setVoucherError('Vui lòng nhập mã giảm giá.'); return; }
+    if (!draft.server_booking_id) { setVoucherError('Vui lòng hoàn tất thông tin đặt phòng trước khi áp dụng mã.'); return; }
+    setVoucherBusy(true); setVoucherError(null);
+    try {
+      const res = await customerService.applyBookingVoucher(draft.server_booking_id, code, bookingScope);
+      setVoucherInfo({
+        code: res.voucher?.code || code,
+        title: res.voucher?.title || code,
+        discount_amount: Number(res.discount_amount || 0),
+      });
+      setVoucherCode(res.voucher?.code || code);
+      setDraft(prev => {
+        const next: BookingDraft = {
+          ...prev,
+          total_price: Number(res.total_price),
+          remaining_amount: Number(res.total_price),
+          discount_amount: Number(res.discount_amount || 0),
+        };
+        onDraftChange?.(next);
+        return next;
+      });
+      sessionStorage.removeItem('pending_voucher_code');
+    } catch (error) { setVoucherError(customerError(error)); }
+    finally { setVoucherBusy(false); }
+  };
+
+  const removeVoucher = async () => {
+    if (!draft.server_booking_id) return;
+    setVoucherBusy(true); setVoucherError(null);
+    try {
+      const res = await customerService.removeBookingVoucher(draft.server_booking_id, bookingScope);
+      setVoucherInfo(null); setVoucherCode('');
+      setDraft(prev => {
+        const next: BookingDraft = {
+          ...prev,
+          total_price: Number(res.total_price),
+          remaining_amount: Number(res.total_price),
+          discount_amount: 0,
+        };
+        onDraftChange?.(next);
+        return next;
+      });
+    } catch (error) { setVoucherError(customerError(error)); }
+    finally { setVoucherBusy(false); }
+  };
+
+  useEffect(() => { voucherAutoTried.current = false; }, [draft.server_booking_id]);
+  useEffect(() => {
+    if (currentStage !== 'payment' || !draft.server_booking_id || voucherAutoTried.current) return;
+    const pending = sessionStorage.getItem('pending_voucher_code');
+    if (!pending) return;
+    voucherAutoTried.current = true;
+    setVoucherCode(pending);
+    void applyVoucherCode(pending);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentStage, draft.server_booking_id]);
+  useEffect(() => {
+    if (currentStage !== 'payment' || voucherInfo) return;
+    if (Number(draft.discount_amount) > 0) {
+      setVoucherInfo({ code: 'VOUCHER', title: 'Mã giảm giá đã áp dụng', discount_amount: Number(draft.discount_amount) });
+    }
+  }, [currentStage, draft.discount_amount, voucherInfo]);
 
   // Xác nhận thông tin người đặt
   const handleBookerSubmit = async (e: React.FormEvent) => {
@@ -789,25 +854,8 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                     <span className="block mt-1">Thông tin liên hệ đã được điền từ tài khoản. Bạn không cần xác thực OTP lần nữa.</span>
                   </div>
                 ) : !draft.server_booking_id && (
-                  <div className="rounded-xl border border-[#E2DDD5] bg-[#F8F6F0] px-4 py-3 text-xs">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-[#1A1615] font-semibold">Đã có tài khoản? Đăng nhập để tự điền thông tin và bỏ qua OTP.</span>
-                      <button type="button" className="font-bold text-[#9E472A] underline" onClick={() => { setAccountLoginOpen(value => !value); setAccountError(null); }}>
-                        {accountLoginOpen ? 'Đóng đăng nhập' : 'Đăng nhập tài khoản'}
-                      </button>
-                    </div>
-                    {accountLoginOpen && (
-                      <form onSubmit={handleAccountLogin} className="mt-3 grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-2 items-end">
-                        <label className="font-semibold">Email tài khoản
-                          <input type="email" required autoComplete="username" value={accountEmail} onChange={event => setAccountEmail(event.target.value)} className="mt-1 w-full rounded-lg border border-[#D0C8BC] bg-white px-3 py-2" />
-                        </label>
-                        <label className="font-semibold">Mật khẩu
-                          <input type="password" required autoComplete="current-password" value={accountPassword} onChange={event => setAccountPassword(event.target.value)} className="mt-1 w-full rounded-lg border border-[#D0C8BC] bg-white px-3 py-2" />
-                        </label>
-                        <button type="submit" disabled={accountBusy} className="rounded-lg bg-[#9E472A] px-4 py-2 text-white font-bold disabled:opacity-50">{accountBusy ? 'Đang đăng nhập…' : 'Đăng nhập'}</button>
-                        {accountError && <p className="sm:col-span-3 text-[#A83232]" role="alert">{accountError}</p>}
-                      </form>
-                    )}
+                  <div className="rounded-xl border border-[#E2DDD5] bg-[#F8F6F0] px-4 py-3 text-xs text-[#1A1615]">
+                    <strong>Đã có tài khoản?</strong> Chỉ cần nhập đúng email và xác thực OTP. Hệ thống sẽ tự nhận diện tài khoản và điền sẵn thông tin đã lưu; không cần mật khẩu.
                   </div>
                 )}
 
@@ -1481,6 +1529,52 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                         💡 Hệ thống PayOS tự động xác thực giao dịch trong 3-5 giây và cấp mã mở cửa ngay lập tức.
                       </p>
                     </div>
+                  </div>
+
+                  <div className="rounded-xl border border-[#E2DDD5] bg-[#FAF8F5] p-4 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-bold text-[#1A1615]">Mã giảm giá</span>
+                      {voucherInfo && (
+                        <span className="text-xs font-semibold text-[#2A694E]">
+                          Đã áp dụng {voucherInfo.code}
+                        </span>
+                      )}
+                    </div>
+                    {voucherInfo ? (
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="text-xs text-[#736B63]">
+                          {voucherInfo.title} · giảm <strong className="text-[#9E472A]">{voucherInfo.discount_amount.toLocaleString('vi-VN')}đ</strong>
+                        </span>
+                        <Button variant="ghost" size="sm" type="button" onClick={removeVoucher} disabled={voucherBusy}>
+                          Bỏ mã
+                        </Button>
+                      </div>
+                    ) : (
+                      <div className="flex flex-col sm:flex-row gap-2">
+                        <input
+                          type="text"
+                          value={voucherCode}
+                          onChange={(e) => { setVoucherCode(e.target.value.toUpperCase()); setVoucherError(null); }}
+                          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void applyVoucherCode(); } }}
+                          placeholder="Nhập mã, ví dụ WELCOME10"
+                          disabled={voucherBusy || isProcessingPayment}
+                          className="flex-1 min-w-0 rounded-xl border border-[#DCD6CC] bg-white px-3 py-2 text-sm text-[#1A1615] outline-none focus:border-[#9E472A] font-mono"
+                        />
+                        <Button variant="outline" size="sm" type="button" onClick={() => void applyVoucherCode()} disabled={voucherBusy || !voucherCode.trim()}>
+                          {voucherBusy ? 'Đang áp dụng…' : 'Áp dụng'}
+                        </Button>
+                      </div>
+                    )}
+                    {voucherError && (
+                      <p role="alert" className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg p-2">
+                        {voucherError}
+                      </p>
+                    )}
+                    {!voucherInfo && (
+                      <p className="text-[11px] text-[#8C7A70]">
+                        Mã hợp lệ sẽ được kiểm tra lại theo thời hạn, lượt dùng và giá trị đơn tối thiểu.
+                      </p>
+                    )}
                   </div>
 
                   {saveError && <p role="alert" className="text-sm text-red-700 bg-red-50 p-3 rounded-xl border border-red-200">{saveError}</p>}

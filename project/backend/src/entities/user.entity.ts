@@ -65,6 +65,15 @@ export class Customer {
   @Column({ nullable: true })
   phone: string;
 
+  @Column({ type: 'date', nullable: true })
+  date_of_birth: string | null;
+
+  @Column({ type: 'enum', enum: ['cccd', 'passport'], nullable: true })
+  id_type: 'cccd' | 'passport' | null;
+
+  @Column({ nullable: true })
+  id_number: string | null;
+
   @Column({ nullable: true, select: false })
   password_hash: string;
 

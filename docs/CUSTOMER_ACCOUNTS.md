@@ -1,40 +1,68 @@
-# Tài khoản khách hàng và tra cứu đặt phòng
+# Tài khoản khách hàng không mật khẩu
 
-Bản cập nhật dùng chung `/tra-cuu` cho khách vãng lai và khách có tài khoản. Các URL `/account` và `/booking-lookup` vẫn được nhận diện.
+Cập nhật: 2026-11-29. Luồng này thay thế đăng nhập/đăng ký bằng mật khẩu phía khách.
 
-- Khách vãng lai: xác thực email bằng OTP rồi tra cứu các booking thuộc email đó, không cần mật khẩu.
-- Tài khoản: đăng ký, xác minh mã email, đăng nhập bằng mật khẩu, quên/đổi mật khẩu và sửa hồ sơ.
-- Đơn đang đặt được lưu sau bước người đặt; có thể tiếp tục khai báo khách hoặc thanh toán trên trang `/tra-cuu/don/:id` mà không tạo đơn trùng.
-- Cả hai phiên đã xác thực được gửi yêu cầu hủy/hoàn; admin duyệt hoặc từ chối. Duyệt hủy mới thay đổi trạng thái đơn. Duyệt hoàn chưa đồng nghĩa đã chuyển tiền.
-- Quyền truy cập booking và mã vào cửa được kiểm tra ở backend. Phiên tra cứu và phiên tài khoản được lưu riêng.
+## Luồng chính
 
-## Cấu hình và dữ liệu
+- Khách nhập email đã dùng để đặt phòng; hệ thống gửi OTP 6 số qua email.
+- OTP xác thực xong:
+  - email đã có tài khoản → mở phiên tài khoản;
+  - email chưa có tài khoản → mở phiên tra cứu, chỉ xem được các đơn thuộc email đó.
+- Không có mật khẩu khách hàng. Mật khẩu STAFF/admin vẫn giữ nguyên và tách biệt.
+- Tài khoản khách được tạo sau khi đơn đầu tiên đã thanh toán, qua popup “Bạn có muốn đăng ký tài khoản luôn không?”.
+- Nếu khách đã bỏ qua popup, trang tra cứu vẫn hiện thẻ **“Tạo tài khoản từ đơn đã thanh toán”** ở chế độ lookup để tạo sau, không cần thanh toán lại.
+- Tài khoản luôn thuộc về **người đặt** (booker), kể cả khi đặt hộ người khác. Nếu người đặt không lưu trú, ngày sinh/giấy tờ để trống và họ tự điền trong hồ sơ.
 
-Giữ file `project/backend/.env` riêng trên máy, tham khảo `.env.example`. Cần cấu hình `DB_*`, `REDIS_URL`, `JWT_SECRET` và `SMTP_HOST/PORT/SECURE/USER/PASS/FROM`. Với Gmail: `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=587`, `SMTP_SECURE=false`, cùng tài khoản và mật khẩu ứng dụng của bạn. Không commit mật khẩu SMTP.
+## Trang tài khoản
 
-Với database hiện có, chạy tại `project/backend`:
+`/tra-cuu` (và `/account`) dùng chung một trang:
+
+1. **Đơn đặt phòng** — danh sách, lọc trạng thái, mở chi tiết, tiếp tục thanh toán.
+2. **Ưu đãi** — các voucher đang chạy từ `GET /api/customer/vouchers`; bấm “Dùng cho đơn mới” lưu mã cho checkout.
+3. **Thông tin cá nhân** — họ tên, email chỉ đọc, số điện thoại, ngày sinh, loại giấy tờ, số giấy tờ.
+
+Khi đã đăng nhập, checkout tự điền họ tên, email, số điện thoại, ngày sinh và giấy tờ vào người đặt/slot đầu tiên nếu còn trống. Khách vẫn sửa được.
+
+## API
+
+| Method | Endpoint | Quyền | Ghi chú |
+|---|---|---|---|
+| POST | `/api/customer/auth/otp/request` | public | `purpose`: `lookup` hoặc `booking` |
+| POST | `/api/customer/auth/otp/verify` | public | Tự trả scope `account` nếu email đã kích hoạt |
+| POST | `/api/customer/account/activate` | lookup/account | Body `{ booking_id }`; đơn phải đã có payment `paid` |
+| GET | `/api/customer/me` | lookup/account | Trả profile + `has_account` + giấy tờ |
+| PUT | `/api/customer/me` | account | Cập nhật hồ sơ; không có mật khẩu |
+
+Các endpoint mật khẩu cũ `/api/customer/auth/login|register|forgot-password|reset-password|change-password|...` đã bị xoá.
+
+## Database
+
+Chạy một lần trên database hiện có:
 
 ```powershell
-npm run db:customer-management
+mysql -u <user> -p <database> < database/add_customer_identity.sql
 ```
 
-Migration bổ sung các cột cần thiết vào bảng hiện có. Yêu cầu và phản hồi gắn với `BOOKINGS.checkout_data.requests`; hoàn tiền dùng `refunds`, nhật ký dùng `Audit_logs`. Các bản ghi trong bảng cũ `booking_requests` được sao chép đầy đủ trước khi bỏ bảng thêm; không tạo thêm bảng yêu cầu. `refunds.payment_id` cho phép NULL với khoản thu qua sổ giao dịch `TRANSACTION`; `booking_id` vẫn bắt buộc. Không reset dữ liệu.
+Script thêm 3 cột nullable vào bảng `customer`: `date_of_birth`, `id_type`, `id_number`. Không đổi bảng khác, chạy lại an toàn.
 
 ## Kiểm tra
 
 ```powershell
-# Tại project/backend: test bằng dữ liệu giả riêng, email được chặn và thu trong bộ nhớ.
-npm run test:customer
+# Tại project/backend
+npm run test:account
+npm run test:review
+npm run test:voucher
+npm run test:admin
 
-# Tại project/frontend: kiểm tra phiên đăng nhập.
-npm run test:session
+# Tại project/frontend
+npx tsc --noEmit
 npm run build
 ```
 
-Bộ kiểm thử tài khoản cần MySQL/Redis local đang chạy và database có schema hiện hành. Nó kiểm tra đăng ký, gửi lại mã, mã hết hạn, phân quyền, tiếp tục đơn, duyệt hủy/hoàn và không ghi giao dịch tiền giả.
+`test:account` dùng MySQL/Redis local, chặn email trong bộ nhớ và kiểm tra: OTP-only, tạo tài khoản từ đơn đã thanh toán, giấy tờ prefill, không lưu password, đăng nhập lại bằng OTP, idempotent, chặn đơn chưa thanh toán và đơn của người khác.
 
-`npm run test:customer:smtp` chỉ kiểm tra web/API và xác thực kết nối SMTP, không gửi thư thật. Có thể đặt `CUSTOMER_TEST_BASE_URL` nếu frontend không chạy cổng 5173. SMTP xác thực thành công không bảo đảm thư đã vào Hộp thư đến.
+## Ghi chú vận hành
 
-Backend API mặc định chạy cổng 3000, Vite giữ cổng 5173 của nhánh `lth` và proxy `/api` về backend. Có thể đặt `VITE_PROXY_TARGET` hoặc `VITE_API_URL` theo môi trường.
-
-Bản tích hợp lth giữ giao diện giỏ phòng, nệm phụ và bộ lọc quản trị. Khi đăng ký email đã kích hoạt, giao diện chuyển về Đăng nhập/Quên mật khẩu. Quản trị hiển thị loại tài khoản từ dữ liệu xác minh thật.
+- Backend mặc định cổng 3002; Vite 5173 proxy `/api` về backend.
+- Popup tạo tài khoản chỉ hiện sau khi thanh toán thành công và chỉ một lần cho mỗi đơn trong phiên.
+- Không đổi mật khẩu STAFF/admin, không đổi PayOS, không đổi cấu trúc bảng khác.

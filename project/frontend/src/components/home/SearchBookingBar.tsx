@@ -286,7 +286,10 @@ export const SearchBookingBar: React.FC<SearchBookingBarProps> = ({
             type="date"
             min={todayStr}
             value={checkIn}
+            onInvalid={(e) => e.currentTarget.setCustomValidity('Ngày nhận phòng không thể là ngày đã qua. Vui lòng chọn từ hôm nay trở đi.')}
+            onInput={(e) => e.currentTarget.setCustomValidity('')}
             onChange={(e) => {
+              e.currentTarget.setCustomValidity('');
               setCheckIn(e.target.value);
               setValidationError(null);
             }}
@@ -310,7 +313,10 @@ export const SearchBookingBar: React.FC<SearchBookingBarProps> = ({
             type="date"
             min={checkIn || todayStr}
             value={checkOut}
+            onInvalid={(e) => e.currentTarget.setCustomValidity('Ngày trả phòng cần sau ngày nhận phòng. Vui lòng chọn lại.')}
+            onInput={(e) => e.currentTarget.setCustomValidity('')}
             onChange={(e) => {
+              e.currentTarget.setCustomValidity('');
               setCheckOut(e.target.value);
               setValidationError(null);
             }}

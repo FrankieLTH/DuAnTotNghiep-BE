@@ -5,6 +5,7 @@ import { DataSource } from 'typeorm';
 import { createHmac, randomInt, randomUUID } from 'crypto';
 import Redis from 'ioredis';
 import { CustomerMailService } from './customer-mail.service';
+import { toCustomerProfile } from './customer-profile.service';
 import { Customer } from '../../entities/user.entity';
 import { Booking } from '../../entities/booking.entity';
 
@@ -193,8 +194,8 @@ export class CustomerAuthService implements OnModuleDestroy {
       await repo.createQueryBuilder().insert().values({ email, full_name: email.split('@')[0] }).orIgnore().updateEntity(false).execute();
       customer = await repo.findOne({ where: { email } });
     }
-    // OTP đặt phòng chứng minh quyền sở hữu email: đánh dấu đã xác thực để lần sau prefill.
-    if (customer && purpose === 'booking' && !customer.email_verified_at) {
+    // OTP chứng minh quyền sở hữu email: đánh dấu đã xác thực để lần sau prefill.
+    if (customer && !customer.email_verified_at && (purpose === 'booking' || customer.account_created_at)) {
       const verifiedAt = new Date();
       await repo.update(customer.id, { email_verified_at: verifiedAt });
       customer.email_verified_at = verifiedAt;
@@ -205,13 +206,22 @@ export class CustomerAuthService implements OnModuleDestroy {
     };
     if (customer.is_blocked || customer.is_hidden) throw new UnauthorizedException('Tài khoản không khả dụng. Vui lòng liên hệ hỗ trợ.');
     const hasBookings = (await this.db.getRepository(Booking).count({ where: { customer_id: customer.id } })) > 0;
-    return this.issueSession(customer, 'lookup', hasBookings);
+    // Không còn mật khẩu: OTP là yếu tố đăng nhập. Email đã kích hoạt tài khoản
+    // nhận phiên account; email mới chỉ nhận phiên tra cứu.
+    return this.issueSession(customer, customer.account_created_at ? 'account' : 'lookup', hasBookings);
   }
   credentialVersion(customer: Customer) { return this.digest(`credential:${customer.password_hash}`); }
+  accountVersion(customer: Customer) {
+    const created = customer.account_created_at ? new Date(customer.account_created_at) : null;
+    // MySQL DATETIME stores whole seconds; drop milliseconds so the value
+    // issued before saving and the value reloaded by authenticate match.
+    const stamp = created && Number.isFinite(created.getTime()) ? Math.floor(created.getTime() / 1000) : '';
+    return this.digest(`account:${customer.id}:${stamp}`);
+  }
   async issueSession(customer: Customer, scope: 'account' | 'lookup', hasBookings?: boolean) {
     const jti = randomUUID();
     const access_token = this.jwt.sign({ sub: customer.id, email: customer.email, type: 'customer', scope, jti,
-      ...(scope === 'account' ? { cv: this.credentialVersion(customer) } : {}),
+      ...(scope === 'account' ? { av: this.accountVersion(customer) } : {}),
     }, { expiresIn: '2h' });
     if (this.redisAvailable) {
       try {
@@ -225,7 +235,7 @@ export class CustomerAuthService implements OnModuleDestroy {
     }
     return { access_token, customer: this.profile(customer), scope, expires_in: 7200, ...(hasBookings !== undefined ? { has_bookings: hasBookings } : {}) };
   }
-  profile(customer: Customer) { return { id: customer.id, full_name: customer.full_name, email: customer.email, phone: customer.phone, account_created_at: customer.account_created_at, email_verified_at: customer.email_verified_at, wallet_balance: Number(customer.wallet_balance || 0), wallet_available: Math.max(0, Number(customer.wallet_balance || 0) - Number(customer.wallet_reserved || 0)) }; }
+  profile(customer: Customer) { return toCustomerProfile(customer); }
   async authenticate(token: string) {
     let payload: any;
     try { payload = this.jwt.verify(token); } catch { throw new UnauthorizedException('Phiên đăng nhập đã hết hạn.'); }
@@ -242,9 +252,9 @@ export class CustomerAuthService implements OnModuleDestroy {
       session = this.memGet(`customer:session:${payload.jti}`);
     }
     if (session !== String(payload.sub)) throw new UnauthorizedException();
-    const customer = await this.db.getRepository(Customer).createQueryBuilder('c').addSelect('c.password_hash').where('c.customer_id = :id', { id: Number(payload.sub) }).getOne();
+    const customer = await this.db.getRepository(Customer).findOne({ where: { id: Number(payload.sub) } });
     if (!customer || customer.is_blocked || customer.is_hidden || this.normalize(customer.email) !== payload.email) throw new UnauthorizedException();
-    if (payload.scope === 'account' && (!customer.password_hash || !customer.email_verified_at || payload.cv !== this.credentialVersion(customer))) throw new UnauthorizedException('Vui lòng đăng nhập lại bằng tài khoản đã đăng ký.');
+    if (payload.scope === 'account' && (!customer.account_created_at || !customer.email_verified_at || payload.av !== this.accountVersion(customer))) throw new UnauthorizedException('Vui lòng đăng nhập lại bằng mã xác thực email.');
     return { customer, scope: payload.scope, jti: payload.jti };
   }
   async logout(jti: string) { 

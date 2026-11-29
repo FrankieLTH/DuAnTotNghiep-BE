@@ -109,6 +109,13 @@ function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const handleAccountCreated = () => {
+    setBookingScope('account');
+    setCurrentView('my-account');
+    window.history.pushState({ customerScope: 'account', accountSection: 'profile', accountWelcome: true }, '', '/tra-cuu');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const handleSelectRoom = (roomId: number, sourceBasket?: Basket) => {
     setSelectedRoomId(roomId);
     setSelectedBasket(sourceBasket || null);
@@ -232,7 +239,7 @@ function App() {
           </div>
         )}
 
-        {currentView === 'booking-detail' && <div className="pt-36 md:pt-24"><BookingDetailPage key={`${bookingScope}:${bookingId}`} id={bookingId} scope={bookingScope} onBookRoom={() => handleNavigate('room-list')} onBack={() => handleNavigate('my-account')} /></div>}
+        {currentView === 'booking-detail' && <div className="pt-36 md:pt-24"><BookingDetailPage key={`${bookingScope}:${bookingId}`} id={bookingId} scope={bookingScope} onAccountCreated={handleAccountCreated} onBookRoom={() => handleNavigate('room-list')} onBack={() => handleNavigate('my-account')} /></div>}
 
         {currentView === 'my-account' && (
           <div className="pt-36 md:pt-24">
@@ -264,7 +271,10 @@ function App() {
           <div className="pt-36 md:pt-24">
             <VouchersPage
               onGoHome={() => handleNavigate('home')}
-              onBookNow={() => handleNavigate('room-list')}
+              onBookNow={(code) => {
+                if (code) sessionStorage.setItem('pending_voucher_code', code);
+                handleNavigate('room-list');
+              }}
             />
           </div>
         )}

@@ -10,6 +10,7 @@ import { BookingStatus, TransactionType } from '@shared/enums';
 import { customerNetPaid } from '../customer/customer-finance';
 import { CustomerMailService } from '../customer/customer-mail.service';
 import { PayosGateway } from './payos.gateway';
+import { PinDeliveryService } from '../locks/pin-delivery.service';
 
 @Injectable()
 export class PaymentsService {
@@ -24,7 +25,7 @@ export class PaymentsService {
       for (const row of rows) { try { await this.reconcile(row); } catch { this.log.warn(`Payment ${row.id}: waiting for provider reconciliation.`); } }
     } finally { this.syncing = false; }
   }
-  constructor(private db: DataSource, private gateway: PayosGateway, private config: ConfigService, private mail: CustomerMailService, private inventory: RoomInventoryService) {}
+  constructor(private db: DataSource, private gateway: PayosGateway, private config: ConfigService, private mail: CustomerMailService, private inventory: RoomInventoryService, private pinDelivery: PinDeliveryService) {}
   private demoCharge(amount: number): number | null {
     const enabled = String(this.config.get('PAYOS_DEMO_MODE', 'false')).toLowerCase() === 'true';
     const demo = Math.round(Number(this.config.get('PAYOS_DEMO_AMOUNT', 0)));
@@ -90,6 +91,7 @@ export class PaymentsService {
         booking.booking_status = BookingStatus.CONFIRMED;
         booking.hold_expires_at = null;
         await manager.getRepository(Booking).save(booking);
+        if (booking.voucher_id) await manager.query('UPDATE vouchers SET used_count = used_count + 1 WHERE id = ?', [booking.voucher_id]);
         await manager.getRepository(AuditLog).save(manager.getRepository(AuditLog).create({ actor: `customer:${customerId}`, action: 'WALLET_PAYMENT_CONFIRMED', entity_type: 'BOOKINGS', entity_id: bookingId, new_value: JSON.stringify({ amount: walletAmount }) }));
         return null;
       }
@@ -114,7 +116,10 @@ export class PaymentsService {
       row.provider_data = { order_code: orderCode, hold_until: booking.hold_expires_at.toISOString(), wallet_reserved: walletAmount, ...(demoCharge ? { demo_amount: demoCharge } : {}) };
       return manager.getRepository(Payment).save(row);
     });
-    if (!payment) return { booking_id: bookingId, amount: 0, status: 'paid', wallet_used: 0 };
+    if (!payment) {
+      try { await this.pinDelivery.ensureAndSend(bookingId, 'system'); } catch (error) { this.log.warn(`PIN delivery after wallet payment failed for booking ${bookingId}: ${(error as Error).message}`); }
+      return { booking_id: bookingId, amount: 0, status: 'paid', wallet_used: 0 };
+    }
     const charge = Number(payment.provider_data?.demo_amount ?? payment.amount);
     const origin = clientOrigin || this.getFrontendOrigin();
     if (payment.provider_data.checkout_url && payment.provider_data.origin === origin) return this.view(payment);
@@ -168,6 +173,7 @@ export class PaymentsService {
     if (Number(state.orderCode) !== original.provider_data?.order_code || Number(state.amount) !== expectedAmount || !state.id || (original.provider_data.link_id && state.id !== original.provider_data.link_id)) throw new BadRequestException('Giao dịch PayOS không khớp với đơn đã lưu.');
     if (state.status === 'PAID' && (!Number.isFinite(Number(state.amountPaid)) || Number(state.amountPaid) < expectedAmount || Number(state.amountRemaining) !== 0)) throw new BadRequestException('PayOS chưa xác nhận đủ tiền của đơn.');
     let receipt: { to: string; code: string; amount: number; review: boolean } | null = null;
+    let pinBookingId: number | null = null;
     await this.db.transaction(async manager => {
       const bookedRooms = await manager.getRepository(BookingRoom).findBy({ bookings_id: original.booking_id });
       for (const id of [...new Set(bookedRooms.map(r => r.room_types_id))].sort((a, b) => a - b)) await manager.getRepository(RoomType).findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
@@ -230,10 +236,20 @@ export class PaymentsService {
       row.payment_status = 'paid'; row.paid_at = now;
       row.provider_data = { ...row.provider_data, link_id: state.id, provider_status: 'PAID', review_required: review, received_amount: Number(state.amountPaid) };
       await manager.getRepository(Payment).save(row);
-      if (!review) { booking.booking_status = BookingStatus.CONFIRMED; booking.hold_expires_at = null; await manager.getRepository(Booking).save(booking); }
+      if (!review) {
+        booking.booking_status = BookingStatus.CONFIRMED;
+        booking.hold_expires_at = null;
+        await manager.getRepository(Booking).save(booking);
+        if (booking.voucher_id) await manager.query('UPDATE vouchers SET used_count = used_count + 1 WHERE id = ?', [booking.voucher_id]);
+        if (booking.verification_status === 'passed') pinBookingId = booking.id;
+      }
       await manager.getRepository(AuditLog).save(manager.getRepository(AuditLog).create({ actor: 'payos', action: review ? 'PAYMENT_REVIEW_REQUIRED' : 'PAYMENT_CONFIRMED', entity_type: 'BOOKINGS', entity_id: booking.id, old_value: JSON.stringify({ booking_status: oldStatus }), new_value: JSON.stringify({ payment_id: row.id, amount: Number(row.amount), received_amount: Number(state.amountPaid), review_required: review, booking_status: booking.booking_status }) }));
       if (booking.customer?.email) receipt = { to: booking.customer.email, code: booking.booking_code, amount: demoAmount > 0 ? Number(original.amount) : Number(state.amountPaid), review };
     });
+    if (pinBookingId) {
+      try { await this.pinDelivery.ensureAndSend(pinBookingId, 'system'); }
+      catch (error) { this.log.warn(`PIN delivery after payment failed for booking ${pinBookingId}: ${(error as Error).message}`); }
+    }
     // Email is a notification after commit; an SMTP failure can never roll back or duplicate money.
     if (receipt) {
       try { await this.mail.send(receipt.to, `Đã nhận thanh toán · ${receipt.code}`, `Đồi Bông Gòn đã nhận thanh toán ${receipt.amount.toLocaleString('vi-VN')} đ cho đơn ${receipt.code}. ${receipt.review ? 'Đơn cần homestay kiểm tra lại tình trạng giữ phòng. Vui lòng liên hệ hỗ trợ.' : 'Đơn đặt phòng đã được xác nhận.'} Tra cứu thông tin tại ${this.getFrontendOrigin()}/tra-cuu. Mã vào cửa chỉ hiển thị khi đủ điều kiện lưu trú.`); }

@@ -64,19 +64,15 @@ export const Navbar: React.FC<NavbarProps> = ({
               onClick={() => handleNav('home')}
               className="flex flex-col items-center justify-center cursor-pointer group"
             >
-              <div className="flex items-center gap-2.5">
-                {/* Biểu tượng logo mái nhà đồi mộc */}
-                <div className="w-7 h-7 rounded-full bg-[#C4572E] flex items-center justify-center text-white shrink-0 shadow-md">
-                  <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-                    <path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
-                    <polyline points="9 22 9 12 15 12 15 22" />
-                  </svg>
+              <div className="flex items-center gap-3">
+                <div className="w-14 h-14 rounded-full bg-[#F4F2E5] ring-2 ring-[#F4BE9B]/40 overflow-hidden flex items-center justify-center shrink-0 shadow-lg">
+                  <img src="/logo-mark-cream.png" alt="Đồi Bông Gòn" className="w-full h-full object-cover scale-110" />
                 </div>
-                <span className="font-serif tracking-[0.22em] text-white font-bold text-lg sm:text-xl uppercase whitespace-nowrap group-hover:text-[#F4BE9B] transition-colors">
+                <span className="font-serif tracking-[0.22em] text-white font-bold text-xl sm:text-2xl uppercase whitespace-nowrap group-hover:text-[#F4BE9B] transition-colors">
                   ĐỒI BÔNG GÒN
                 </span>
               </div>
-              <span className="text-[10px] tracking-[0.3em] text-[#F4BE9B] uppercase font-mono font-medium block mt-1">
+              <span className="text-[10px] tracking-[0.3em] text-[#F4BE9B] uppercase font-mono font-medium block mt-1.5">
                 HOMESTAY VŨNG TÀU
               </span>
             </button>
@@ -102,7 +98,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               className="flex items-center gap-2 rounded-xl border border-white/40 px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-semibold hover:bg-white/10 transition-colors"
             >
               <svg aria-hidden="true" className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg>
-              Tra cứu
+              Tài khoản
             </button>
             <button
               onClick={onOpenBookingModal || (() => handleNav('room-list'))}

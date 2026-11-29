@@ -92,7 +92,7 @@ export class CustomerBookingsService {
       if (['draft', 'pending_payment'].includes(booking.booking_status) && booking.hold_expires_at > now) return;
       if (!['expired', 'draft', 'pending_payment'].includes(booking.booking_status)) throw new ConflictException('Trạng thái đơn không cho phép tiếp tục đặt phòng.');
       if (!isStayBookableNow(booking.booked_start_time, booking.booked_end_time, now)) throw new ConflictException('Ngày ở đã qua hoặc đã hết giờ trả phòng. Vui lòng chọn ngày ở mới.');
-      if (Number(booking.discount_amount) !== 0 || await manager.getRepository(Payment).createQueryBuilder('p').where('p.booking_id = :id', { id }).andWhere("(p.payment_status != 'failed' OR p.provider_data IS NULL)").getCount() || await manager.getRepository(Transaction).countBy({ booking_id: id }) || await manager.getRepository(Refund).countBy({ booking_id: id })) throw new ConflictException('Đơn có ưu đãi hoặc giao dịch cần lễ tân kiểm tra trước khi tiếp tục.');
+      if (await manager.getRepository(Payment).createQueryBuilder('p').where('p.booking_id = :id', { id }).andWhere("(p.payment_status != 'failed' OR p.provider_data IS NULL)").getCount() || await manager.getRepository(Transaction).countBy({ booking_id: id }) || await manager.getRepository(Refund).countBy({ booking_id: id })) throw new ConflictException('Đơn có giao dịch cần lễ tân kiểm tra trước khi tiếp tục.');
       const date = (d: Date) => bangkokDateString(d);
       const window = computeStayWindow(date(booking.booked_start_time), date(booking.booked_end_time), booking.stay_type || 'fullday');
       const available=await this.inventory.available(types.map(t=>t.id),booking.booked_start_time,booking.booked_end_time,manager,id);
@@ -106,7 +106,8 @@ export class CustomerBookingsService {
         await manager.getRepository(BookingRoom).update(line.id,{room_id:unit.room.id,unit_price:snapshot.room_total,pricing_snapshot:snapshot as any});total+=snapshot.room_total+snapshot.extra_bed_total;bedTotal+=snapshot.extra_bed_total;
       }
       if(booking.checkout_data?.extras)booking.checkout_data.extras.extra_bed_total=bedTotal;
-      booking.total_price=Math.round(total);
+      const storedDiscount = Math.max(0, Number(booking.discount_amount || 0));
+      booking.total_price = Math.max(0, Math.round(total) - storedDiscount);
       booking.hold_expires_at = new Date(Math.floor((Date.now() + 15 * 60000) / 1000) * 1000);
       const guests = booking.checkout_data?.guests || [];
       const completedGuests = await manager.getRepository(BookingGuest).countBy({ bookings_id: id });

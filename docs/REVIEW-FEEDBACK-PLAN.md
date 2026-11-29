@@ -235,5 +235,8 @@ Trước khi code cần chốt 4 quyết định ở mục 4.
 
 - [2026-11-29] Claude: Spare-room workflow verified locally: unhide SP-1-1 (room id 37) → change booking room → 200, room_id=37 → hide again. Room-change test PASS; lookup-check true/false PASS; dashboard-stats API verified.
 
-- [2026-11-29] Claude: 
-pm run test:review PASS 10/10 (past-date, future-date, lookup true/false, spare swap, room-change). Checklist demo: docs/DEMO-CHECKLIST.md.
+- [2026-11-29] Claude: npm run test:review PASS 10/10 (past-date, future-date, lookup true/false, spare swap, room-change). Checklist demo: docs/DEMO-CHECKLIST.md.
+
+- [2026-11-29] Claude: PIN email delivery implemented + tested (HTTP 201, lock_pin sent, audit SEND_LOCK_PIN_EMAIL, real email to plus alias). Vouchers seeded 3 rows; npm run test:admin PASS 5/5 (create/update/reset/block staff). npm run test:review PASS 10/10. PIN rule: after payment AND documents passed; if paid first, sent on admin approval.
+
+- [2026-11-29] Claude: Voucher customer flow done: `/customer/vouchers`, `/customer/vouchers/apply`, `PUT/DELETE /customer/bookings/:id/voucher`; CheckoutPage voucher box; VouchersPage dynamic. `npm run test:voucher` PASS 6/6. Usage count increments on confirmed payment. Admin edit pending with voucher is an edge to guard later.

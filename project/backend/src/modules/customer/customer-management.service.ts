@@ -7,18 +7,45 @@ import { RoomType } from '../../entities/room.entity';
 import { CustomerBookingRequestDto, ReviewCustomerRequestDto, UpdateCustomerProfileDto } from './customer.dto';
 import { BookingStatus, TransactionType } from '@shared/enums';
 import { StaffContext } from '../../common/config/permissions.config';
-import { bangkokDateString } from '../../common/utils/bangkok-date';
+import { bangkokDateString, isBangkokDateOnly } from '../../common/utils/bangkok-date';
+import { toCustomerProfile } from './customer-profile.service';
 
 @Injectable()
 export class CustomerManagementService {
   constructor(private db: DataSource) {}
   async updateProfile(customerId: number, data: UpdateCustomerProfileDto) {
-    await this.db.getRepository(Customer).update({ id: customerId, is_blocked: false, is_hidden: false }, {
-      full_name: data.full_name, phone: data.phone || null,
-    });
+    const patch: Partial<Customer> = {
+      full_name: data.full_name,
+      phone: data.phone || null,
+    };
+
+    if (data.date_of_birth !== undefined) {
+      const dateOfBirth = data.date_of_birth?.trim() || null;
+      if (dateOfBirth) {
+        if (!isBangkokDateOnly(dateOfBirth)) throw new BadRequestException('Ngày sinh không hợp lệ.');
+        if (dateOfBirth > bangkokDateString(new Date())) throw new BadRequestException('Ngày sinh không thể ở tương lai.');
+      }
+      patch.date_of_birth = dateOfBirth;
+    }
+
+    if (data.id_type !== undefined || data.id_number !== undefined) {
+      const idType = data.id_type || null;
+      const idNumber = data.id_number?.trim() || null;
+      if (!!idType !== !!idNumber) throw new BadRequestException('Vui lòng nhập đủ loại và số giấy tờ, hoặc để trống cả hai.');
+      if (idType === 'cccd' && idNumber && !/^(?:\d{9}|\d{12})$/.test(idNumber)) {
+        throw new BadRequestException('Số CCCD phải gồm 9 hoặc 12 chữ số.');
+      }
+      if (idType === 'passport' && idNumber && !/^[A-Za-z0-9]{6,15}$/.test(idNumber)) {
+        throw new BadRequestException('Số hộ chiếu phải gồm 6–15 chữ cái hoặc chữ số.');
+      }
+      patch.id_type = idType;
+      patch.id_number = idNumber;
+    }
+
+    await this.db.getRepository(Customer).update({ id: customerId, is_blocked: false, is_hidden: false }, patch);
     const customer = await this.db.getRepository(Customer).findOneBy({ id: customerId, is_blocked: false, is_hidden: false });
     if (!customer) throw new NotFoundException('Không tìm thấy tài khoản.');
-    return { customer: { id: customer.id, full_name: customer.full_name, email: customer.email, phone: customer.phone, account_created_at: customer.account_created_at, email_verified_at: customer.email_verified_at, wallet_balance: Number(customer.wallet_balance || 0), wallet_available: Math.max(0, Number(customer.wallet_balance || 0) - Number(customer.wallet_reserved || 0)) } };
+    return { customer: toCustomerProfile(customer) };
   }
 
   async ownedBooking(customerId: number, id: number) {
