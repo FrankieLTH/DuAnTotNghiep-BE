@@ -369,7 +369,17 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
       setOtpError('Vui lòng nhập đủ 6 chữ số trong email xác thực mới nhất.');
       return;
     }
-    try { await customerService.verifyOtp(bookerEmail, 'booking', code); setBookingScope('lookup'); setEmailVerified(true); }
+    try {
+      const data = await customerService.verifyOtp(bookerEmail, 'booking', code);
+      const profile = data.customer;
+      if (profile) {
+        const placeholderName = profile.email?.split('@')[0];
+        if (!bookerName.trim() && profile.full_name && profile.full_name !== placeholderName) setBookerName(profile.full_name);
+        if (!bookerPhone.trim() && profile.phone) setBookerPhone(profile.phone);
+        if (profile.email) setBookerEmail(profile.email);
+      }
+      setBookingScope('lookup'); setEmailVerified(true);
+    }
     catch (error) { setOtpError(customerError(error)); }
   };
 

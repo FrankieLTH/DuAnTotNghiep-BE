@@ -53,7 +53,17 @@ export const CustomerAccountPage: React.FC<Props> = ({ onGoHome, onBookRoom, onR
     const submittedEmail = (emailInput.current?.value ?? email).trim().toLowerCase();
     e.preventDefault(); setBusy(true); setError(''); setNotice(''); setEmptyLookupEmail(null);
     setEmail(submittedEmail);
-    try { const data = await customerService.requestOtp(submittedEmail, 'lookup'); setChallenge({ email: submittedEmail, purpose: 'lookup' }); setSent(true); setCode(''); setCooldown(data.retry_after); setNotice(`${data.message} (${submittedEmail})`); }
+    try {
+      const check = await customerService.lookupCheck(submittedEmail);
+      if (!check.has_bookings) {
+        setSent(false); setChallenge(null);
+        setEmptyLookupEmail(submittedEmail);
+        setNotice(check.message || 'Email này chưa có đơn đặt phòng.');
+        return;
+      }
+      const data = await customerService.requestOtp(submittedEmail, 'lookup');
+      setChallenge({ email: submittedEmail, purpose: 'lookup' }); setSent(true); setCode(''); setCooldown(data.retry_after); setNotice(`${data.message} (${submittedEmail})`);
+    }
     catch (err) { setError(customerError(err)); } finally { setBusy(false); }
   };
   const verify = async (e: React.FormEvent) => {

@@ -128,6 +128,29 @@ export class CustomerAuthService implements OnModuleDestroy {
     };
   }
 
+  async lookupCheck(emailInput: string, ip: string) {
+    const email = this.normalize(emailInput);
+    if (this.redisAvailable) {
+      try {
+        const ipCount = Number(await this.redis.eval(RATE, 1, `customer:rate:lookupcheck:ip:${this.digest(ip)}`));
+        if (ipCount > 60) throw new HttpException('Bạn đã kiểm tra quá nhiều. Vui lòng thử lại sau.', 429);
+        const emailCount = Number(await this.redis.eval(RATE, 1, `customer:rate:lookupcheck:email:${this.digest(email)}`));
+        if (emailCount > 20) throw new HttpException('Bạn đã kiểm tra email này quá nhiều. Vui lòng thử lại sau.', 429);
+      } catch (err) {
+        if (err instanceof HttpException) throw err;
+        this.redisAvailable = false;
+      }
+    }
+    const customer = await this.db.getRepository(Customer).findOne({ where: { email } });
+    const hasBookings = customer ? (await this.db.getRepository(Booking).count({ where: { customer_id: customer.id } })) > 0 : false;
+    return {
+      has_bookings: hasBookings,
+      message: hasBookings
+        ? 'Email này đã có đơn đặt phòng. Vui lòng xác thực OTP để tra cứu.'
+        : 'Email này chưa có đơn đặt phòng trong hệ thống.',
+    };
+  }
+
   async verifyOtp(emailInput: string, purpose: 'lookup' | 'booking', code: string) {
     const email = this.normalize(emailInput);
     const key = this.key(email, purpose);
@@ -169,6 +192,12 @@ export class CustomerAuthService implements OnModuleDestroy {
     if (!customer && purpose === 'booking') {
       await repo.createQueryBuilder().insert().values({ email, full_name: email.split('@')[0] }).orIgnore().updateEntity(false).execute();
       customer = await repo.findOne({ where: { email } });
+    }
+    // OTP đặt phòng chứng minh quyền sở hữu email: đánh dấu đã xác thực để lần sau prefill.
+    if (customer && purpose === 'booking' && !customer.email_verified_at) {
+      const verifiedAt = new Date();
+      await repo.update(customer.id, { email_verified_at: verifiedAt });
+      customer.email_verified_at = verifiedAt;
     }
     if (!customer) return {
       verified: true, has_bookings: false, customer: null, scope: 'lookup' as const,

@@ -38,6 +38,7 @@ client.interceptors.request.use(config => {
 });
 export const customerService = {
   resume: (id: number, scope: CustomerScope) => forScope(scope).post(`/bookings/${id}/resume`).then(r => ({ ...r.data, customer_scope: scope } as BookingDraft)),
+  lookupCheck: (email: string) => lookupClient.post('/auth/lookup/check', { email: email.trim() }).then(r => r.data as { has_bookings: boolean; message: string }),
   requestOtp: (email: string, purpose: OtpPurpose) => lookupClient.post('/auth/otp/request', { email: email.trim(), purpose }).then(r => r.data),
   verifyOtp: async (email: string, purpose: OtpPurpose, code: string) => {
     const { data } = await lookupClient.post('/auth/otp/verify', { email: email.trim(), purpose, code });

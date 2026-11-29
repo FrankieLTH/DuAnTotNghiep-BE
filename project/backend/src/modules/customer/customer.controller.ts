@@ -13,6 +13,8 @@ export class CustomerController {
     if (req.customerSession.scope !== 'account') throw new ForbiddenException('Vui lòng đăng nhập tài khoản để dùng chức năng này.');
     return req.customerSession.customer.id;
   }
+  @Post('auth/lookup/check')
+  lookupCheck(@Body('email') email: string, @Req() req) { return this.auth.lookupCheck(email, req.ip); }
   @Post('auth/otp/request')
   requestOtp(@Body() dto: RequestOtpDto, @Req() req) { return this.auth.requestOtp(dto.email, dto.purpose, req.ip); }
   @Post('auth/otp/verify')
