@@ -28,7 +28,8 @@
     "test:e2e": "jest --config ./test/jest-e2e.json",
     "test:payments": "npm run build && node test/payos-integration.cjs",
     "test:room-features": "npm run build && node test/room-features-integration.cjs",
-    "test:room-change": "node test/room-change.cjs"
+    "test:room-change": "node test/room-change.cjs",
+    "test:review": "node test/review-feedback.cjs && node test/room-change.cjs"
   },
   "dependencies": {
     "@nestjs-modules/mailer": "^1.11.2",
