@@ -34,6 +34,7 @@ Cập nhật: 2026-11-29. Dùng cùng `docs/REVIEW-FEEDBACK-PLAN.md`.
 7. **Phòng dự phòng**: Admin → Phòng → bấm **Hiện** phòng `SP-*` (SPARE) → đổi booking sang phòng đó → bấm **Ẩn** lại.
 8. **Dashboard admin** (Phase 3A): doanh thu, booking, công suất, series, chi nhánh lấy từ DB thật; không còn hardcode.
 9. **Vouchers/Staff/AuditLogs** (Phase 3B): kiểm tra dữ liệu lấy từ API, không phải local-state.
+10. **Khách hàng (admin)**: thêm → sửa họ tên/SĐT/ngày sinh/CCCD → ẩn/hiện → chặn/mở khóa; lịch sử booking hiển thị số tiền thật.
 
 ## 3. Test tự động
 
@@ -44,6 +45,7 @@ npm run test:review        # past-date + lookup + spare room + room-change (10 c
 npm run test:room-change   # riêng đổi phòng
 npm run test:voucher
 npm run test:admin
+npm run test:admin-customers
 ```
 
 Kỳ vọng: tất cả `PASS`, exit code 0.

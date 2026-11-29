@@ -88,6 +88,9 @@ export interface AdminCustomerItem {
   full_name: string;
   email: string;
   phone?: string;
+  date_of_birth?: string | null;
+  id_type?: 'cccd' | 'passport' | null;
+  id_number?: string | null;
   is_blocked: boolean | number;
   is_hidden?: boolean | number;
   created_at: string;
@@ -1370,7 +1373,7 @@ export const adminApi = {
       return {
         ...r,
         room_group_name: grp ? grp.name : (r.room_group_name || null),
-        display_status: computeRoomDisplayStatus({ housekeeping: r.housekeeping }, activeBlocks, hasCheckedIn),
+        display_status: computeRoomDisplayStatus({ housekeeping: r.housekeeping, status: r.status }, activeBlocks, hasCheckedIn),
       };
     });
 
@@ -2028,58 +2031,18 @@ export const adminApi = {
   // KHÁCH HÀNG (CUSTOMERS)
   // ============================================================
   createCustomer: async (data: { full_name: string; email: string; phone?: string }, role: StaffRole) => {
-    try {
-      const res = await api.post('/admin/customers', data, getHeaders(role));
-      return res.data;
-    } catch {
-      const list = getSimCustomers();
-      const newId = list.length > 0 ? Math.max(...list.map(c => c.id)) + 1 : 1;
-      const newCust: AdminCustomerItem = {
-        id: newId,
-        full_name: data.full_name,
-        email: data.email,
-        phone: data.phone || '',
-        is_blocked: 0,
-        is_hidden: 0,
-        account_type: 'GUEST_UNACTIVATED',
-        created_at: new Date().toISOString().replace('T', ' ').substring(0, 19),
-        total_bookings_count: 0,
-        bookings: [],
-      };
-      list.unshift(newCust);
-      saveSimCustomers(list);
-      return { success: true, id: newId, message: 'Thêm khách hàng thành công!' };
-    }
+    const res = await api.post('/admin/customers', data, getHeaders(role));
+    return res.data;
   },
 
   updateCustomer: async (id: number, data: any, role: StaffRole) => {
-    try {
-      const res = await api.put(`/admin/customers/${id}`, data, getHeaders(role));
-      return res.data;
-    } catch {
-      const list = getSimCustomers();
-      const idx = list.findIndex(c => c.id === id);
-      if (idx !== -1) {
-        list[idx] = { ...list[idx], ...data };
-        saveSimCustomers(list);
-      }
-      return { success: true, message: 'Cập nhật thông tin khách hàng thành công!' };
-    }
+    const res = await api.put(`/admin/customers/${id}`, data, getHeaders(role));
+    return res.data;
   },
 
   toggleHideCustomer: async (id: number, isHidden: boolean, role: StaffRole) => {
-    try {
-      const res = await api.post(`/admin/customers/${id}/toggle-hide`, { is_hidden: isHidden }, getHeaders(role));
-      return res.data;
-    } catch {
-      const list = getSimCustomers();
-      const idx = list.findIndex(c => c.id === id);
-      if (idx !== -1) {
-        list[idx].is_hidden = isHidden ? 1 : 0;
-        saveSimCustomers(list);
-      }
-      return { success: true, message: `Đã ${isHidden ? 'ẩn' : 'hiển thị'} khách hàng thành công!` };
-    }
+    const res = await api.post(`/admin/customers/${id}/toggle-hide`, { is_hidden: isHidden }, getHeaders(role));
+    return res.data;
   },
 
   // 1. Quản lý Đơn (Hoàn chỉnh 4 tabs, bộ lọc, modal 4 bước, state machine)
@@ -2604,60 +2567,22 @@ export const adminApi = {
   },
 
   // 5. Khách hàng
-  getCustomers: async (search: string, type: string, role: StaffRole) => {
-    try {
-      const res = await api.get(`/admin/customers?search=${encodeURIComponent(search || '')}&type=${type || 'all'}`, getHeaders(role));
-      if (res.data) return res.data;
-    } catch {}
-    let list = getSimCustomers();
-    if (search && search.trim()) {
-      const s = search.trim().toLowerCase();
-      list = list.filter(c =>
-        (c.full_name && c.full_name.toLowerCase().includes(s)) ||
-        (c.email && c.email.toLowerCase().includes(s)) ||
-        (c.phone && c.phone.includes(s))
-      );
-    }
-    return list;
+  getCustomers: async (search: string, status: string, role: StaffRole, page = 1, limit = 100) => {
+    const res = await api.get('/admin/customers', {
+      ...getHeaders(role),
+      params: { search: search || undefined, status: status || 'all', page, limit },
+    });
+    return res.data;
   },
 
   getCustomerHistory: async (id: number, role: StaffRole) => {
-    try {
-      const res = await api.get(`/admin/customers/${id}/history`, getHeaders(role));
-      if (res.data) return res.data;
-    } catch {}
-    const list = getSimCustomers();
-    const c = list.find(item => item.id === id) || list[0];
-    return {
-      customer: c,
-      bookings: c?.bookings || [
-        {
-          booking_code: 'BK-202611-101',
-          apartment_name: 'Chi nhánh 1 – Triền Núi Nhỏ',
-          room_type_names: 'Sunset Penthouse & Jacuzzi 270°',
-          room_numbers: 'P101',
-          booked_start_time: '2026-11-20 14:00:00',
-          booked_end_time: '2026-11-22 12:00:00',
-          total_amount: 3780000,
-          booking_status: 'confirmed',
-        }
-      ],
-    };
+    const res = await api.get(`/admin/customers/${id}/history`, getHeaders(role));
+    return res.data;
   },
 
   toggleBlockCustomer: async (id: number, block: boolean, reason: string, role: StaffRole) => {
-    try {
-      const res = await api.put(`/admin/customers/${id}/block`, { block, reason }, getHeaders(role));
-      return res.data;
-    } catch {
-      const list = getSimCustomers();
-      const idx = list.findIndex(c => c.id === id);
-      if (idx !== -1) {
-        list[idx].is_blocked = block ? 1 : 0;
-        saveSimCustomers(list);
-      }
-      return { success: true, message: `Đã ${block ? 'khóa' : 'mở khóa'} tài khoản khách hàng thành công!` };
-    }
+    const res = await api.put(`/admin/customers/${id}/block`, { block, reason }, getHeaders(role));
+    return res.data;
   },
 
   mergeAccounts: async (masterId: number, duplicateId: number, role: StaffRole) => {

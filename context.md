@@ -852,3 +852,15 @@ Verify API:
 - [2026-11-29] Claude -> all: Fix quan trọng sau test trình duyệt: MySQL DATETIME làm tròn mili giây, khiến token account vừa tạo có `av` lệch với DB và `/me` 401. Đã sửa `CustomerAccountService` cắt `setMilliseconds(0)` trước khi lưu `account_created_at`/`email_verified_at`; `accountVersion` tính theo giây. `npm run test:account` PASS 12/12 lại. Đã kiểm tra trực quan bằng Chrome headless: trang đăng nhập OTP, 3 tab tài khoản, form hồ sơ prefill, tab voucher, popup sau thanh toán; bấm “Tạo tài khoản” đi đúng `/tra-cuu` tab hồ sơ với thông báo xác nhận. Dữ liệu fixture `qa-visual%` đã xoá. Chưa commit/deploy.
 
 - [2026-11-29] Claude -> all: Bổ sung fallback cho khách lookup đã bỏ qua popup: `CustomerAccountPage` tự tìm đơn `payment_status='paid'` và hiện thẻ “Tạo tài khoản từ đơn đã thanh toán”; bấm gọi `POST /customer/account/activate` rồi mở 3 tab hồ sơ. Đã kiểm tra bằng Chrome headless với email `nhathuynkp@gmail.com` (booking BK-09073B2C): thẻ hiện đúng, bấm tạo tài khoản → 3 tab + prefill họ tên/SĐT/ngày sinh/CCCD. Lưu ý: thao tác kiểm tra này đã kích hoạt tài khoản local của email đó; production/server chưa đổi. tsc FE pass.
+
+### 2026-11-30 — Admin CRUD tài khoản khách (Claude, chưa commit)
+
+- Hoàn thiện CRUD tài khoản khách phía admin:
+  - `admin-customer.service.ts`: `account_type` dựa trên `account_created_at + email_verified_at` (bỏ `password_hash`); list/detail/history trả thêm ngày sinh, loại/số giấy tờ; `updateCustomer` validate email/SĐT/ngày sinh/CCCD/hộ chiếu; history dùng `b.total_price AS total_amount` (trước đây query cột không tồn tại); ngày sinh chuẩn hóa theo Bangkok.
+  - `CustomersScreen.tsx`: thêm nút **Sửa** + drawer sửa họ tên/email/SĐT/ngày sinh/giấy tờ; thêm nút **Ẩn/Hiện** + confirm (xóa mềm); hiển thị trạng thái ẩn và giấy tờ trong drawer; sửa copy “không dùng mật khẩu”.
+  - `adminService.ts`: bỏ fallback localStorage/mock cho get/create/update/hide/block khách hàng; lỗi backend hiện ra thật; getCustomers truyền status/page/limit.
+  - NEW `test/admin-customers.cjs` + `npm run test:admin-customers` (11 checks).
+- Đã kiểm tra: `test:admin-customers` PASS 11/11; `test:admin` PASS 5/5; tsc BE/FE pass; frontend build pass; Chrome headless xem màn Khách hàng + drawer Sửa.
+- Chưa commit/push. Backend/frontend local đang chạy (3002/5173).
+
+- [2026-11-30] Claude -> all: NEW `docs/postman/DuAnTotNghiep-User-API.postman_collection.json` + README: 40 request cho customer auth/OTP, account, booking, voucher, admin customer CRUD và staff account. Biến collection tự lưu adminToken/accountToken/lookupToken; baseUrl mặc định `http://localhost:3002/api`. Chưa commit/push.

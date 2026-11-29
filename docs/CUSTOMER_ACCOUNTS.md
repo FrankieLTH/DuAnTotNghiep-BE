@@ -50,6 +50,7 @@ Script thêm 3 cột nullable vào bảng `customer`: `date_of_birth`, `id_type`
 ```powershell
 # Tại project/backend
 npm run test:account
+npm run test:admin-customers
 npm run test:review
 npm run test:voucher
 npm run test:admin
@@ -61,8 +62,26 @@ npm run build
 
 `test:account` dùng MySQL/Redis local, chặn email trong bộ nhớ và kiểm tra: OTP-only, tạo tài khoản từ đơn đã thanh toán, giấy tờ prefill, không lưu password, đăng nhập lại bằng OTP, idempotent, chặn đơn chưa thanh toán và đơn của người khác.
 
+## Postman
+
+Bộ request mẫu: `docs/postman/DuAnTotNghiep-User-API.postman_collection.json` (kèm README trong cùng thư mục).
+
 ## Ghi chú vận hành
 
 - Backend mặc định cổng 3002; Vite 5173 proxy `/api` về backend.
 - Popup tạo tài khoản chỉ hiện sau khi thanh toán thành công và chỉ một lần cho mỗi đơn trong phiên.
 - Không đổi mật khẩu STAFF/admin, không đổi PayOS, không đổi cấu trúc bảng khác.
+
+## Quản trị tài khoản khách (admin)
+
+Trang `/admin` → **Khách hàng** có đủ CRUD nghiệp vụ:
+
+- **Thêm**: tạo hồ sơ khách chưa kích hoạt (chưa có mật khẩu).
+- **Xem**: thông tin liên hệ, ngày sinh, giấy tờ, loại tài khoản và lịch sử booking thật.
+- **Sửa**: họ tên, email, SĐT, ngày sinh, loại/số giấy tờ.
+- **Ẩn / Hiện**: xóa mềm — ẩn tài khoản sẽ chặn đăng nhập/tra cứu mới nhưng giữ toàn bộ booking, thanh toán và audit log.
+- **Chặn / Mở khóa**: khóa tạm thời có lý do.
+
+`account_type` được xác định bằng `account_created_at + email_verified_at`, không còn dựa vào `password_hash`.
+
+Test: `npm run test:admin-customers` (11 checks).
