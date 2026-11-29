@@ -6,6 +6,7 @@ import { createHmac, randomInt, randomUUID } from 'crypto';
 import Redis from 'ioredis';
 import { CustomerMailService } from './customer-mail.service';
 import { Customer } from '../../entities/user.entity';
+import { Booking } from '../../entities/booking.entity';
 
 const VERIFY = `
 local raw = redis.call('GET', KEYS[1])
@@ -174,10 +175,11 @@ export class CustomerAuthService implements OnModuleDestroy {
       message: 'Xác thực email thành công.',
     };
     if (customer.is_blocked || customer.is_hidden) throw new UnauthorizedException('Tài khoản không khả dụng. Vui lòng liên hệ hỗ trợ.');
-    return this.issueSession(customer, 'lookup');
+    const hasBookings = (await this.db.getRepository(Booking).count({ where: { customer_id: customer.id } })) > 0;
+    return this.issueSession(customer, 'lookup', hasBookings);
   }
   credentialVersion(customer: Customer) { return this.digest(`credential:${customer.password_hash}`); }
-  async issueSession(customer: Customer, scope: 'account' | 'lookup') {
+  async issueSession(customer: Customer, scope: 'account' | 'lookup', hasBookings?: boolean) {
     const jti = randomUUID();
     const access_token = this.jwt.sign({ sub: customer.id, email: customer.email, type: 'customer', scope, jti,
       ...(scope === 'account' ? { cv: this.credentialVersion(customer) } : {}),
@@ -192,7 +194,7 @@ export class CustomerAuthService implements OnModuleDestroy {
     } else {
       this.memSet(`customer:session:${jti}`, String(customer.id), 7200);
     }
-    return { access_token, customer: this.profile(customer), scope, expires_in: 7200 };
+    return { access_token, customer: this.profile(customer), scope, expires_in: 7200, ...(hasBookings !== undefined ? { has_bookings: hasBookings } : {}) };
   }
   profile(customer: Customer) { return { id: customer.id, full_name: customer.full_name, email: customer.email, phone: customer.phone, account_created_at: customer.account_created_at, email_verified_at: customer.email_verified_at, wallet_balance: Number(customer.wallet_balance || 0), wallet_available: Math.max(0, Number(customer.wallet_balance || 0) - Number(customer.wallet_reserved || 0)) }; }
   async authenticate(token: string) {

@@ -1034,14 +1034,6 @@ export const RoomsScreen: React.FC<RoomsScreenProps> = ({
                               >
                                 {r.is_hidden ? 'Hiện' : 'Ẩn'}
                               </Button>
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => handleDeleteRoom(r)}
-                                className="text-[#DC2626] border-[#FCA5A5] hover:bg-[#FDF2F2]"
-                              >
-                                Xóa
-                              </Button>
                             </>
                           )}
                         </div>

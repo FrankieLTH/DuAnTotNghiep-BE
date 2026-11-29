@@ -99,6 +99,25 @@ export class CustomerManagementService {
         if (!type) throw new BadRequestException('Loại phòng phải đang hoạt động và thuộc cùng chi nhánh.');
         const roomCount = Math.max(1, await manager.getRepository(BookingRoom).countBy({ bookings_id: bookingId }));
         if (type.max_occupancy * roomCount < booking.adults) throw new BadRequestException('Loại phòng không đủ sức chứa cho đoàn.');
+        const [availability] = await manager.query(
+          `SELECT COUNT(DISTINCT r.id) AS available_count
+           FROM rooms r
+           WHERE r.room_type_id = ? AND r.apartment_id = ?
+             AND r.is_hidden = 0 AND r.deleted_at IS NULL
+             AND r.status = 'available' AND r.housekeeping = 'clean'
+             AND r.id NOT IN (
+               SELECT br.room_id FROM Booking_rooms br JOIN BOOKINGS b ON b.id = br.bookings_id
+               WHERE br.room_id IS NOT NULL AND b.id <> ?
+                 AND b.booking_status NOT IN ('cancelled', 'expired', 'rejected', 'checked_out')
+                 AND b.booked_start_time < ? AND b.booked_end_time > ?
+             )
+             AND NOT EXISTS (
+               SELECT 1 FROM room_blocks rb
+               WHERE rb.room_id = r.id AND rb.from_at < ? AND (rb.to_at IS NULL OR rb.to_at > ?)
+             )`,
+          [type.id, booking.apartment_id, booking.id, booking.booked_end_time, booking.booked_start_time, booking.booked_end_time, booking.booked_start_time],
+        );
+        if (Number(availability?.available_count || 0) < roomCount) throw new ConflictException('Loại phòng này không còn đủ phòng trống trong khoảng ngày của đơn.');
       }
       const rows = booking.checkout_data?.requests || [];
       if (rows.some(row => row.type === data.type && ['pending', 'reviewing'].includes(row.status))) {

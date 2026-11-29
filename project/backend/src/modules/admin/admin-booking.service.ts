@@ -881,6 +881,90 @@ export class AdminBookingService {
    * - pending_payment: cho sửa loại phòng, ngày, số khách (tính lại tiền, check lại phòng trống)
    * - confirmed / checked_in: chỉ sửa thông tin người ở, lock_email, ghi chú; CHẶN sửa ngày/loại phòng!
    */
+  async changeBookingRoom(
+    bookingId: number,
+    dto: { booking_room_id?: number; new_room_id: number; reason?: string },
+    staff: CurrentStaff,
+  ) {
+    this.checkPermission(staff, Permission.EDIT_BOOKING);
+    const [booking] = await this.dataSource.query(`SELECT * FROM BOOKINGS WHERE id = ?`, [bookingId]);
+    if (!booking) throw new NotFoundException(`Không tìm thấy đơn #${bookingId}`);
+    this.enforceBranchAccess(staff, booking.apartment_id);
+    if (!['pending_payment', 'confirmed', 'checked_in'].includes(booking.booking_status)) {
+      throw new BadRequestException('Đơn không cho phép đổi phòng ở trạng thái này.');
+    }
+    const lineSql = dto.booking_room_id
+      ? `SELECT * FROM Booking_rooms WHERE bookings_id = ? AND id = ? LIMIT 1`
+      : `SELECT * FROM Booking_rooms WHERE bookings_id = ? ORDER BY id LIMIT 1`;
+    const [line] = await this.dataSource.query(lineSql, dto.booking_room_id ? [bookingId, dto.booking_room_id] : [bookingId]);
+    if (!line) throw new BadRequestException('Đơn chưa có phòng để đổi.');
+    if (Number(line.room_id) === Number(dto.new_room_id)) return { success: true, message: 'Phòng không thay đổi.' };
+
+    await this.dataSource.transaction(async manager => {
+      await manager.query(`SELECT id FROM BOOKINGS WHERE id = ? FOR UPDATE`, [bookingId]);
+      const [room] = await manager.query(
+        `SELECT r.* FROM rooms r WHERE r.id = ? FOR UPDATE`,
+        [dto.new_room_id],
+      );
+      if (!room) throw new NotFoundException('Không tìm thấy phòng.');
+      if (Number(room.apartment_id) !== Number(booking.apartment_id)) throw new BadRequestException('Phòng không thuộc chi nhánh của đơn.');
+      if (Number(room.room_type_id) !== Number(line.room_types_id)) throw new BadRequestException('Phòng không đúng loại của đơn. Đổi loại phòng cần tạo yêu cầu đổi phòng để tính lại giá.');
+      if (Number(room.is_hidden) !== 0 || room.deleted_at) throw new BadRequestException('Phòng đang bị ẩn hoặc đã xóa.');
+      if (room.status !== 'available' || room.housekeeping !== 'clean') throw new ConflictException('Phòng không ở trạng thái sẵn sàng.');
+
+      const blocks = await manager.query(
+        `SELECT 1 FROM room_blocks WHERE room_id = ? AND from_at < ? AND (to_at IS NULL OR to_at > ?) LIMIT 1`,
+        [dto.new_room_id, booking.booked_end_time, booking.booked_start_time],
+      );
+      if (blocks.length) throw new ConflictException('Phòng đang bị chặn bảo trì trong khoảng ngày này.');
+
+      const conflicts = await manager.query(
+        `SELECT 1 FROM Booking_rooms br JOIN BOOKINGS b ON b.id = br.bookings_id
+         WHERE br.room_id = ? AND b.id <> ? AND b.booking_status NOT IN ('cancelled', 'expired', 'rejected')
+           AND b.booked_start_time < ? AND b.booked_end_time > ? LIMIT 1`,
+        [dto.new_room_id, bookingId, booking.booked_end_time, booking.booked_start_time],
+      );
+      if (conflicts.length) throw new ConflictException('Phòng đã có khách khác trong khoảng ngày của đơn.');
+
+      await manager.query(`UPDATE Booking_rooms SET room_id = ? WHERE id = ?`, [dto.new_room_id, line.id]);
+    });
+
+    await this.auditLogService.log({
+      actor: staff.full_name,
+      action: 'CHANGE_BOOKING_ROOM',
+      entity_type: 'BOOKINGS',
+      entity_id: bookingId,
+      old_value: { room_id: line.room_id },
+      new_value: { room_id: dto.new_room_id, reason: dto.reason || null },
+    });
+    this.realtimeSyncService.emitPostCommit(REALTIME_EVENTS.BOOKING_UPDATED, bookingId, {
+      apartment_id: booking.apartment_id,
+      customer_id: booking.customer_id,
+    });
+    return { success: true, message: 'Đổi phòng thành công.' };
+  }
+
+  async editBookingDetails(bookingId: number, dto: any, staff: CurrentStaff) {
+    if ((dto.added_services?.length || 0) > 0 || Number(dto.extra_room_amount || 0) > 0 || Number(dto.extra_services_amount || 0) > 0 || Number(dto.final_charged_amount || 0) > 0) {
+      throw new BadRequestException('Biểu mẫu hiện chỉ hỗ trợ đổi phòng; chưa hỗ trợ thêm dịch vụ hoặc phụ thu.');
+    }
+    const [booking] = await this.dataSource.query(`SELECT * FROM BOOKINGS WHERE id = ?`, [bookingId]);
+    if (!booking) throw new NotFoundException(`Không tìm thấy đơn #${bookingId}`);
+    this.enforceBranchAccess(staff, booking.apartment_id);
+    const [line] = await this.dataSource.query(`SELECT room_types_id FROM Booking_rooms WHERE bookings_id = ? ORDER BY id LIMIT 1`, [bookingId]);
+    if (dto.new_room_type_id && Number(dto.new_room_type_id) !== Number(line?.room_types_id)) {
+      throw new BadRequestException('Đổi loại phòng cần tạo yêu cầu đổi phòng để tính lại giá.');
+    }
+    const datesChanged = (dto.new_check_in && String(dto.new_check_in).slice(0, 10) !== String(booking.booked_start_time).slice(0, 10))
+      || (dto.new_check_out && String(dto.new_check_out).slice(0, 10) !== String(booking.booked_end_time).slice(0, 10));
+    if (dto.new_room_id) await this.changeBookingRoom(bookingId, { new_room_id: Number(dto.new_room_id), reason: dto.reason }, staff);
+    if (datesChanged) {
+      if (dto.new_room_id) throw new BadRequestException('Vui lòng đổi phòng và ngày ở thành hai bước riêng.');
+      return this.editBooking(bookingId, { check_in: dto.new_check_in, check_out: dto.new_check_out, note: dto.reason }, staff);
+    }
+    return { success: true, message: 'Đã cập nhật đơn đặt phòng.' };
+  }
+
   async editBooking(
     bookingId: number,
     dto: {

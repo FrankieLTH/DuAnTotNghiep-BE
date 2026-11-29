@@ -630,6 +630,38 @@ export class AdminController {
     return this.bookingService.editBooking(id, body, staffInfo);
   }
 
+  @Put('bookings/:id/edit-details')
+  @RequirePermissions(Permission.BOOKINGS_VIEW)
+  async editBookingDetails(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: any,
+    @CurrentStaff() staff: StaffContext,
+  ) {
+    const staffInfo = {
+      id: staff?.staffId || 1,
+      role: (staff?.role || 'admin') as any,
+      apartment_id: staff?.apartmentId ?? null,
+      full_name: staff?.actor || 'Staff',
+    };
+    return this.bookingService.editBookingDetails(id, body, staffInfo);
+  }
+
+  @Put('bookings/:id/change-room')
+  @RequirePermissions(Permission.BOOKINGS_VIEW)
+  async changeBookingRoom(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: any,
+    @CurrentStaff() staff: StaffContext,
+  ) {
+    const staffInfo = {
+      id: staff?.staffId || 1,
+      role: (staff?.role || 'admin') as any,
+      apartment_id: staff?.apartmentId ?? null,
+      full_name: staff?.actor || 'Staff',
+    };
+    return this.bookingService.changeBookingRoom(id, body, staffInfo);
+  }
+
   @Post('bookings/:id/cancel')
   @RequirePermissions(Permission.BOOKINGS_CANCEL_UNPAID)
   async cancelBooking(

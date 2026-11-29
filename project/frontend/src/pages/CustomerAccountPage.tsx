@@ -71,7 +71,7 @@ export const CustomerAccountPage: React.FC<Props> = ({ onGoHome, onBookRoom, onR
     try {
       const data = await customerService.verifyOtp(challenge.email, challenge.purpose, submittedCode);
       setCode('');
-      if (!data.customer && data.verified) {
+      if ((!data.customer && data.verified) || data.has_bookings === false) {
         setSent(false); setChallenge(null);
         setEmptyLookupEmail(challenge.email);
         setNotice('Xác thực email thành công.');

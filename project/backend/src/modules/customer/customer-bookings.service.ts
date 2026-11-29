@@ -217,9 +217,9 @@ export class CustomerBookingsService {
     if (!roomCount || roomCount > 10 || roomCount > data.adults) throw new BadRequestException('Chọn từ 1 đến 10 phòng, mỗi phòng có ít nhất một người lớn.');
     const stayType = data.stay_type || 'fullday';
     const todayBangkok = bangkokDateString(new Date());
-    let inDate = data.check_in_date;
+    const inDate = data.check_in_date;
+    if (!inDate || inDate < todayBangkok) throw new BadRequestException('Ngày nhận phòng không được ở quá khứ. Vui lòng chọn lại ngày.');
     let outDate = data.check_out_date;
-    if (!inDate || inDate < todayBangkok) inDate = todayBangkok;
     if (!outDate || (stayType !== 'daytime' && outDate <= inDate)) {
       const nextD = new Date(new Date(inDate).getTime() + (stayType === 'daytime' ? 0 : 86400000));
       outDate = bangkokDateString(nextD);

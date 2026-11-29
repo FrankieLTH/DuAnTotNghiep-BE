@@ -85,6 +85,7 @@ export class RoomsController {
     const children = Math.max(0, Math.min(30, Number(childrenRaw || 0) || 0));
     const rooms = Math.max(1, Math.min(10, Number(roomsRaw || 1) || 1));
     if (!/^\d{4}-\d{2}-\d{2}$/.test(checkIn || '') || !/^\d{4}-\d{2}-\d{2}$/.test(checkOut || '') || checkOut <= checkIn || !Number.isInteger(count) || count < 1 || count > 30) throw new BadRequestException('Ngày lưu trú hoặc số khách không hợp lệ.');
+    if (checkIn < bangkokDateString(new Date())) throw new BadRequestException('Ngày nhận phòng không được ở quá khứ.');
     const stay = computeStayWindow(checkIn, checkOut, stayType);
     const type=await this.db.getRepository(RoomType).findOneBy({id,is_active:true});
     if(!type)throw new BadRequestException('Không tìm thấy loại phòng.');
@@ -132,6 +133,7 @@ export class RoomsController {
     const sType = stay_type || 'overnight';
 
     if (!Number.isInteger(numAdults) || numAdults < 1 || numAdults > 30 || !Number.isInteger(numRooms) || numRooms < 1 || numRooms > 10 || !Number.isInteger(numChildren) || numChildren < 0 || numChildren > 30 || !['overnight', 'daytime', 'fullday'].includes(sType) || !/^\d{4}-\d{2}-\d{2}$/.test(inDate) || !/^\d{4}-\d{2}-\d{2}$/.test(outDate)) throw new BadRequestException('Tiêu chí tìm giỏ phòng không hợp lệ.');
+    if (inDate < bangkokDateString(new Date())) throw new BadRequestException('Ngày nhận phòng không được ở quá khứ.');
 
     if (numAdults < 1) {
       throw new BadRequestException('Số người lớn (≥15 tuổi) phải từ 1 trở lên.');
@@ -186,6 +188,12 @@ export class RoomsController {
     }
     if (numRooms > numAdults) {
       throw new BadRequestException('Số phòng không được vượt quá số người lớn (mỗi phòng cần tối thiểu 1 người lớn).');
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(inDate) || !/^\d{4}-\d{2}-\d{2}$/.test(outDate)) {
+      throw new BadRequestException('Ngày lưu trú không hợp lệ.');
+    }
+    if (inDate < bangkokDateString(new Date())) {
+      throw new BadRequestException('Ngày nhận phòng không được ở quá khứ.');
     }
     if (sType !== 'daytime' && sType !== 'daily' && outDate < inDate) {
       throw new BadRequestException('Ngày trả phòng phải sau ngày nhận phòng.');

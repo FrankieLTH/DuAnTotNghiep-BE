@@ -64,6 +64,7 @@ export class AutoRoomAssignmentService {
       }
 
       const assignedRooms: Array<{ booking_room_id: number; room_types_id: number; room_id: number; room_number: string }> = [];
+      const usedRoomIds = new Set<number>();
 
       // 3. Với mỗi slot phòng cần đặt, tìm 1 phòng cụ thể còn trống và khóa dòng
       for (const br of bookingRooms) {
@@ -71,8 +72,11 @@ export class AutoRoomAssignmentService {
         const vacantRooms = await queryRunner.query(
           `SELECT r.id, r.room_number, r.status
            FROM rooms r
-           WHERE r.room_types_id = ?
+           WHERE r.room_type_id = ?
              AND r.status = 'available'
+             AND r.is_hidden = 0
+             AND r.deleted_at IS NULL
+             AND r.housekeeping = 'clean'
              AND r.id NOT IN (
                SELECT DISTINCT br2.room_id
                FROM Booking_rooms br2
@@ -83,18 +87,18 @@ export class AutoRoomAssignmentService {
                  AND (b2.booked_start_time < ? AND b2.booked_end_time > ?)
              )
            ORDER BY r.id ASC
-           LIMIT 1
+           LIMIT 10
            FOR UPDATE`,
           [br.room_types_id, bookingId, booking.booked_end_time, booking.booked_start_time],
         );
 
-        if (!vacantRooms || vacantRooms.length === 0) {
+        const chosenRoom = (vacantRooms || []).find((r: any) => !usedRoomIds.has(Number(r.id)));
+        if (!chosenRoom) {
           throw new ConflictException(
             `Hết phòng trống thuộc loại phòng #${br.room_types_id} trong khung giờ ${booking.booked_start_time} - ${booking.booked_end_time}`,
           );
         }
-
-        const chosenRoom = vacantRooms[0];
+        usedRoomIds.add(Number(chosenRoom.id));
 
         // Gán room_id vào Booking_rooms
         await queryRunner.query(
@@ -180,9 +184,12 @@ export class AutoRoomAssignmentService {
         const alternateRooms = await queryRunner.query(
           `SELECT r.id, r.room_number
            FROM rooms r
-           WHERE r.room_types_id = ?
+           WHERE r.room_type_id = ?
              AND r.id != ?
              AND r.status = 'available'
+             AND r.is_hidden = 0
+             AND r.deleted_at IS NULL
+             AND r.housekeeping = 'clean'
              AND r.id NOT IN (
                SELECT DISTINCT br2.room_id
                FROM Booking_rooms br2

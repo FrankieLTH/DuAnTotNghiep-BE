@@ -125,6 +125,11 @@ export const SearchBookingBar: React.FC<SearchBookingBarProps> = ({
       return;
     }
 
+    if (checkIn < todayStr) {
+      setValidationError('Ngày nhận phòng không được ở quá khứ. Vui lòng chọn lại ngày.');
+      return;
+    }
+
     if (checkOut <= checkIn) {
       setValidationError('Ngày trả phòng phải sau ngày nhận phòng ít nhất 1 đêm.');
       return;
@@ -290,6 +295,7 @@ export const SearchBookingBar: React.FC<SearchBookingBarProps> = ({
           </label>
           <input
             type="date"
+            min={todayStr}
             value={checkIn}
             onChange={(e) => {
               setCheckIn(e.target.value);
@@ -313,6 +319,7 @@ export const SearchBookingBar: React.FC<SearchBookingBarProps> = ({
           </div>
           <input
             type="date"
+            min={checkIn || todayStr}
             value={checkOut}
             onChange={(e) => {
               setCheckOut(e.target.value);

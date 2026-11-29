@@ -925,7 +925,8 @@ export const adminApi = {
         message: 'Ngày check-out phải sau ngày check-in!',
       };
     }
-    const bookings = getSimBookings();
+    // The backend is authoritative for room conflicts; do not block on simulator data.
+    const bookings: SimBookingItem[] = [];
     for (const b of bookings) {
       if (b.id === excludeBookingId) continue;
       if (['cancelled', 'expired', 'checked_out'].includes(b.booking_status)) continue;
@@ -989,7 +990,11 @@ export const adminApi = {
     try {
       const res = await api.put(`/admin/bookings/${bookingId}/edit-details`, payload, getHeaders(role));
       return res.data;
-    } catch {
+    } catch (error: any) {
+      if (error?.response) {
+        const message = error.response.data?.message;
+        throw new Error(Array.isArray(message) ? message.join(', ') : message || 'Không thể cập nhật đơn đặt phòng.');
+      }
       const bookings = getSimBookings();
       const idx = bookings.findIndex(b => b.id === bookingId);
       if (idx === -1) {

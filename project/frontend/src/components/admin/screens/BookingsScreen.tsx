@@ -130,6 +130,7 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
   const [totalCount, setTotalCount] = useState(0);
   const [branchesList, setBranchesList] = useState<any[]>([]);
   const [roomTypesList, setRoomTypesList] = useState<any[]>([]);
+  const [realRooms, setRealRooms] = useState<any[]>([]);
 
   // ---- Countdown timer ----
   const [nowTs, setNowTs] = useState(Date.now());
@@ -225,6 +226,9 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
     adminService.getAdminRoomTypes(currentUser.role).then((res: any) => {
       setRoomTypesList(Array.isArray(res) ? res : (res?.items || []));
     }).catch(() => {});
+    adminService.getRooms(currentUser.role).then((res: any) => {
+      setRealRooms(Array.isArray(res) ? res : []);
+    }).catch(() => setRealRooms([]));
   }, [currentUser.role]);
 
   const fetchDateCounts = useCallback(() => {
@@ -349,9 +353,8 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
   }, [roomTypesList, editRoomTypeId]);
 
   const editAvailableRooms = useMemo(() => {
-    const allRooms = getSimRooms();
-    return allRooms.filter(r => r.room_type_id === Number(editRoomTypeId) && !r.is_hidden);
-  }, [editRoomTypeId]);
+    return realRooms.filter(r => r.room_type_id === Number(editRoomTypeId) && !r.is_hidden);
+  }, [realRooms, editRoomTypeId]);
 
   const checkScheduleConflict = useCallback((
     branchId: number,
@@ -406,7 +409,7 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
         };
       }
     } else {
-      const concrete = getSimRooms().filter(r => r.room_type_id === roomTypeId && !r.is_hidden);
+      const concrete = realRooms.filter(r => r.room_type_id === roomTypeId && !r.is_hidden);
       if (concrete.length === 0) {
         return {
           hasConflict: true,
@@ -419,7 +422,7 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
       hasConflict: false,
       message: 'Lịch phòng hoàn toàn còn trống! Đủ điều kiện lưu thay đổi.',
     };
-  }, []);
+  }, [realRooms]);
 
   const openEditModal = (b: any) => {
     setEditTarget(b);
@@ -534,7 +537,7 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
     const { roomCostDiff, servicesCost, total, addedServices } = calcEditTotals();
     const branchObj = branchesList.find(b => b.id === Number(editBranchId));
     const roomTypeObj = roomTypesList.find(rt => rt.id === Number(editRoomTypeId));
-    const concreteRoomObj = getSimRooms().find(r => r.room_id === editRoomId);
+    const concreteRoomObj = realRooms.find(r => r.room_id === editRoomId);
 
     const isCheckedIn = editTarget.booking_status === 'checked_in';
 

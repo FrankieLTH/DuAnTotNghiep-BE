@@ -25,6 +25,11 @@ export class PaymentsService {
     } finally { this.syncing = false; }
   }
   constructor(private db: DataSource, private gateway: PayosGateway, private config: ConfigService, private mail: CustomerMailService, private inventory: RoomInventoryService) {}
+  private demoCharge(amount: number): number | null {
+    const enabled = String(this.config.get('PAYOS_DEMO_MODE', 'false')).toLowerCase() === 'true';
+    const demo = Math.round(Number(this.config.get('PAYOS_DEMO_AMOUNT', 0)));
+    return enabled && Number.isSafeInteger(demo) && demo > 0 && demo < amount ? demo : null;
+  }
 
   private async owned(customerId: number, id: number) {
     const booking = await this.db.getRepository(Booking).findOneBy({ id, customer_id: customerId });
@@ -100,21 +105,23 @@ export class PaymentsService {
       if (!method) {
         method = await methods.save(methods.create({ method_name: 'Thanh toán PayOS VietQR', provider_code: 'PAYOS', is_active: true }));
       }
+      const demoCharge = this.demoCharge(amount);
       let row = await manager.getRepository(Payment).save(manager.getRepository(Payment).create({ booking_id: bookingId, payment_method_id: method.id, amount, payment_status: 'pending' }));
       // PayOS order codes must stay unique across database resets (payment ids restart at 1),
       // otherwise PayOS returns a link created by an earlier deployment. Time-based codes avoid it.
       const orderCode = Date.now() * 1000 + (row.id % 1000);
       row.transaction_id = `PAYOS_${orderCode}`;
-      row.provider_data = { order_code: orderCode, hold_until: booking.hold_expires_at.toISOString(), wallet_reserved: walletAmount };
+      row.provider_data = { order_code: orderCode, hold_until: booking.hold_expires_at.toISOString(), wallet_reserved: walletAmount, ...(demoCharge ? { demo_amount: demoCharge } : {}) };
       return manager.getRepository(Payment).save(row);
     });
     if (!payment) return { booking_id: bookingId, amount: 0, status: 'paid', wallet_used: 0 };
+    const charge = Number(payment.provider_data?.demo_amount ?? payment.amount);
     const origin = clientOrigin || this.getFrontendOrigin();
     if (payment.provider_data.checkout_url && payment.provider_data.origin === origin) return this.view(payment);
     const path = `${origin}/tra-cuu/don/${bookingId}`;
     // Repeating the same attempt uses the same order code, including after a network timeout.
     let link: any;
-    try { link = await this.gateway.create({ orderCode: payment.provider_data.order_code, amount: Number(payment.amount), description: `DP ${bookingId}`, returnUrl: `${path}?payment_return=1`, cancelUrl: `${path}?payment_return=1&cancel=1`, expiredAt: Math.floor(new Date(payment.provider_data.hold_until).getTime() / 1000) }); }
+    try { link = await this.gateway.create({ orderCode: payment.provider_data.order_code, amount: charge, description: `DP ${bookingId}`, returnUrl: `${path}?payment_return=1`, cancelUrl: `${path}?payment_return=1&cancel=1`, expiredAt: Math.floor(new Date(payment.provider_data.hold_until).getTime() / 1000) }); }
     catch (err) {
       let state: any;
       try { state = await this.gateway.get(payment.provider_data.order_code); } catch { throw err; }
@@ -124,7 +131,7 @@ export class PaymentsService {
       if (!['PENDING', 'PROCESSING'].includes(state.status) || !/^[a-f0-9]{32}$/i.test(state.id)) throw err;
       link = { orderCode: state.orderCode, amount: state.amount, currency: 'VND', paymentLinkId: state.id, checkoutUrl: `https://pay.payos.vn/web/${state.id}` };
     }
-    if (Number(link.orderCode) !== payment.provider_data.order_code || Number(link.amount) !== Number(payment.amount) || link.currency !== 'VND' || !link.paymentLinkId) throw new BadRequestException('Thông tin liên kết PayOS không khớp đơn.');
+    if (Number(link.orderCode) !== payment.provider_data.order_code || Number(link.amount) !== charge || link.currency !== 'VND' || !link.paymentLinkId) throw new BadRequestException('Thông tin liên kết PayOS không khớp đơn.');
     const url = this.checkoutUrl(link.checkoutUrl);
     await this.db.transaction(async manager => {
       // All payment operations lock booking first, then payment: no webhook/create lock inversion.
@@ -157,8 +164,9 @@ export class PaymentsService {
   }
   private async applyState(paymentId: number, state: any) {
     const original = await this.db.getRepository(Payment).findOneByOrFail({ id: paymentId });
-    if (Number(state.orderCode) !== original.provider_data?.order_code || Number(state.amount) !== Number(original.amount) || !state.id || (original.provider_data.link_id && state.id !== original.provider_data.link_id)) throw new BadRequestException('Giao dịch PayOS không khớp với đơn đã lưu.');
-    if (state.status === 'PAID' && (!Number.isFinite(Number(state.amountPaid)) || Number(state.amountPaid) < Number(original.amount) || Number(state.amountRemaining) !== 0)) throw new BadRequestException('PayOS chưa xác nhận đủ tiền của đơn.');
+    const expectedAmount = Number(original.provider_data?.demo_amount ?? original.amount);
+    if (Number(state.orderCode) !== original.provider_data?.order_code || Number(state.amount) !== expectedAmount || !state.id || (original.provider_data.link_id && state.id !== original.provider_data.link_id)) throw new BadRequestException('Giao dịch PayOS không khớp với đơn đã lưu.');
+    if (state.status === 'PAID' && (!Number.isFinite(Number(state.amountPaid)) || Number(state.amountPaid) < expectedAmount || Number(state.amountRemaining) !== 0)) throw new BadRequestException('PayOS chưa xác nhận đủ tiền của đơn.');
     let receipt: { to: string; code: string; amount: number; review: boolean } | null = null;
     await this.db.transaction(async manager => {
       const bookedRooms = await manager.getRepository(BookingRoom).findBy({ bookings_id: original.booking_id });
@@ -171,12 +179,18 @@ export class PaymentsService {
       if (!Number.isSafeInteger(received) || received < 0) throw new BadRequestException('Số tiền PayOS không hợp lệ.');
       const delta = Math.max(0, received - captured);
       const ledger = await manager.getRepository(Transaction).findBy({ booking_id: booking.id });
+      const demoAmount = Number(row.provider_data.demo_amount || 0);
       if (delta > 0) {
         if (!ledger.length) {
           const legacy = await manager.getRepository(Payment).findBy({ booking_id: booking.id, payment_status: 'paid' });
           for (const other of legacy.filter(p => p.id !== row.id)) await manager.getRepository(Transaction).save(manager.getRepository(Transaction).create({ booking_id: booking.id, type: TransactionType.PAYMENT, amount: other.amount, payment_method: 'legacy_payment', transaction_code: `PAYMENT_${other.id}`, note: 'Đối soát khoản thu đã lưu' }));
         }
-        await manager.getRepository(Transaction).save(manager.getRepository(Transaction).create({ booking_id: booking.id, type: TransactionType.PAYMENT, amount: delta, payment_method: 'payos', transaction_code: `${row.transaction_id}:${received}`, note: 'Khoản thu đã đối soát PayOS' }));
+        // Demo mode collects a small PayOS amount but credits the real booking value,
+        // so confirmation, PIN release and refunds keep working.
+        const credited = Number(row.provider_data.demo_credited || 0);
+        const ledgerAmount = demoAmount > 0 ? Math.max(0, Number(original.amount) - credited) : delta;
+        if (demoAmount > 0) row.provider_data.demo_credited = credited + ledgerAmount;
+        await manager.getRepository(Transaction).save(manager.getRepository(Transaction).create({ booking_id: booking.id, type: TransactionType.PAYMENT, amount: ledgerAmount, payment_method: demoAmount > 0 ? 'payos_demo' : 'payos', transaction_code: `${row.transaction_id}:${received}`, note: demoAmount > 0 ? `Thanh toán demo PayOS (ghi nhận ${ledgerAmount.toLocaleString('vi-VN')} đ giá trị thật)` : 'Khoản thu đã đối soát PayOS' }));
       }
       row.provider_data = { ...row.provider_data, received_amount: Math.max(captured, received), provider_status: state.status, link_id: state.id };
       if (state.status !== 'PAID') {
@@ -218,7 +232,7 @@ export class PaymentsService {
       await manager.getRepository(Payment).save(row);
       if (!review) { booking.booking_status = BookingStatus.CONFIRMED; booking.hold_expires_at = null; await manager.getRepository(Booking).save(booking); }
       await manager.getRepository(AuditLog).save(manager.getRepository(AuditLog).create({ actor: 'payos', action: review ? 'PAYMENT_REVIEW_REQUIRED' : 'PAYMENT_CONFIRMED', entity_type: 'BOOKINGS', entity_id: booking.id, old_value: JSON.stringify({ booking_status: oldStatus }), new_value: JSON.stringify({ payment_id: row.id, amount: Number(row.amount), received_amount: Number(state.amountPaid), review_required: review, booking_status: booking.booking_status }) }));
-      if (booking.customer?.email) receipt = { to: booking.customer.email, code: booking.booking_code, amount: Number(state.amountPaid), review };
+      if (booking.customer?.email) receipt = { to: booking.customer.email, code: booking.booking_code, amount: demoAmount > 0 ? Number(original.amount) : Number(state.amountPaid), review };
     });
     // Email is a notification after commit; an SMTP failure can never roll back or duplicate money.
     if (receipt) {

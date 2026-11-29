@@ -9,7 +9,6 @@ import { BranchesScreen } from '../components/admin/screens/BranchesScreen';
 import { CustomersScreen } from '../components/admin/screens/CustomersScreen';
 import { VouchersScreen } from '../components/admin/screens/VouchersScreen';
 import { StaffScreen } from '../components/admin/screens/StaffScreen';
-import { AccessCodesScreen } from '../components/admin/screens/AccessCodesScreen';
 import { AuditLogsScreen, AuditLogItem } from '../components/admin/screens/AuditLogsScreen';
 
 interface AdminPageProps {
@@ -312,16 +311,6 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onGoHome }) => {
         {/* Screen 8: Quản lý nhân viên (Admin only) */}
         {activeScreen === 'staff' && (
           <StaffScreen currentUser={currentUser} onShowToast={showToast} />
-        )}
-
-        {/* Screen 9: Access code (Mã khóa) */}
-        {activeScreen === 'access-codes' && (
-          <AccessCodesScreen
-            currentUser={currentUser}
-            selectedBranchId={selectedBranchId}
-            onShowToast={showToast}
-            onLogAudit={handleLogAudit}
-          />
         )}
 
         {/* Screen 10: Nhật ký thao tác (Admin only) */}
