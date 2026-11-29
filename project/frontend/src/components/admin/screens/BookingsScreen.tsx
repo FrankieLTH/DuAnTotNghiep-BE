@@ -150,7 +150,7 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
   // ---- Inspection modal (kiểm tra phòng trước check-out) ----
   const [showInspectionModal, setShowInspectionModal] = useState(false);
   const [inspectionTarget, setInspectionTarget] = useState<any | null>(null);
-  const [inspectionChecks, setInspectionChecks] = useState({ assets: false, minibar: false, keyReturned: false });
+  const [inspectionChecks, setInspectionChecks] = useState({ assets: false, minibar: false, keyReturned: true });
   const [inspectionNote, setInspectionNote] = useState('');
   const [hasSurcharge, setHasSurcharge] = useState(false);
   const [inspectionSurcharge, setInspectionSurcharge] = useState('');
@@ -921,7 +921,7 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
                 icon={<IconCheck className="w-3.5 h-3.5" />}
                 onClick={() => {
                   setInspectionTarget(b);
-                  setInspectionChecks({ assets: false, minibar: false, keyReturned: false });
+                  setInspectionChecks({ assets: false, minibar: false, keyReturned: true });
                   setInspectionNote('');
                   setHasSurcharge(false);
                   setInspectionSurcharge('');
@@ -1734,18 +1734,6 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
 
                 <div className="border-t border-[#F4F2EE]" />
 
-                <label className="flex items-start gap-2.5 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    className="mt-0.5 w-4 h-4 text-[#B4532A] rounded border-[#D6D0C7] focus:ring-[#B4532A]"
-                    checked={inspectionChecks.keyReturned}
-                    onChange={(e) => setInspectionChecks(prev => ({ ...prev, keyReturned: e.target.checked }))}
-                  />
-                  <div>
-                    <div className="font-medium text-[#1C1917]">3. Thu hồi chìa khóa / Thẻ từ / Smart PIN</div>
-                    <div className="text-[11px] text-[#78716C]">Đã nhận lại chìa khóa cơ, thẻ từ hoặc đã vô hiệu hóa mã Smart PIN mở cửa phòng.</div>
-                  </div>
-                </label>
               </div>
             </div>
 

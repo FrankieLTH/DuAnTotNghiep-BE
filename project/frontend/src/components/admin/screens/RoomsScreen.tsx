@@ -807,8 +807,6 @@ export const RoomsScreen: React.FC<RoomsScreenProps> = ({
                 <th className="py-3 px-3">Loại phòng</th>
                 <th className="py-3 px-3">Đặc điểm</th>
                 <th className="py-3 px-3 text-center">Trạng thái tính toán</th>
-                <th className="py-3 px-3">Khóa TTLock</th>
-                <th className="py-3 px-3 text-center">Pin</th>
                 <th className="py-3 px-3 text-right">Thao tác</th>
               </tr>
             </TableHeader>
@@ -924,46 +922,6 @@ export const RoomsScreen: React.FC<RoomsScreenProps> = ({
                           <div className="text-[10px] text-[#78716C] mt-0.5 font-sans">
                             {r.housekeeping === 'clean' ? '🧼 Đã dọn sạch' : '🧹 Cần dọn phòng'}
                           </div>
-                        )}
-                      </td>
-                      <td className="py-2.5 px-3 text-xs">
-                        {r.lock_id ? (
-                          <>
-                            <div className="flex items-center gap-1 font-medium">
-                              {r.lock_status === 'online' ? (
-                                <>
-                                  <IconWifi className="w-3.5 h-3.5 text-[#2A694E]" />
-                                  <span className="text-[#2A694E]">Trực tuyến</span>
-                                </>
-                              ) : (
-                                <>
-                                  <IconWifiOff className="w-3.5 h-3.5 text-[#DC2626]" />
-                                  <span className="text-[#DC2626]">Mất kết nối</span>
-                                </>
-                              )}
-                            </div>
-                            <div className="text-[10px] text-[#78716C] truncate max-w-[120px]">
-                              {r.lock_name}
-                            </div>
-                          </>
-                        ) : (
-                          <span className="text-[#78716C] italic">Chưa gán khóa</span>
-                        )}
-                      </td>
-                      <td className="py-2.5 px-3 text-center font-mono text-xs">
-                        {r.battery_level !== undefined ? (
-                          <div
-                            className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded ${
-                              r.battery_level < 20
-                                ? 'bg-[#FDF2F2] text-[#DC2626] font-bold animate-pulse'
-                                : 'text-[#44403C]'
-                            }`}
-                          >
-                            <IconBattery className="w-3.5 h-3.5" level={r.battery_level} />
-                            {r.battery_level}%
-                          </div>
-                        ) : (
-                          <span className="text-[#78716C]">—</span>
                         )}
                       </td>
                       <td className="py-2.5 px-3 text-right">
