@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { SearchBookingBar } from '../components/home/SearchBookingBar';
 import { RecommendationSection } from '../components/room-list/RecommendationSection';
+import { bangkokDateString, addDaysBangkok } from '../utils/bangkokDate';
 import {
   getRooms,
   getApartments,
@@ -40,8 +41,8 @@ export const RoomListPage: React.FC<RoomListPageProps> = ({
   const [currentFilter, setCurrentFilter] = useState<SearchParams>(
     initialSearchParams || {
       branchId: 0,
-      checkIn: new Date().toISOString().split('T')[0],
-      checkOut: new Date(Date.now() + 2 * 86400000).toISOString().split('T')[0],
+      checkIn: bangkokDateString(),
+      checkOut: addDaysBangkok(2),
       adults: 2,
       children: 0,
       childrenAges: [],

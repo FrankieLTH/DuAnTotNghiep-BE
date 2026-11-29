@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { SearchBookingBar } from '../components/home/SearchBookingBar';
 import { useRealtimeSync } from '../hooks/useRealtimeSync';
+import { bangkokDateString, addDaysBangkok } from '../utils/bangkokDate';
 import {
   SEED_APARTMENTS, getApartments, getRooms,
   SearchParams,
@@ -65,8 +66,8 @@ export const SearchResultPage: React.FC<SearchResultPageProps> = ({
 }) => {
   const currentParams: SearchParams = searchParams || {
     branchId: 0,
-    checkIn: new Date().toISOString().split('T')[0],
-    checkOut: new Date(Date.now() + 2 * 86400000).toISOString().split('T')[0],
+    checkIn: bangkokDateString(),
+    checkOut: addDaysBangkok(2),
     adults: 2,
     children: 0,
     childrenAges: [],
