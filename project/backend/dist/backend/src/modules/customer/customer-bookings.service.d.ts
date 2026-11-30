@@ -1,0 +1,191 @@
+import { RoomInventoryService } from '../rooms/room-inventory.service';
+import { DataSource } from 'typeorm';
+import { BookingStatus } from '@shared/enums';
+import { CustomerBookingQuery, GuestBookingDto, CompleteCheckoutDto, CheckoutBookerDto, SaveGuestDraftDto } from './customer.dto';
+export declare class CustomerBookingsService {
+    private db;
+    private inventory;
+    constructor(db: DataSource, inventory: RoomInventoryService);
+    list(customerId: number, query: CustomerBookingQuery): Promise<{
+        items: {
+            id: number;
+            booking_code: string;
+            booking_status: BookingStatus;
+            apartment_name: string;
+            address: string;
+            booked_start_time: Date;
+            booked_end_time: Date;
+            adults: number;
+            children: number;
+            total_price: number;
+            discount_amount: number;
+            paid_amount: number;
+            remaining_amount: number;
+            payment_status: string;
+            hold_expires_at: Date;
+            created_at: Date;
+            can_resume: boolean;
+            can_continue: boolean;
+            rooms: {
+                room_type_name: string;
+                room_number: string;
+            }[];
+        }[];
+        total: number;
+        page: number;
+        page_size: number;
+    }>;
+    detail(customerId: number, id: number): Promise<{
+        payments: {
+            id: number;
+            amount: number;
+            status: string;
+            paid_at: Date;
+        }[];
+        transactions: {
+            id: number;
+            type: import("@shared/enums").TransactionType;
+            amount: number;
+            payment_method: string;
+            created_at: Date;
+        }[];
+        refunds: {
+            id: number;
+            amount: number;
+            status: string;
+            created_at: Date;
+        }[];
+        verification_status: import("@shared/enums").VerificationStatus;
+        id: number;
+        booking_code: string;
+        booking_status: BookingStatus;
+        apartment_name: string;
+        address: string;
+        booked_start_time: Date;
+        booked_end_time: Date;
+        adults: number;
+        children: number;
+        total_price: number;
+        discount_amount: number;
+        paid_amount: number;
+        remaining_amount: number;
+        payment_status: string;
+        hold_expires_at: Date;
+        created_at: Date;
+        can_resume: boolean;
+        can_continue: boolean;
+        rooms: {
+            room_type_name: string;
+            room_number: string;
+        }[];
+    }>;
+    private serialize;
+    private ensureCheckoutOpen;
+    resume(customerId: number, id: number): Promise<{
+        paid_amount: number;
+        remaining_amount: number;
+        id: string;
+        server_booking_id: number;
+        booking_code: string;
+        apartment_id: number;
+        apartment_name: string;
+        apartment_address: string;
+        room_type_id: any;
+        room_type_name: any;
+        room_type_image: string;
+        booking_rooms: any[];
+        num_rooms: number;
+        check_in_date: string;
+        check_out_date: string;
+        stay_type: string;
+        nights: number;
+        num_adults: number;
+        num_children: number;
+        children_ages: any[];
+        price_breakdown: any[];
+        extra_bed_fee: number;
+        has_extra_bed: boolean;
+        room_subtotal: number;
+        extra_fee_total: number;
+        service_total: number;
+        discount_amount: number;
+        total_price: number;
+        hold_expires_at: number;
+        status: string;
+        resume_stage: string;
+        booker: {
+            full_name: string;
+            email: string;
+            phone: string;
+            is_staying: boolean;
+            email_verified: boolean;
+            consent_data_protection: boolean;
+        };
+        guests: any[];
+    }>;
+    checkout(customerId: number, id: number): Promise<{
+        paid_amount: number;
+        remaining_amount: number;
+        id: string;
+        server_booking_id: number;
+        booking_code: string;
+        apartment_id: number;
+        apartment_name: string;
+        apartment_address: string;
+        room_type_id: any;
+        room_type_name: any;
+        room_type_image: string;
+        booking_rooms: any[];
+        num_rooms: number;
+        check_in_date: string;
+        check_out_date: string;
+        stay_type: string;
+        nights: number;
+        num_adults: number;
+        num_children: number;
+        children_ages: any[];
+        price_breakdown: any[];
+        extra_bed_fee: number;
+        has_extra_bed: boolean;
+        room_subtotal: number;
+        extra_fee_total: number;
+        service_total: number;
+        discount_amount: number;
+        total_price: number;
+        hold_expires_at: number;
+        status: string;
+        resume_stage: string;
+        booker: {
+            full_name: string;
+            email: string;
+            phone: string;
+            is_staying: boolean;
+            email_verified: boolean;
+            consent_data_protection: boolean;
+        };
+        guests: any[];
+    }>;
+    updateBooker(customerId: number, id: number, data: CheckoutBookerDto): Promise<{
+        booking_id: number;
+        booking_code: string;
+        total_price: number;
+        hold_expires_at: Date;
+    }>;
+    saveGuestDraft(customerId: number, id: number, data: SaveGuestDraftDto): Promise<{
+        saved: boolean;
+    }>;
+    completeCheckout(customerId: number, id: number, data: CompleteCheckoutDto): Promise<{
+        booking_id: number;
+        booking_code: string;
+        booking_status: BookingStatus.PENDING_PAYMENT;
+        total_price: number;
+        hold_expires_at: Date;
+    }>;
+    createGuestBooking(data: GuestBookingDto, draft?: boolean): Promise<{
+        booking_id: number;
+        booking_code: string;
+        booking_status: BookingStatus.DRAFT | BookingStatus.PENDING_PAYMENT;
+        total_price: number;
+        hold_expires_at: Date;
+    }>;
+}

@@ -1,0 +1,110 @@
+import { RoomsService } from './rooms.service';
+import { RecommendationService } from './recommendation.service';
+import { BasketService } from './basket.service';
+import { AvailabilityService } from './availability.service';
+import { DataSource } from 'typeorm';
+import { RoomInventoryService } from './room-inventory.service';
+export declare class RoomsController {
+    private readonly roomsService;
+    private readonly recommendationService;
+    private readonly basketService;
+    private readonly availabilityService;
+    private readonly db;
+    private readonly inventory;
+    constructor(roomsService: RoomsService, recommendationService: RecommendationService, basketService: BasketService, availabilityService: AvailabilityService, db: DataSource, inventory: RoomInventoryService);
+    roomTypeVariants(id: number): Promise<{
+        roomTypeId: number;
+        roomId: any;
+        name: string;
+        variantLabel: string;
+        basePrice: number;
+        maxOccupancy: number;
+        amenities: any;
+    }[]>;
+    roomTypeCalendar(id: number, month: string, nightsText: string, roomsText: string, stayTypeRaw: string): Promise<{
+        roomTypeId: number;
+        month: string;
+        nights: number;
+        days: any[];
+        suggestedDates: any[];
+    }>;
+    roomTypeOptions(id: number, checkIn: string, checkOut: string, adults: string, stayTypeRaw?: string, childrenRaw?: string, roomsRaw?: string): Promise<{
+        variantKey: string;
+        roomTypeId: number;
+        roomIds: number[];
+        availableCount: number;
+        name: string;
+        variantLabel: string;
+        maxOccupancy: number;
+        features: {
+            id: number;
+            name: string;
+            extra_price_per_night: number;
+        }[];
+        featurePricePerNight: number;
+        basePricePerNight: number;
+        nights: number;
+        totalPrice: number;
+    }[]>;
+    getApartments(): Promise<import("../../entities/room.entity").Apartment[]>;
+    getAmenities(): Promise<any>;
+    getBaskets(apartment_id?: string, check_in?: string, check_out?: string, stay_type?: string, adults?: string, children?: string, rooms?: string, voucher_code?: string, sort?: 'default' | 'price_asc' | 'price_desc', autoRoomsRaw?: string): Promise<import("@shared/index").Basket[]>;
+    getRecommendations(apartment_id?: string, check_in?: string, check_out?: string, stay_type?: string, adults?: string, children?: string, rooms?: string, voucher_code?: string): Promise<import("@shared/recommendation").Recommendation[]>;
+    getRooms(apartment_id?: string, min_price?: string, max_price?: string, status?: string): Promise<{
+        id: number;
+        apartment_id: number;
+        apartment_name: string;
+        address: string;
+        room_type_id: number;
+        room_type_parent_id: number;
+        room_type_parent_name: string;
+        room_type_name: string;
+        description: string;
+        area: number;
+        bed_type: string;
+        room_number: string;
+        status: "inactive" | "available" | "occupied" | "cleaning" | "maintenance";
+        base_price: number;
+        max_occupancy: number;
+        last_maintenance_date: string;
+        images: string[];
+        amenities: {
+            id: number;
+            name: string;
+            category: string;
+        }[];
+        features: any[];
+        feature_surcharge_per_night: number;
+        base_type_price: number;
+        effective_price_per_night: number;
+    }[]>;
+    getRoomById(id: number): Promise<{
+        id: number;
+        apartment_id: number;
+        apartment_name: string;
+        address: string;
+        room_type_id: number;
+        room_type_parent_id: number;
+        room_type_parent_name: string;
+        room_type_name: string;
+        description: string;
+        area: number;
+        bed_type: string;
+        room_number: string;
+        status: "inactive" | "available" | "occupied" | "cleaning" | "maintenance";
+        base_price: number;
+        max_occupancy: number;
+        last_maintenance_date: string;
+        images: string[];
+        amenities: {
+            id: number;
+            name: string;
+            category: string;
+        }[];
+        features: any[];
+        feature_surcharge_per_night: number;
+        base_type_price: number;
+        effective_price_per_night: number;
+    }>;
+    getServices(): Promise<import("../../entities/room.entity").Service[]>;
+}

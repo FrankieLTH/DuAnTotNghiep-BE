@@ -8,7 +8,7 @@ import {
   BookingGuestSlot,
   SlotStatus,
 } from '../services/dataService';
-import { customerService, customerError, type CustomerProfile } from '../services/customerService';
+import { customerService, customerError, type CustomerProfile, type CustomerScope } from '../services/customerService';
 import { getCustomerToken } from '../services/customerSession';
 import { EXTRA_BED_PRICE_PER_NIGHT } from '@shared/constants';
 
@@ -230,16 +230,26 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   const [useWallet, setUseWallet] = useState(false);
   const [existingPayment, setExistingPayment] = useState(false);
   useEffect(() => {
-    if (currentStage !== 'payment' || !getCustomerToken(bookingScope)) return;
+    if (currentStage !== 'payment') return;
+    const effectiveScope: CustomerScope = getCustomerToken('account')
+      ? 'account'
+      : (getCustomerToken(bookingScope) ? bookingScope : (getCustomerToken('lookup') ? 'lookup' : 'account'));
+    if (!getCustomerToken(effectiveScope)) return;
     let active = true;
-    Promise.all([paymentService.wallet(bookingScope), draft.server_booking_id ? paymentService.status(draft.server_booking_id, bookingScope) : Promise.resolve({ payments: [] })])
+    Promise.all([
+      paymentService.wallet(effectiveScope),
+      draft.server_booking_id ? paymentService.status(draft.server_booking_id, effectiveScope) : Promise.resolve({ payments: [] })
+    ])
       .then(([wallet, status]) => {
         if (!active) return;
         const pending = status.payments.find(payment => payment.status === 'pending');
         const reserved = pending?.wallet_used || 0;
         setExistingPayment(!!pending);
-        setWalletAvailable(wallet.available + reserved);
-        setUseWallet(reserved > 0);
+        const avail = (wallet?.available ?? 0) + reserved;
+        setWalletAvailable(avail);
+        if (effectiveScope !== bookingScope) setBookingScope(effectiveScope);
+        if (reserved > 0) setUseWallet(true);
+        else if (avail > 0 && !existingPayment) setUseWallet(true);
       }).catch(() => { if (active) { setWalletAvailable(0); setExistingPayment(false); } });
     return () => { active = false; };
   }, [currentStage, bookingScope, draft.server_booking_id]);
@@ -751,17 +761,20 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   const handleFinishPayment = async () => {
     if (isProcessingPayment || !draft.server_booking_id) return;
     setIsProcessingPayment(true); setSaveError('');
+    const activeScope: CustomerScope = getCustomerToken('account')
+      ? 'account'
+      : (getCustomerToken(bookingScope) ? bookingScope : (getCustomerToken('lookup') ? 'lookup' : 'account'));
     try {
-      const result = await paymentService.create(draft.server_booking_id, bookingScope, useWallet);
+      const result = await paymentService.create(draft.server_booking_id, activeScope, useWallet);
       // A normal same-tab redirect keeps the guest's sessionStorage OTP session.
       const returnPath = `/tra-cuu/don/${draft.server_booking_id}`;
-      sessionStorage.setItem(`payment_scope_${draft.server_booking_id}`, bookingScope);
+      sessionStorage.setItem(`payment_scope_${draft.server_booking_id}`, activeScope);
       if (result.status === 'paid') { window.location.assign(returnPath + '?payment_return=1'); return; }
       if (!result.checkout_url) throw new Error('Missing checkout URL');
       const target = new URL(result.checkout_url);
       if (target.protocol !== 'https:' || !(target.hostname === 'pay.payos.vn' || target.hostname.endsWith('.payos.vn'))) throw new Error('Invalid checkout URL');
       // Back from PayOS goes to this exact saved booking, never a new reservation.
-      window.history.replaceState({ customerScope: bookingScope }, '', returnPath);
+      window.history.replaceState({ customerScope: activeScope }, '', returnPath);
       window.location.assign(target.href);
     } catch (error) { setSaveError(customerError(error)); }
     finally { setIsProcessingPayment(false); }
@@ -1473,56 +1486,69 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                       Chọn phương thức thanh toán
                     </h2>
                     <p className="text-xs text-[#736B63] mt-1">
-                      Quét mã VietQR chuyển khoản tức thì hoặc qua cổng thanh toán PayOS
+                      Thanh toán bằng số dư ví tài khoản hoặc quét mã VietQR qua PayOS
                     </p>
                   </div>
 
-                  {walletAvailable > 0 && (
-                    <div className="rounded-2xl border-2 border-[#C4572E]/40 bg-[#FAF5EE] p-5 shadow-xs space-y-3">
-                      <div className="flex items-start justify-between gap-3">
-                        <label className="flex items-start gap-3 cursor-pointer select-none">
-                          <input
-                            type="checkbox"
-                            checked={useWallet}
-                            disabled={isProcessingPayment || existingPayment}
-                            onChange={(e) => setUseWallet(e.target.checked)}
-                            className="mt-1 w-5 h-5 accent-[#C4572E] rounded cursor-pointer"
-                          />
-                          <div>
-                            <span className="text-sm font-bold text-[#241C18] block">
-                              Sử dụng số dư ví tài khoản để thanh toán
-                            </span>
-                            <span className="text-xs text-[#71675E]">
-                              Số dư ví hiện có: <strong className="text-[#C4572E]">{walletAvailable.toLocaleString('vi-VN')}đ</strong>
-                            </span>
-                          </div>
-                        </label>
-                        <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-[#E8DACB] text-[#5C3D2E]">
-                          Ví hoàn tiền
-                        </span>
-                      </div>
-
-                      {useWallet && (
-                        <div className="pt-3 border-t border-[#E8DACB] flex flex-col gap-1 text-xs text-[#5C3D2E]">
-                          <div className="flex justify-between">
-                            <span>Khấu trừ từ số dư ví:</span>
-                            <strong className="text-[#C4572E]">-{Math.min(walletAvailable, finalTotalAmount).toLocaleString('vi-VN')}đ</strong>
-                          </div>
-                          {finalTotalAmount <= walletAvailable ? (
-                            <p className="text-[11px] text-[#2A694E] font-medium mt-1">
-                              ✓ Số dư ví đủ thanh toán 100% đơn đặt phòng này. Bạn không cần thanh toán thêm qua PayOS.
-                            </p>
-                          ) : (
-                            <p className="text-[11px] text-[#8C5D38] mt-1">
-                              Số dư ví sẽ được trừ hết ({walletAvailable.toLocaleString('vi-VN')}đ), số tiền còn thiếu ({(finalTotalAmount - walletAvailable).toLocaleString('vi-VN')}đ) sẽ được thanh toán tiếp tục qua cổng PayOS.
-                            </p>
-                          )}
+                  {/* PHƯƠNG THỨC 1: SỐ DƯ VÍ TÀI KHOẢN (ĐỒI BÔNG GÒN CREDITS) */}
+                  <div className={`rounded-2xl border-2 p-5 shadow-xs space-y-3 transition-colors ${
+                    walletAvailable > 0
+                      ? 'border-[#C4572E]/40 bg-[#FAF5EE]'
+                      : 'border-[#EAE5DD] bg-[#FAF8F5]'
+                  }`}>
+                    <div className="flex items-start justify-between gap-3">
+                      <label className={`flex items-start gap-3 select-none ${walletAvailable > 0 ? 'cursor-pointer' : 'cursor-not-allowed opacity-85'}`}>
+                        <input
+                          type="checkbox"
+                          checked={useWallet && walletAvailable > 0}
+                          disabled={isProcessingPayment || existingPayment || walletAvailable === 0}
+                          onChange={(e) => setUseWallet(e.target.checked)}
+                          className="mt-1 w-5 h-5 accent-[#C4572E] rounded cursor-pointer disabled:cursor-not-allowed"
+                        />
+                        <div>
+                          <span className="text-sm font-bold text-[#241C18] block">
+                            Thanh toán bằng số dư ví thành viên (Đồi Bông Gòn Credits)
+                          </span>
+                          <span className="text-xs text-[#71675E]">
+                            Số dư khả dụng: <strong className={walletAvailable > 0 ? 'text-[#C4572E]' : 'text-[#8C7A70]'}>{walletAvailable.toLocaleString('vi-VN')}đ</strong>
+                          </span>
                         </div>
-                      )}
+                      </label>
+                      <span className={`text-xs font-bold px-2.5 py-1 rounded-full ${
+                        walletAvailable > 0
+                          ? 'bg-[#E8DACB] text-[#5C3D2E]'
+                          : 'bg-[#EDE8E1] text-[#71675E]'
+                      }`}>
+                        {walletAvailable > 0 ? 'Ví hoàn tiền' : 'Số dư: 0đ'}
+                      </span>
                     </div>
-                  )}
 
-                  {/* LỰA CHỌN PHƯƠNG THỨC THANH TOÁN */}
+                    {walletAvailable > 0 && useWallet && (
+                      <div className="pt-3 border-t border-[#E8DACB] flex flex-col gap-1 text-xs text-[#5C3D2E]">
+                        <div className="flex justify-between">
+                          <span>Khấu trừ từ số dư ví:</span>
+                          <strong className="text-[#C4572E]">-{Math.min(walletAvailable, finalTotalAmount).toLocaleString('vi-VN')}đ</strong>
+                        </div>
+                        {finalTotalAmount <= walletAvailable ? (
+                          <p className="text-[11px] text-[#2A694E] font-medium mt-1">
+                            ✓ Số dư ví đủ thanh toán 100% đơn đặt phòng này. Bạn không cần thanh toán thêm qua PayOS.
+                          </p>
+                        ) : (
+                          <p className="text-[11px] text-[#8C5D38] mt-1">
+                            Số dư ví sẽ được khấu trừ ({walletAvailable.toLocaleString('vi-VN')}đ), số tiền còn thiếu ({(finalTotalAmount - walletAvailable).toLocaleString('vi-VN')}đ) sẽ được thanh toán tiếp tục qua cổng PayOS.
+                          </p>
+                        )}
+                      </div>
+                    )}
+
+                    {walletAvailable === 0 && (
+                      <p className="text-[11px] text-[#8C7A70] italic pt-1 border-t border-[#EAE5DD]">
+                        💡 Số dư ví hiện tại là 0đ. Khi bạn có phát sinh hoàn tiền hoặc hủy phòng theo chính sách tích lũy, số dư sẽ tự động lưu vào ví để bạn thanh toán cho các lần đặt phòng kế tiếp.
+                      </p>
+                    )}
+                  </div>
+
+                  {/* PHƯƠNG THỨC 2: CHUYỂN KHOẢN NGÂN HÀNG QUA PAYOS */}
                   <div className="space-y-4">
                     <div className="p-5 sm:p-6 rounded-2xl border border-[#9E472A] bg-[#FCF8F5] ring-1 ring-[#9E472A] shadow-xs">
                       <div className="flex items-center justify-between">
@@ -1539,7 +1565,9 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                               Chuyển khoản ngân hàng qua PayOS (VietQR)
                             </span>
                             <span className="text-xs text-[#736B63]">
-                              Bạn sẽ được chuyển đến trang PayOS để quét mã QR hoặc mở ứng dụng ngân hàng. Mã thanh toán gắn với đúng đơn #{draft.booking_code}.
+                              {useWallet && finalTotalAmount <= walletAvailable
+                                ? 'Đơn hàng đã được thanh toán đủ 100% bằng số dư ví. Không cần chuyển khoản qua PayOS.'
+                                : `Bạn sẽ được chuyển đến trang PayOS để quét mã QR hoặc mở ứng dụng ngân hàng. Mã thanh toán gắn với đúng đơn #${draft.booking_code}.`}
                             </span>
                           </div>
                         </div>
