@@ -31,6 +31,8 @@ const generateBookingPin = (codeOrId?: string | number): string => {
   return String(pinNum);
 };
 
+const otpSentKey = (email: string) => `checkout_otp_sent_${email.trim().toLowerCase()}`;
+
 export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   bookingData,
   onGoBack,
@@ -222,7 +224,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   );
 
   // OTP Email Verification
-  const [otpSent, setOtpSent] = useState(false);
+  const [otpSent, setOtpSent] = useState(() => !!draft.booker.email && sessionStorage.getItem(otpSentKey(draft.booker.email)) === '1');
   const [otpCode, setOtpCode] = useState('');
   const [emailVerified, setEmailVerified] = useState(false);
   const [bookingScope, setBookingScope] = useState<'account' | 'lookup'>(bookingData?.customer_scope || 'lookup');
@@ -356,6 +358,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
     try {
       await customerService.requestOtp(bookerEmail, 'booking');
       setOtpCode('');
+      sessionStorage.setItem(otpSentKey(bookerEmail), '1');
       setOtpSent(true);
     }
     catch (error) { setOtpError(customerError(error)); }
@@ -378,6 +381,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
       }
       if (data.scope === 'account' && profile) setAccountProfile(profile);
       else setAccountProfile(null);
+      sessionStorage.removeItem(otpSentKey(bookerEmail));
       setBookingScope(data.scope); setEmailVerified(true);
     }
     catch (error) { setOtpError(customerError(error)); }
@@ -913,6 +917,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                           value={bookerEmail}
                           readOnly={!!draft.server_booking_id || !!accountProfile}
                           onChange={(e) => {
+                            sessionStorage.removeItem(otpSentKey(bookerEmail));
                             setBookerEmail(e.target.value);
                             setEmailVerified(false);
                             setOtpSent(false);

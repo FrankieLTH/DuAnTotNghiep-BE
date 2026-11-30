@@ -1232,23 +1232,30 @@ export class AdminBookingService {
          AND hold_expires_at <= NOW()`
     );
 
-    let expiredCount = 0;
+    const reason = 'Hết hạn giữ chỗ 15 phút mà chưa thanh toán';
+    let cancelledCount = 0;
     for (const b of overdueBookings) {
       try {
-        await this.stateMachineService.transitionStatus(b.id, BookingStatus.EXPIRED, 'cron_job_auto_expire', {
-          actionReason: 'Hết hạn giữ chỗ 30 phút mà chưa thanh toán',
+        await this.stateMachineService.transitionStatus(b.id, BookingStatus.CANCELLED, 'cron_job_auto_expire', {
+          actionReason: reason,
         });
-        expiredCount++;
+        await this.dataSource.query(
+          `UPDATE BOOKINGS SET cancel_reason = ?, cancelled_at = NOW(), cancelled_by = NULL,
+                  hold_expires_at = NULL, updated_at = NOW()
+            WHERE id = ? AND booking_status = 'cancelled'`,
+          [reason, b.id],
+        );
+        cancelledCount++;
       } catch (err: any) {
-        this.logger.error(`Lỗi khi expire đơn #${b.id}: ${err.message}`);
+        this.logger.error(`Lỗi khi hủy đơn quá hạn #${b.id}: ${err.message}`);
       }
     }
 
-    if (expiredCount > 0) {
-      this.logger.log(`Cron job quét hoàn tất: Đã chuyển ${expiredCount} đơn giữ chỗ quá hạn sang 'expired'.`);
+    if (cancelledCount > 0) {
+      this.logger.log(`Cron job quét hoàn tất: Đã chuyển ${cancelledCount} đơn giữ chỗ quá hạn sang 'cancelled'.`);
     }
 
-    return { expired_count: expiredCount };
+    return { cancelled_count: cancelledCount, expired_count: 0 };
   }
 
   /**
