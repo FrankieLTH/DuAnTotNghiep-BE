@@ -1,8 +1,8 @@
-import type { BookingDraft } from './dataService';
+﻿import type { BookingDraft } from './dataService';
 import axios from 'axios';
 import { clearCustomerToken, getCustomerToken, saveCustomerToken } from './customerSession';
 export type CustomerScope = 'account' | 'lookup';
-export type OtpPurpose = 'lookup' | 'booking';
+export type OtpPurpose = 'lookup' | 'booking' | 'account';
 export interface CustomerProfile {
   id: number; full_name: string; email: string; phone?: string;
   date_of_birth?: string | null; id_type?: 'cccd' | 'passport' | null; id_number?: string | null;
@@ -107,3 +107,4 @@ export function customerError(error: unknown) {
   }
   return 'Không thể hoàn tất thao tác. Vui lòng thử lại.';
 }
+

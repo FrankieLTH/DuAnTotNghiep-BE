@@ -1,10 +1,10 @@
-import { IsEmail, IsIn, IsInt, IsOptional, IsString, Length, Matches, Max, MaxLength, Min, ValidateIf, IsArray, ArrayMinSize, ArrayMaxSize, ValidateNested, IsBoolean } from 'class-validator';
+﻿import { IsEmail, IsIn, IsInt, IsOptional, IsString, Length, Matches, Max, MaxLength, Min, ValidateIf, IsArray, ArrayMinSize, ArrayMaxSize, ValidateNested, IsBoolean } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
 
 export class RequestOtpDto {
   @Transform(({ value }) => typeof value === 'string' ? value.trim().toLowerCase() : value)
   @IsEmail() @MaxLength(254) email: string;
-  @IsIn(['lookup', 'booking']) purpose: 'lookup' | 'booking';
+  @IsIn(['lookup', 'booking', 'account']) purpose: 'lookup' | 'booking' | 'account';
 }
 
 export class ActivateAccountDto {
@@ -18,7 +18,7 @@ export class UpdateCustomerProfileDto {
   @IsString() @Matches(/^(?:|(?:0|\+84)\d{9})$/) phone: string;
   @IsOptional()
   @Transform(({ value }) => typeof value === 'string' ? value.trim() : value)
-  @Matches(/^(?:|\d{4}-\d{2}-\d{2})$/, { message: 'Ngày sinh phải có dạng YYYY-MM-DD.' })
+  @Matches(/^(?:|\d{4}-\d{2}-\d{2})$/, { message: 'NgÃ y sinh pháº£i cÃ³ dáº¡ng YYYY-MM-DD.' })
   date_of_birth?: string | null;
   @IsOptional()
   @IsIn(['cccd', 'passport'])
@@ -122,3 +122,4 @@ export class ApplyVoucherDto {
   @Transform(({ value }) => typeof value === 'string' ? value.trim().toUpperCase() : value)
   @IsString() @Length(1, 50) code: string;
 }
+

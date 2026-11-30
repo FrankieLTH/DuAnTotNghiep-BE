@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+﻿import React, { useEffect, useState } from 'react';
 import axios from 'axios';
 import { customerError, customerService, CustomerBooking, CustomerProfile, CustomerScope, VoucherPublic } from '../services/customerService';
 import './customer-account.css';
@@ -137,7 +137,33 @@ export const CustomerAccountPage: React.FC<Props> = ({ onGoHome, onBookRoom, onR
     </header>
 
     {welcome && mode === 'account' && profile && <p className="ca-notice" role="status">Tài khoản đã được tạo. Vui lòng kiểm tra và xác nhận thông tin bên dưới.</p>}
-    {profile && <p className="ca-notice">Số dư hoàn tiền dùng cho lần đặt sau: <strong>{money(profile.wallet_available || 0)}</strong></p>}
+        {profile && (
+      <section className="bg-gradient-to-r from-[#FAF6F0] via-[#F7EFE6] to-[#F2E5D5] border border-[#DFCBB5] rounded-2xl p-5 mb-6 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="flex items-center gap-4">
+          <div className="w-12 h-12 rounded-xl bg-[#C4572E]/15 text-[#C4572E] flex items-center justify-center text-2xl font-bold flex-shrink-0 shadow-inner">
+            💳
+          </div>
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-bold uppercase tracking-wider text-[#A84A24]">Số dư ví tài khoản</span>
+              <span className="text-[10px] bg-[#E8D6C0] text-[#5C3D2E] px-2 py-0.5 rounded-full font-medium">Hoàn tiền tự động</span>
+            </div>
+            <div className="text-2xl md:text-3xl font-serif font-bold text-[#241C18] mt-0.5">
+              {money(profile.wallet_available || 0)}
+            </div>
+            <p className="text-xs text-[#71675E] mt-1">
+              Số dư được hoàn từ các đơn hủy/đổi phòng hợp lệ. Bạn có thể dùng trực tiếp để thanh toán hoặc trừ vào lần đặt tiếp theo (phần thiếu thanh toán tiếp qua PayOS).
+            </p>
+          </div>
+        </div>
+        <button
+          onClick={onBookRoom}
+          className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#C4572E] text-white font-semibold text-sm hover:bg-[#AB4720] transition-colors shadow-sm self-start md:self-auto cursor-pointer"
+        >
+          Đặt phòng dùng số dư →
+        </button>
+      </section>
+    )}
     {error && (mode === 'account' || profile) && <div className="ca-alert" role="alert">{error}</div>}
 
     {!profile ? <section className="ca-auth" aria-busy={loading}>
@@ -187,3 +213,4 @@ export const CustomerAccountPage: React.FC<Props> = ({ onGoHome, onBookRoom, onR
     </>}
   </div></main>;
 };
+

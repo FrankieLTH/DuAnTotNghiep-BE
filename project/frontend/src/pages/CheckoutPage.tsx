@@ -1478,19 +1478,48 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                   </div>
 
                   {walletAvailable > 0 && (
-                    <label className="flex gap-3 rounded-xl border border-[#D7B9A9] bg-[#F8F6F0] p-4 text-sm cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={useWallet}
-                        disabled={isProcessingPayment || existingPayment}
-                        onChange={(e) => setUseWallet(e.target.checked)}
-                      />
-                      <span>
-                        <strong>Dùng số dư hoàn tiền ví</strong>
-                        <br />
-                        Có thể dùng {Math.min(walletAvailable, finalTotalAmount).toLocaleString('vi-VN')}đ.
-                      </span>
-                    </label>
+                    <div className="rounded-2xl border-2 border-[#C4572E]/40 bg-[#FAF5EE] p-5 shadow-xs space-y-3">
+                      <div className="flex items-start justify-between gap-3">
+                        <label className="flex items-start gap-3 cursor-pointer select-none">
+                          <input
+                            type="checkbox"
+                            checked={useWallet}
+                            disabled={isProcessingPayment || existingPayment}
+                            onChange={(e) => setUseWallet(e.target.checked)}
+                            className="mt-1 w-5 h-5 accent-[#C4572E] rounded cursor-pointer"
+                          />
+                          <div>
+                            <span className="text-sm font-bold text-[#241C18] block">
+                              Sử dụng số dư ví tài khoản để thanh toán
+                            </span>
+                            <span className="text-xs text-[#71675E]">
+                              Số dư ví hiện có: <strong className="text-[#C4572E]">{walletAvailable.toLocaleString('vi-VN')}đ</strong>
+                            </span>
+                          </div>
+                        </label>
+                        <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-[#E8DACB] text-[#5C3D2E]">
+                          Ví hoàn tiền
+                        </span>
+                      </div>
+
+                      {useWallet && (
+                        <div className="pt-3 border-t border-[#E8DACB] flex flex-col gap-1 text-xs text-[#5C3D2E]">
+                          <div className="flex justify-between">
+                            <span>Khấu trừ từ số dư ví:</span>
+                            <strong className="text-[#C4572E]">-{Math.min(walletAvailable, finalTotalAmount).toLocaleString('vi-VN')}đ</strong>
+                          </div>
+                          {finalTotalAmount <= walletAvailable ? (
+                            <p className="text-[11px] text-[#2A694E] font-medium mt-1">
+                              ✓ Số dư ví đủ thanh toán 100% đơn đặt phòng này. Bạn không cần thanh toán thêm qua PayOS.
+                            </p>
+                          ) : (
+                            <p className="text-[11px] text-[#8C5D38] mt-1">
+                              Số dư ví sẽ được trừ hết ({walletAvailable.toLocaleString('vi-VN')}đ), số tiền còn thiếu ({(finalTotalAmount - walletAvailable).toLocaleString('vi-VN')}đ) sẽ được thanh toán tiếp tục qua cổng PayOS.
+                            </p>
+                          )}
+                        </div>
+                      )}
+                    </div>
                   )}
 
                   {/* LỰA CHỌN PHƯƠNG THỨC THANH TOÁN */}
@@ -1595,8 +1624,12 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                       {isProcessingPayment ? (
                         <span className="flex items-center gap-2">
                           <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
-                          Đang kết nối PayOS…
+                          Đang xử lý thanh toán…
                         </span>
+                      ) : useWallet && finalTotalAmount <= walletAvailable ? (
+                        'Xác nhận thanh toán 100% bằng Ví Đồi Bông Gòn →'
+                      ) : useWallet && walletAvailable > 0 ? (
+                        `Dùng ví & Thanh toán ${(finalTotalAmount - walletAvailable).toLocaleString('vi-VN')}đ qua PayOS →`
                       ) : (
                         'Thanh toán qua PayOS →'
                       )}

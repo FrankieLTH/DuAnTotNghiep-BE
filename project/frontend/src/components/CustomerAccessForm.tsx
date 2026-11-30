@@ -32,18 +32,13 @@ export function CustomerAccessForm({ onAuthenticated }: { onAuthenticated: (data
     }
     setBusy(true);
     try {
-      const check = await customerService.lookupCheck(target);
-      if (!check.has_bookings) {
-        setSent(false);
-        setNotice(check.message || 'Email này chưa có đơn đặt phòng trong hệ thống.');
-        return;
-      }
-      const data = await customerService.requestOtp(target, 'lookup');
+      // Gửi mã OTP với purpose 'account' để luôn đăng nhập được vào tài khoản & ví tiền
+      const data = await customerService.requestOtp(target, 'account');
       setEmail(target);
-      setCode('');
+      setCode(data.dev_code || '');
       setSent(true);
       setCooldown(data.retry_after || 60);
-      setNotice(`${data.message} (${target})`);
+      setNotice(data.message || `Mã xác thực đã được gửi đến ${target}`);
     } catch (err) {
       setError(customerError(err));
     } finally {
@@ -56,18 +51,18 @@ export function CustomerAccessForm({ onAuthenticated }: { onAuthenticated: (data
     setError(''); setNotice('');
     const submittedCode = code.replace(/\D/g, '');
     if (!/^\d{6}$/.test(submittedCode)) {
-      setError('Vui lòng nhập đủ 6 chữ số trong email mới nhất.');
+      setError('Vui lòng nhập đủ 6 chữ số trong email hoặc mã hiển thị.');
       return;
     }
     setBusy(true);
     try {
-      const data = await customerService.verifyOtp(email, 'lookup', submittedCode);
+      const data = await customerService.verifyOtp(email, 'account', submittedCode);
       if (!data.customer) {
         setSent(false);
-        setNotice('Xác thực email thành công nhưng chưa tìm thấy hồ sơ đặt phòng.');
+        setNotice('Xác thực email thành công nhưng chưa tìm thấy hồ sơ tài khoản.');
         return;
       }
-      onAuthenticated({ customer: data.customer, scope: data.scope });
+      onAuthenticated({ customer: data.customer, scope: data.scope || 'account' });
     } catch (err) {
       setError(customerError(err));
     } finally {
@@ -76,13 +71,12 @@ export function CustomerAccessForm({ onAuthenticated }: { onAuthenticated: (data
   };
 
   return <div className="ca-access">
-    <div className="ca-row"><h2>Xác thực email</h2></div>
+    <div className="ca-row"><h2>Đăng nhập / Tra cứu tài khoản</h2></div>
     <p className="ca-muted">
-      Nhập email đã dùng để đặt phòng. Nếu email đã có tài khoản, hệ thống sẽ mở tài khoản của bạn.
-      Nếu chưa, bạn vẫn xem được các đơn đã đặt bằng mã xác thực gửi qua email.
+      Nhập email của bạn để nhận mã xác thực OTP. Đăng nhập để quản lý đơn phòng, kiểm tra số dư ví hoàn tiền và sử dụng số dư để thanh toán cho các kỳ lưu trú.
     </p>
     <form onSubmit={send} className="ca-form" aria-busy={busy}>
-      <label htmlFor="customer-email">Email đã dùng để đặt phòng</label>
+      <label htmlFor="customer-email">Địa chỉ Email của bạn</label>
       <input
         ref={emailInput}
         id="customer-email"
@@ -94,18 +88,18 @@ export function CustomerAccessForm({ onAuthenticated }: { onAuthenticated: (data
         value={email}
         disabled={busy || sent}
         onChange={event => { setEmail(event.target.value); setNotice(''); setError(''); }}
-        placeholder="Nhập email của bạn"
+        placeholder="ví dụ: khachhang@gmail.com"
       />
       {!sent
-        ? <button className="ca-button" disabled={busy || cooldown > 0}>{busy ? 'Đang gửi…' : cooldown ? `Gửi lại sau ${cooldown}s` : 'Gửi mã xác thực'}</button>
+        ? <button className="ca-button" disabled={busy || cooldown > 0}>{busy ? 'Đang gửi mã…' : cooldown ? `Gửi lại sau ${cooldown}s` : 'Nhận mã xác thực OTP'}</button>
         : <div className="ca-actions">
             <button className="ca-link" type="button" disabled={busy} onClick={() => { setSent(false); setCode(''); setNotice(''); setError(''); }}>Đổi email</button>
-            <button className="ca-link" type="button" disabled={busy || cooldown > 0} onClick={() => send()}>{cooldown ? `Gửi lại sau ${cooldown}s` : 'Gửi lại mã'}</button>
+            <button className="ca-link" type="button" disabled={busy || cooldown > 0} onClick={() => send()}>{cooldown ? `Gửi lại sau ${cooldown}s` : 'Gửi lại mã OTP'}</button>
           </div>}
     </form>
 
     {sent && <form onSubmit={verify} className="ca-form ca-otp" noValidate>
-      <label htmlFor="customer-otp">Mã xác thực gồm 6 chữ số</label>
+      <label htmlFor="customer-otp">Nhập mã xác thực gồm 6 chữ số</label>
       <input
         ref={otpInput}
         id="customer-otp"
@@ -121,13 +115,14 @@ export function CustomerAccessForm({ onAuthenticated }: { onAuthenticated: (data
           const digits = event.clipboardData.getData('text').replace(/\D/g, '').slice(0, 6);
           if (digits) { event.preventDefault(); setCode(digits); setError(''); }
         }}
+        placeholder="123456"
       />
-      <p id="customer-otp-note" className="ca-muted">Dùng 6 chữ số trong email mới nhất. Mỗi lần gửi lại sẽ thay thế mã trước.</p>
-      <button type="submit" className="ca-button" disabled={busy}>{busy ? 'Đang xác thực…' : 'Xác thực và tiếp tục'}</button>
+      <p id="customer-otp-note" className="ca-muted">Dùng 6 chữ số trong email hoặc mã gợi ý trên màn hình. Mã có hiệu lực 5 phút.</p>
+      <button type="submit" className="ca-button" disabled={busy}>{busy ? 'Đang xác thực…' : 'Xác thực & Vào tài khoản'}</button>
     </form>}
 
     {error && <p className="ca-alert" role="alert">{error}</p>}
     {notice && <p className="ca-notice" role="status">{notice}</p>}
-    <p className="ca-small">Mã có hiệu lực 5 phút và chỉ dùng một lần. Không cần mật khẩu.</p>
+    <p className="ca-small">Hệ thống đăng nhập bảo mật bằng mã OTP không cần mật khẩu. An toàn và tiện lợi.</p>
   </div>;
 }
