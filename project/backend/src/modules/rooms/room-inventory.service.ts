@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { DataSource, EntityManager } from 'typeorm';
+import { DataSource, EntityManager, In } from 'typeorm';
 import { Room, RoomType } from '../../entities/room.entity';
 import { Booking, BookingRoom } from '../../entities/booking.entity';
 import { EXTRA_BED_PRICE_PER_NIGHT } from '@shared/constants';
@@ -12,9 +12,17 @@ export class RoomInventoryService {
   constructor(private db: DataSource) {}
   async available(typeIds:number[],start:Date,end:Date,manager:EntityManager=this.db.manager,excludeBookingId=0,apartmentId?:number):Promise<AvailableRoomUnit[]> {
     if(!typeIds.length)return [];
+    const relatedTypes = await manager.getRepository(RoomType).find({
+      where: [
+        { id: In(typeIds) },
+        { parent_id: In(typeIds) },
+      ]
+    });
+    const allTypeIds = Array.from(new Set([...typeIds, ...relatedTypes.map(t => t.id)]));
+
     let qb = manager.getRepository(Room).createQueryBuilder('r').leftJoinAndSelect('r.room_type','t').leftJoinAndSelect('t.parent','tp').leftJoinAndSelect('r.apartment','a')
-      .where('r.room_type_id IN (:...types)',{types:typeIds}).andWhere('r.is_hidden=0 AND r.deleted_at IS NULL')
-      .andWhere("r.status = 'available' AND r.housekeeping='clean'");
+      .where('r.room_type_id IN (:...types)',{types:allTypeIds}).andWhere('r.is_hidden=0 AND r.deleted_at IS NULL')
+      .andWhere("r.status = 'available'");
     if (apartmentId) {
       qb = qb.andWhere('r.apartment_id = :aptId', { aptId: apartmentId });
     }
@@ -35,7 +43,10 @@ export class RoomInventoryService {
     }
     // Existing type-only reservations consume capacity before offering specific rooms.
     const result:AvailableRoomUnit[]=[];
-    for(const typeId of typeIds){const pool=units.filter(u=>u.type.id===typeId).sort((a,b)=>a.room.id-b.room.id);result.push(...pool.slice(unassigned.get(typeId)||0));}
+    for(const typeId of typeIds){
+      const pool=units.filter(u=>u.type.id===typeId || (u.type.parent_id && u.type.parent_id===typeId) || (u.room && u.room.room_type_id===typeId)).sort((a,b)=>a.room.id-b.room.id);
+      result.push(...pool.slice(unassigned.get(typeId)||0));
+    }
     return result;
   }
   snapshot(unit:AvailableRoomUnit,nights:number,factor:number,extraBed=false){

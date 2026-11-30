@@ -21,17 +21,18 @@ export class AvailabilityService {
     const queryParams: any[] = [endAt, startAt, endAt, startAt, endAt, startAt];
     let aptFilter = '';
     if (criteria.apartmentId && Number(criteria.apartmentId) > 0) {
-      aptFilter = 'AND (r.apartment_id = ? OR rt.apartment_id = ?)';
-      queryParams.push(Number(criteria.apartmentId), Number(criteria.apartmentId));
+      aptFilter = 'AND r.apartment_id = ?';
+      queryParams.push(Number(criteria.apartmentId));
     }
 
     const sql = `
       SELECT
         rt.id AS roomTypeId,
         rt.parent_id AS parentId,
-        COALESCE(r.apartment_id, rt.apartment_id) AS apartmentId,
+        r.apartment_id AS apartmentId,
         apt.name AS apartmentName,
-        rt.name AS name,
+        CASE WHEN rt.name = 'Tiêu chuẩn' AND rtp.name IS NOT NULL THEN rtp.name ELSE rt.name END AS name,
+        rt.name AS variantName,
         rt.max_occupancy AS maxOccupancy,
         CAST(rt.base_price AS DECIMAL(12, 2)) AS basePrice,
         COALESCE(rt.area, 28) AS area,
@@ -39,6 +40,7 @@ export class AvailabilityService {
         (
           SELECT COALESCE(
             (SELECT ri.image_url FROM ROOM_IMAGES ri WHERE ri.room_types_id = rt.id LIMIT 1),
+            (SELECT ri_p.image_url FROM ROOM_IMAGES ri_p WHERE ri_p.room_types_id = rt.parent_id LIMIT 1),
             (SELECT ri2.image_url FROM ROOM_IMAGES ri2 JOIN ROOMS r2 ON ri2.room_id = r2.room_id WHERE r2.room_type_id = rt.id LIMIT 1),
             'https://images.unsplash.com/photo-1590490360182-c33d57733427?auto=format&fit=crop&w=800&q=80'
           )
@@ -46,6 +48,7 @@ export class AvailabilityService {
         GROUP_CONCAT(DISTINCT CASE WHEN occ_room.room_id IS NULL THEN r.room_id ELSE NULL END) AS roomIdsStr,
         COUNT(DISTINCT CASE WHEN occ_room.room_id IS NULL THEN r.room_id ELSE NULL END) AS availableCount
       FROM room_types rt
+      LEFT JOIN room_types rtp ON rt.parent_id = rtp.id
       JOIN ROOMS r ON r.room_type_id = rt.id 
         AND r.is_hidden = 0 
         AND r.deleted_at IS NULL
@@ -56,7 +59,7 @@ export class AvailabilityService {
             AND rb.from_at < ? 
             AND (rb.to_at IS NULL OR rb.to_at > ?)
         )
-      JOIN APARTMENT apt ON COALESCE(r.apartment_id, rt.apartment_id) = apt.id
+      JOIN APARTMENT apt ON r.apartment_id = apt.id
       LEFT JOIN (
         SELECT DISTINCT COALESCE(br.room_id, b.room_id) AS room_id
         FROM BOOKINGS b
@@ -71,7 +74,7 @@ export class AvailabilityService {
       ) occ_room ON occ_room.room_id = r.room_id
       WHERE rt.is_active = 1
         ${aptFilter}
-      GROUP BY rt.id, COALESCE(r.apartment_id, rt.apartment_id), apt.name
+      GROUP BY rt.id, r.apartment_id, apt.name, rtp.name
       HAVING availableCount > 0
       ORDER BY basePrice ASC
     `;
@@ -82,7 +85,7 @@ export class AvailabilityService {
       roomTypeId: Number(r.roomTypeId),
       parentId: r.parentId !== null && r.parentId !== undefined ? Number(r.parentId) : null,
       variantKey: `rt-${r.roomTypeId}-${r.apartmentId}`,
-      variantLabel: String(r.name),
+      variantLabel: String(r.variantName || r.name),
       roomIds: r.roomIdsStr ? String(r.roomIdsStr).split(',').map(Number) : [],
       apartmentId: Number(r.apartmentId),
       apartmentName: String(r.apartmentName),

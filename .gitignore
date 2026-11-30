@@ -52,3 +52,4 @@ Thumbs.db
 skills-lock.json
 
 database/duanmoi_full_local.sql
+backup_*.sql

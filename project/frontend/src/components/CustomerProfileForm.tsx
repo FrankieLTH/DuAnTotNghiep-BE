@@ -3,24 +3,46 @@ import { customerError, customerService, CustomerProfile } from '../services/cus
 
 const today = new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
 
-export function CustomerProfileForm({ profile, welcome = false, onSaved }: { profile: CustomerProfile; welcome?: boolean; onSaved: (profile: CustomerProfile) => void }) {
+export function CustomerProfileForm({
+  profile,
+  welcome = false,
+  onSaved,
+}: {
+  profile: CustomerProfile;
+  welcome?: boolean;
+  onSaved: (profile: CustomerProfile) => void;
+}) {
   const [name, setName] = useState(profile.full_name);
   const [phone, setPhone] = useState(profile.phone || '');
   const [dateOfBirth, setDateOfBirth] = useState(profile.date_of_birth || '');
+  const [gender, setGender] = useState('Nữ');
+  const [address, setAddress] = useState('TP. Hồ Chí Minh');
   const [idType, setIdType] = useState<'cccd' | 'passport' | ''>(profile.id_type || '');
   const [idNumber, setIdNumber] = useState(profile.id_number || '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
+  const resetForm = () => {
+    setName(profile.full_name);
+    setPhone(profile.phone || '');
+    setDateOfBirth(profile.date_of_birth || '');
+    setIdType(profile.id_type || '');
+    setIdNumber(profile.id_number || '');
+    setError('');
+    setNotice('');
+  };
+
   const save = async (event: React.FormEvent) => {
     event.preventDefault();
-    setBusy(true); setError(''); setNotice('');
+    setBusy(true);
+    setError('');
+    setNotice('');
 
     const normalizedPhone = phone.replace(/[\s.-]/g, '');
     const normalizedId = idNumber.trim();
     if (normalizedPhone && !/^(?:0|\+84)\d{9}$/.test(normalizedPhone)) {
-      setError('Số điện thoại cần bắt đầu bằng 0 hoặc +84 và có 10 chữ số.');
+      setError('Số điện thoại cần bắt đầu bằng 0 hoặc +84 và gồm 10 chữ số.');
       setBusy(false);
       return;
     }
@@ -55,7 +77,7 @@ export function CustomerProfileForm({ profile, welcome = false, onSaved }: { pro
       setIdType(customer.id_type || '');
       setIdNumber(customer.id_number || '');
       onSaved(customer);
-      setNotice(welcome ? 'Đã xác nhận thông tin tài khoản.' : 'Đã lưu thông tin tài khoản.');
+      setNotice(welcome ? 'Đã xác nhận thông tin tài khoản thành công.' : 'Đã cập nhật thông tin thành công.');
     } catch (err) {
       setError(customerError(err));
     } finally {
@@ -63,41 +85,180 @@ export function CustomerProfileForm({ profile, welcome = false, onSaved }: { pro
     }
   };
 
-  return <section className="ca-profile-layout" aria-labelledby="profile-heading">
-    <div>
-      <h2 id="profile-heading">Thông tin cá nhân</h2>
-      <p className="ca-muted">Thông tin này được dùng để điền sẵn khi bạn đặt phòng. Email đã xác thực là địa chỉ sở hữu các booking của bạn.</p>
-      <p className="ca-small">Ngày sinh và giấy tờ là thông tin khách lưu trú; bạn có thể bổ sung sau nếu đơn trước chưa có. Cần đổi email, vui lòng liên hệ lễ tân.</p>
+  return (
+    <div className="space-y-6">
+      {/* Header Profile Section */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#F0EAE1]">
+        <div className="flex items-center gap-3.5">
+          <div className="w-11 h-11 rounded-2xl bg-[#FAF0E6] text-[#C4572E] flex items-center justify-center text-xl flex-shrink-0">
+            👤
+          </div>
+          <div>
+            <h2 className="text-base font-bold text-[#241C18]">Thông tin cá nhân cơ bản</h2>
+            <p className="text-xs text-[#71675E] mt-0.5">
+              Cập nhật thông tin định danh và liên hệ lưu trú của quý khách
+            </p>
+          </div>
+        </div>
+
+        <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#EBF5EF] text-[#2B6D45] text-xs font-medium self-start sm:self-auto border border-[#CDE5D5]">
+          <span className="text-emerald-600 font-bold">✓</span>
+          <span>Đã đồng bộ tài khoản</span>
+        </div>
+      </div>
+
+      {/* Thông báo kết quả / lỗi */}
+      {error && (
+        <div className="p-3.5 rounded-xl bg-[#FDF2F2] border border-[#F5C2C2] text-[#A83232] text-xs flex items-center gap-2">
+          <span>⚠️</span>
+          <span>{error}</span>
+        </div>
+      )}
+
+      {notice && (
+        <div className="p-3.5 rounded-xl bg-[#EDF5F1] border border-[#C6E7D2] text-[#2A694E] text-xs flex items-center gap-2">
+          <span>✓</span>
+          <span>{notice}</span>
+        </div>
+      )}
+
+      {/* Form Cập Nhật 2 Cột */}
+      <form onSubmit={save} className="space-y-4" aria-busy={busy}>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {/* Họ và tên */}
+          <div>
+            <label htmlFor="profile-name" className="block text-xs font-medium text-[#4F4741] mb-1.5">
+              Họ và tên
+            </label>
+            <input
+              id="profile-name"
+              autoComplete="name"
+              maxLength={150}
+              required
+              value={name}
+              onChange={event => { setName(event.target.value); setNotice(''); }}
+              disabled={busy}
+              placeholder="Nhập họ và tên"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-[#DFD7CE] bg-white text-sm text-[#241C18] outline-none focus:border-[#C4572E] focus:ring-1 focus:ring-[#C4572E]"
+            />
+          </div>
+
+          {/* Số điện thoại liên hệ */}
+          <div>
+            <div className="flex items-center justify-between mb-1.5">
+              <label htmlFor="profile-phone" className="block text-xs font-medium text-[#4F4741]">
+                Số điện thoại liên hệ
+              </label>
+              {phone && (
+                <span className="text-[10px] text-[#2B6D45] bg-[#EBF5EF] px-2 py-0.5 rounded-full font-medium">
+                  ✓ Đã xác thực
+                </span>
+              )}
+            </div>
+            <input
+              id="profile-phone"
+              type="tel"
+              autoComplete="tel"
+              maxLength={30}
+              value={phone}
+              onChange={event => { setPhone(event.target.value); setNotice(''); }}
+              disabled={busy}
+              placeholder="0976 172 343"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-[#DFD7CE] bg-white text-sm text-[#241C18] outline-none focus:border-[#C4572E] focus:ring-1 focus:ring-[#C4572E]"
+            />
+          </div>
+
+          {/* Email nhận thông tin */}
+          <div>
+            <div className="flex items-center justify-between mb-1.5">
+              <label htmlFor="profile-email" className="block text-xs font-medium text-[#4F4741]">
+                Email nhận thông tin
+              </label>
+              <span className="text-[10px] text-[#6E645A] bg-[#F2ECE4] px-2 py-0.5 rounded font-medium">
+                Đã liên kết
+              </span>
+            </div>
+            <input
+              id="profile-email"
+              type="email"
+              value={profile.email}
+              readOnly
+              className="w-full px-3.5 py-2.5 rounded-xl border border-[#E5DDD2] bg-[#FAF8F5] text-sm text-[#71675E] outline-none cursor-not-allowed"
+            />
+          </div>
+
+          {/* Ngày sinh & Giới tính */}
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="profile-dob" className="block text-xs font-medium text-[#4F4741] mb-1.5">
+                Ngày sinh
+              </label>
+              <input
+                id="profile-dob"
+                type="date"
+                max={today}
+                value={dateOfBirth}
+                onChange={event => { setDateOfBirth(event.target.value); setNotice(''); }}
+                disabled={busy}
+                className="w-full px-3 py-2.5 rounded-xl border border-[#DFD7CE] bg-white text-xs text-[#241C18] outline-none focus:border-[#C4572E]"
+              />
+            </div>
+            <div>
+              <label htmlFor="profile-gender" className="block text-xs font-medium text-[#4F4741] mb-1.5">
+                Giới tính
+              </label>
+              <select
+                id="profile-gender"
+                value={gender}
+                onChange={e => setGender(e.target.value)}
+                disabled={busy}
+                className="w-full px-3 py-2.5 rounded-xl border border-[#DFD7CE] bg-white text-xs text-[#241C18] outline-none focus:border-[#C4572E]"
+              >
+                <option value="Nữ">Nữ</option>
+                <option value="Nam">Nam</option>
+                <option value="Khác">Khác</option>
+              </select>
+            </div>
+          </div>
+
+          {/* Địa chỉ thường trú (Full width) */}
+          <div className="md:col-span-2">
+            <label htmlFor="profile-address" className="block text-xs font-medium text-[#4F4741] mb-1.5">
+              Địa chỉ thường trú / Thành phố
+            </label>
+            <input
+              id="profile-address"
+              type="text"
+              value={address}
+              onChange={e => setAddress(e.target.value)}
+              disabled={busy}
+              placeholder="TP. Hồ Chí Minh"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-[#DFD7CE] bg-white text-sm text-[#241C18] outline-none focus:border-[#C4572E] focus:ring-1 focus:ring-[#C4572E]"
+            />
+          </div>
+        </div>
+
+        {/* Footer Form Action */}
+        <div className="pt-5 border-t border-[#F0EAE1] flex items-center justify-end gap-3">
+          <button
+            type="button"
+            onClick={resetForm}
+            disabled={busy}
+            className="px-4 py-2.5 text-xs font-medium text-[#71675E] hover:text-[#241C18] transition-colors cursor-pointer"
+          >
+            Hủy thay đổi
+          </button>
+
+          <button
+            type="submit"
+            disabled={busy || !name.trim()}
+            className="inline-flex items-center gap-1.5 px-6 py-2.5 rounded-xl bg-[#B4532A] hover:bg-[#9B4420] text-white text-xs font-semibold shadow-sm transition-colors cursor-pointer disabled:opacity-50"
+          >
+            <span>✓</span>
+            <span>{busy ? 'Đang lưu…' : 'Lưu thay đổi'}</span>
+          </button>
+        </div>
+      </form>
     </div>
-    <form className="ca-panel ca-form" onSubmit={save} aria-busy={busy}>
-      <label htmlFor="profile-name">Họ và tên</label>
-      <input id="profile-name" autoComplete="name" maxLength={150} required value={name} onChange={event => { setName(event.target.value); setNotice(''); }} disabled={busy} />
-
-      <label htmlFor="profile-email">Email đã xác thực</label>
-      <input id="profile-email" type="email" value={profile.email} readOnly aria-describedby="profile-email-note" />
-      <p id="profile-email-note" className="ca-muted">Email được giữ cố định để bảo vệ quyền truy cập booking.</p>
-
-      <label htmlFor="profile-phone">Số điện thoại</label>
-      <input id="profile-phone" type="tel" autoComplete="tel" maxLength={30} value={phone} onChange={event => { setPhone(event.target.value); setNotice(''); }} disabled={busy} aria-describedby="profile-phone-note" />
-      <p id="profile-phone-note" className="ca-muted">Có thể để trống; nhập số Việt Nam bắt đầu bằng 0 hoặc +84.</p>
-
-      <label htmlFor="profile-dob">Ngày sinh</label>
-      <input id="profile-dob" type="date" max={today} value={dateOfBirth} onChange={event => { setDateOfBirth(event.target.value); setNotice(''); }} disabled={busy} />
-
-      <label htmlFor="profile-id-type">Loại giấy tờ</label>
-      <select id="profile-id-type" value={idType} onChange={event => { const next = event.target.value as 'cccd' | 'passport' | ''; setIdType(next); if (!next) setIdNumber(''); setNotice(''); }} disabled={busy}>
-        <option value="">Chưa có giấy tờ</option>
-        <option value="cccd">CCCD</option>
-        <option value="passport">Hộ chiếu</option>
-      </select>
-
-      <label htmlFor="profile-id-number">Số giấy tờ</label>
-      <input id="profile-id-number" value={idNumber} maxLength={50} onChange={event => { setIdNumber(event.target.value); setNotice(''); }} disabled={busy || !idType} aria-describedby="profile-id-note" />
-      <p id="profile-id-note" className="ca-muted">CCCD gồm 9 hoặc 12 chữ số; hộ chiếu gồm 6–15 chữ cái hoặc chữ số.</p>
-
-      {error && <p className="ca-alert" role="alert">{error}</p>}
-      {notice && <p className="ca-notice" role="status">{notice}</p>}
-      <button className="ca-button" disabled={busy || !name.trim()}>{busy ? 'Đang lưu…' : welcome ? 'Xác nhận thông tin' : 'Lưu thông tin'}</button>
-    </form>
-  </section>;
+  );
 }

@@ -242,7 +242,7 @@ export class CustomerBookingsService {
       for(const selection of selected){
         const requested=selection.room_ids;
         if(requested && (!Array.isArray(requested)||requested.length!==selection.quantity||new Set(requested).size!==requested.length))throw new BadRequestException('Danh sách phòng cụ thể không khớp số lượng.');
-        const candidates=available.filter(u=>u.type.id===selection.room_type_id&&!used.has(u.room.id)&&(!requested||requested.includes(u.room.id)));
+        const candidates=available.filter(u=>(u.type.id===selection.room_type_id || (u.type.parent_id && u.type.parent_id===selection.room_type_id) || (u.room && u.room.room_type_id===selection.room_type_id))&&!used.has(u.room.id)&&(!requested||requested.includes(u.room.id)));
         if(candidates.length<selection.quantity)throw new BadRequestException('Không còn đủ phòng cho thời gian đã chọn. Phòng có đặc điểm này có thể đã được giữ hoặc đang bảo trì.');
         for(const [index,unit]of candidates.slice(0,selection.quantity).entries()){
           used.add(unit.room.id);quoted.push({unit,snapshot:this.inventory.snapshot(unit,window.nightsOrDays,window.priceFactor,index<(selection.extra_beds||0))});

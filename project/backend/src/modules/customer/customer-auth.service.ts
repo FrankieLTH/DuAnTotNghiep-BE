@@ -117,12 +117,9 @@ export class CustomerAuthService implements OnModuleDestroy {
     }
 
     return { 
-      message: emailSent 
-        ? 'Mã xác thực đã được gửi đến email của bạn.' 
-        : `Mã xác thực đã được tạo (Mã OTP: ${code}). Hãy kiểm tra email hoặc nhập mã này.`, 
+      message: 'Mã xác thực đã được gửi đến email của bạn. Vui lòng kiểm tra hộp thư.', 
       expires_in: 300, 
       retry_after: 60,
-      dev_code: code,
     };
   }
 

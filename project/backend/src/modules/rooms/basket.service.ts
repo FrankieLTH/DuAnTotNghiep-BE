@@ -100,6 +100,10 @@ export class BasketService {
       baskets = fallbackBaskets(criteria, availableTypes, DEFAULT_BASKET_CONFIG, voucherRule);
     }
 
+    if (criteria.apartmentId && Number(criteria.apartmentId) > 0) {
+      baskets = baskets.filter(b => b.apartmentId === Number(criteria.apartmentId));
+    }
+
     // Sắp xếp lại danh sách kết quả nếu khách chọn sort
     if (criteria.sort === 'price_asc') {
       baskets.sort((a, b) => a.totalPrice - b.totalPrice);

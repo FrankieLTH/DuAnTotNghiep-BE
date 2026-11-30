@@ -616,7 +616,7 @@ export const SearchResultPage: React.FC<SearchResultPageProps> = ({
   };
 
   const handleSelectBasket = (basket: Basket) => {
-    const branch = displayedBranches[0] || {
+    const branch = displayedBranches.find(b => b.id === basket.apartmentId) || displayedBranches[0] || {
       id: 1,
       name: 'Đồi Bông Gòn - CN1: Hải Đăng',
       address: 'Đường Hải Đăng, Phường 2, TP. Vũng Tàu',

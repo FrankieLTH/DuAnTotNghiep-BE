@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   Basket,
   SearchCriteria,
@@ -184,6 +184,46 @@ export const RoomBasketList: React.FC<RoomBasketListProps> = ({
     sortOption,
   ]);
 
+  const bookableBaskets = useMemo(() => {
+    return baskets
+      .map(raw => getEnrichedBasket(raw))
+      .filter((basket) => {
+        // 1. Phải có ít nhất 1 phòng và sức chứa đủ cho số người lớn
+        if (basket.totalRooms <= 0 || basket.totalCapacity < criteria.adults) {
+          return false;
+        }
+
+        // 2. Nếu khách chỉ định số phòng (không chọn autoRooms), phải đúng số phòng yêu cầu
+        if (!criteria.autoRooms && criteria.rooms && criteria.rooms > 0) {
+          if (basket.totalRooms !== criteria.rooms && !basket.relaxed) {
+            return false;
+          }
+        }
+
+        // 3. Nếu khách chọn chi nhánh cụ thể, giỏ phải thuộc đúng chi nhánh đó
+        if (criteria.apartmentId && Number(criteria.apartmentId) > 0) {
+          if (basket.apartmentId && Number(basket.apartmentId) !== Number(criteria.apartmentId)) {
+            return false;
+          }
+        }
+
+        // 4. Kiểm tra tồn kho phòng: tất cả các phòng trong giỏ phải có sẵn số lượng yêu cầu
+        const isInventorySufficient = basket.items.every((item, itemIdx) => {
+          if (item.quantity <= 0) return false;
+          const options = variantOptions[itemKey(basket.id, itemIdx)];
+          if (options && options.length > 0) {
+            const opt = options.find((o) => o.roomTypeId === item.roomTypeId);
+            if (opt && opt.availableCount < item.quantity) {
+              return false;
+            }
+          }
+          return true;
+        });
+
+        return isInventorySufficient;
+      });
+  }, [baskets, variantOptions, criteria, extraMattressMap]);
+
   if (loading) {
     return (
       <div className="space-y-6 animate-pulse">
@@ -199,20 +239,20 @@ export const RoomBasketList: React.FC<RoomBasketListProps> = ({
     );
   }
 
-  if (error || baskets.length === 0) {
+  if (error || bookableBaskets.length === 0) {
     return (
       <div className="bg-white border border-[#E2DDD5] rounded-2xl p-8 text-center space-y-4 shadow-xs">
         <div className="w-12 h-12 bg-[#F7EDE8] text-[#9E472A] rounded-full flex items-center justify-center mx-auto text-xl font-bold">
           ℹ️
         </div>
         <h3 className="font-serif font-bold text-lg text-[#1A1615]">
-          {error || 'Không tìm thấy giỏ phòng phù hợp chính xác'}
+          {error || 'Không còn phòng trống phù hợp với tiêu chí của bạn'}
         </h3>
         <p className="text-xs text-[#736B63] max-w-md mx-auto leading-relaxed">
           {criteria.autoRooms
-            ? `Hiện chưa có tổ hợp phòng đủ sức chứa và còn trống cho ${criteria.adults} người trong khoảng ngày đã chọn.`
-            : `Hiện tại không có tổ hợp ${criteria.rooms} phòng nào vừa khít cho đoàn ${criteria.adults} người lớn trong khung giờ này.`}
-          Bạn có thể điều chỉnh ngày hoặc số khách rồi tìm lại.
+            ? `Hiện chưa có tổ hợp phòng nào đủ sức chứa và còn trống cho ${criteria.adults} người lớn trong khoảng ngày đã chọn.`
+            : `Hiện tại không có tổ hợp ${criteria.rooms || 1} phòng nào còn trống đủ cho ${criteria.adults} người lớn trong khung giờ này.`}
+          {' '}Vui lòng điều chỉnh ngày lưu trú, số lượng khách hoặc chọn chi nhánh khác để tiếp tục.
         </p>
       </div>
     );
@@ -224,7 +264,7 @@ export const RoomBasketList: React.FC<RoomBasketListProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#E2DDD5]">
         <div className="flex items-center gap-2">
           <span className="text-xs font-bold text-[#1A1615] uppercase tracking-wider">
-            Gợi ý {baskets.length} giỏ phòng tối ưu
+            Gợi ý {bookableBaskets.length} giỏ phòng tối ưu
           </span>
           <span className="text-xs text-[#736B63]">
             (Đoàn {criteria.adults} người lớn · {criteria.children} trẻ em · {criteria.autoRooms ? 'tự chọn số phòng theo sức chứa' : `${criteria.rooms} phòng`})
@@ -247,26 +287,12 @@ export const RoomBasketList: React.FC<RoomBasketListProps> = ({
 
       {/* DANH SÁCH GIỎ PHÒNG - CHỈ HIỂN THỊ CÁC GIỎ ĐÁP ỨNG ĐỦ PHÒNG TRỐNG */}
       <div className="space-y-8">
-        {baskets
-          .filter((rawBasket) => {
-            const basket = getEnrichedBasket(rawBasket);
-            return basket.items.every((item, itemIdx) => {
-              const options = variantOptions[itemKey(basket.id, itemIdx)];
-              if (!options || !options.length) return false;
-              const option = options.find(o => o.roomTypeId === item.roomTypeId);
-              return option && option.availableCount >= item.quantity;
-            });
-          })
+        {bookableBaskets
           .slice(0, visibleCount)
-          .map((rawBasket, bIndex) => {
-            const basket = getEnrichedBasket(rawBasket);
-          const isBestFit = basket.tags.includes('exact_fit');
-          const isCheapest = basket.tags.includes('cheapest');
-          const inventoryValid = basket.items.every((item, itemIdx) => {
-            const available = variantOptions[itemKey(basket.id, itemIdx)]?.find(option => option.roomTypeId === item.roomTypeId)?.availableCount;
-            return available === undefined || item.quantity <= available;
-          });
-          const canBook = inventoryValid && basket.totalRooms > 0 && basket.totalCapacity >= criteria.adults;
+          .map((basket, bIndex) => {
+            const isBestFit = basket.tags.includes('exact_fit');
+            const isCheapest = basket.tags.includes('cheapest');
+            const canBook = true;
 
           return (
             <div
@@ -558,16 +584,6 @@ export const RoomBasketList: React.FC<RoomBasketListProps> = ({
                       ✓ Đã gồm VAT, phí dọn dẹp &amp; dịch vụ
                     </span>
                   </div>
-
-                  {!canBook && (
-                    <p className="max-w-xs text-right text-xs text-[#A83232] font-semibold">
-                      {!inventoryValid
-                        ? '⚠️ Hết phòng hoặc không đủ phòng trống cho thời gian này.'
-                        : basket.totalRooms === 0
-                        ? 'Chọn ít nhất 1 phòng để tiếp tục.'
-                        : `Sức chứa ${basket.totalCapacity} chưa đủ cho ${criteria.adults} người lớn.`}
-                    </p>
-                  )}
 
                   <button
                     type="button"
