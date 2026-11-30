@@ -3,10 +3,28 @@
 @tailwind utilities;
 
 @layer base {
+  :root {
+    --font-sans: 'Be Vietnam Pro', 'Segoe UI', system-ui, -apple-system, sans-serif;
+    --font-serif: 'Playfair Display', Georgia, 'Times New Roman', serif;
+    --font-mono: 'Cascadia Code', 'Consolas', 'Courier New', monospace;
+  }
+
+  html {
+    font-family: var(--font-sans);
+    -webkit-text-size-adjust: 100%;
+  }
+
   body {
     background-color: #FAF6F0;
     color: #241C18;
-    @apply antialiased font-sans selection:bg-[#C4572E] selection:text-white;
+    font-family: var(--font-sans);
+    @apply antialiased selection:bg-[#C4572E] selection:text-white;
+  }
+
+  /* Headings mặc định dùng serif */
+  h1, h2, h3, h4, h5, h6 {
+    font-family: var(--font-serif);
+    font-weight: 600;
   }
 }
 

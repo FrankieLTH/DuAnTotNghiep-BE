@@ -1373,7 +1373,7 @@ export const adminApi = {
       return {
         ...r,
         room_group_name: grp ? grp.name : (r.room_group_name || null),
-        display_status: computeRoomDisplayStatus({ housekeeping: r.housekeeping, status: r.status }, activeBlocks, hasCheckedIn),
+        display_status: computeRoomDisplayStatus({ housekeeping: r.housekeeping }, activeBlocks, hasCheckedIn),
       };
     });
 
