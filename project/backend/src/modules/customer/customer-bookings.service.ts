@@ -108,7 +108,7 @@ export class CustomerBookingsService {
       if(booking.checkout_data?.extras)booking.checkout_data.extras.extra_bed_total=bedTotal;
       const storedDiscount = Math.max(0, Number(booking.discount_amount || 0));
       booking.total_price = Math.max(0, Math.round(total) - storedDiscount);
-      booking.hold_expires_at = new Date(Math.floor((Date.now() + 15 * 60000) / 1000) * 1000);
+      booking.hold_expires_at = new Date(Math.floor((Date.now() + 30 * 60000) / 1000) * 1000);
       const guests = booking.checkout_data?.guests || [];
       const completedGuests = await manager.getRepository(BookingGuest).countBy({ bookings_id: id });
       booking.booking_status = completedGuests === booking.adults + booking.children && guests.length === completedGuests && guests.every(g => g.slot_status === 'confirmed') ? BookingStatus.PENDING_PAYMENT : BookingStatus.DRAFT;
@@ -262,7 +262,7 @@ export class CustomerBookingsService {
         stay_type: stayType, start_at: start, end_at: end, booked_start_time: start, booked_end_time: end,
         adults: data.adults, children: data.children, booking_status: draft ? BookingStatus.DRAFT : BookingStatus.PENDING_PAYMENT,
         checkout_data: { extras: { extra_beds_by_type: Object.fromEntries(extraBeds), extra_bed_nightly_rate: EXTRA_BED_PRICE_PER_NIGHT, extra_bed_total: extraBedTotal }, booker: { full_name: data.full_name, email: data.email.trim().toLowerCase(), phone: data.phone || '', is_staying: data.is_staying !== false, consent_data_protection: true } },
-        total_price: Math.round(total), hold_expires_at: new Date(Math.floor((Date.now() + 15 * 60000) / 1000) * 1000),
+        total_price: Math.round(total), hold_expires_at: new Date(Math.floor((Date.now() + 30 * 60000) / 1000) * 1000),
       });
       let adultsLeft=data.adults;
       for(const [index,q]of quoted.entries()){

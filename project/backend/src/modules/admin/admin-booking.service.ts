@@ -1232,7 +1232,7 @@ export class AdminBookingService {
          AND hold_expires_at <= NOW()`
     );
 
-    const reason = 'Hết hạn giữ chỗ 15 phút mà chưa thanh toán';
+    const reason = 'Hết hạn giữ chỗ 30 phút mà chưa thanh toán';
     let cancelledCount = 0;
     for (const b of overdueBookings) {
       try {

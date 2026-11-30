@@ -20,7 +20,7 @@ export function BookingDetailPage({ id, scope, onBack, onBookRoom, onAccountCrea
   const [resuming, setResuming] = useState(false);
   const resume = async () => {
     setResuming(true); setError('');
-    try { await paymentService.status(id, scope); const saved = await customerService.resume(id, scope); setDraft(saved); setNotice('Đã kiểm tra lại phòng và giữ chỗ trong 15 phút. Bạn có thể điền tiếp thông tin đã lưu; vui lòng kiểm tra tổng tiền theo giá hiện tại trước khi thanh toán.'); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+    try { await paymentService.status(id, scope); const saved = await customerService.resume(id, scope); setDraft(saved); setNotice('Đã kiểm tra lại phòng và giữ chỗ trong 30 phút. Bạn có thể điền tiếp thông tin đã lưu; vui lòng kiểm tra tổng tiền theo giá hiện tại trước khi thanh toán.'); window.scrollTo({ top: 0, behavior: 'smooth' }); }
     catch (err) { setError(customerError(err)); } finally { setResuming(false); }
   };
   const [retry, setRetry] = useState(0);

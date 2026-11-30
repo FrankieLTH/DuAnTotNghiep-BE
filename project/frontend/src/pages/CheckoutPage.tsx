@@ -83,7 +83,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
     service_total: 0,
     discount_amount: 0,
     total_price: 1100000,
-    hold_expires_at: Date.now() + 15 * 60 * 1000,
+    hold_expires_at: Date.now() + 30 * 60 * 1000,
     status: 'pending_info',
     booker: {
       full_name: '',
