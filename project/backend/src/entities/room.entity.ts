@@ -144,7 +144,7 @@ export class RoomBlock {
 @Entity('rooms')
 @Unique(['apartment_id', 'room_number'])
 export class Room {
-  @PrimaryGeneratedColumn()
+  @PrimaryGeneratedColumn({ name: 'room_id' })
   id: number;
 
   // Alias cho backward-compat với các service dùng room.room_id

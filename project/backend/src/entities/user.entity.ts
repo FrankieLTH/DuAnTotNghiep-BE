@@ -3,7 +3,7 @@ import { Apartment } from './room.entity';
 
 @Entity('roles')
 export class Role {
-  @PrimaryGeneratedColumn()
+  @PrimaryGeneratedColumn({ name: 'role_id' })
   id: number;
 
   @Column({ unique: true })

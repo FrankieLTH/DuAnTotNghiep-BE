@@ -2,6 +2,21 @@ import { Controller, Post, Get, Put, Body, Param, ParseIntPipe, UseGuards, Reque
 import { BookingsService } from './bookings.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 
+@Controller('vouchers')
+export class VouchersController {
+  constructor(private readonly bookingsService: BookingsService) {}
+
+  @Get()
+  async getVouchers() {
+    return this.bookingsService.getVouchers();
+  }
+
+  @Post('apply')
+  async applyVoucher(@Body() body: { code: string; order_value: number }) {
+    return this.bookingsService.applyVoucher(body.code, body.order_value);
+  }
+}
+
 @Controller('bookings')
 export class BookingsController {
   constructor(private readonly bookingsService: BookingsService) {}
