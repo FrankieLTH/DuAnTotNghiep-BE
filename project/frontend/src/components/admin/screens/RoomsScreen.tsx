@@ -412,7 +412,7 @@ export const RoomsScreen: React.FC<RoomsScreenProps> = ({
     }
     // Lọc theo trạng thái tính toán
     if (filterStatus !== 'all') {
-      list = list.filter((r) => (r.display_status || computeRoomDisplayStatus({ housekeeping: r.housekeeping }, [], false)) === filterStatus);
+      list = list.filter((r) => (r.display_status || computeRoomDisplayStatus({ housekeeping: r.housekeeping, status: r.status }, [], false)) === filterStatus);
     }
 
     // Sắp xếp tự nhiên: floor trước, room_number sau
@@ -828,7 +828,7 @@ export const RoomsScreen: React.FC<RoomsScreenProps> = ({
                   const isChecked = selectedRoomIds.includes(r.room_id);
                   const displayStatus =
                     r.display_status ||
-                    computeRoomDisplayStatus({ housekeeping: r.housekeeping }, [], false);
+                    computeRoomDisplayStatus({ housekeeping: r.housekeeping, status: r.status }, [], false);
                   const floorNum = r.floor ?? suggestFloor(r.room_number) ?? 0;
 
                   return (

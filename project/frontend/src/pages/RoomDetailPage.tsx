@@ -148,14 +148,29 @@ export const RoomDetailPage: React.FC<RoomDetailPageProps> = ({
   const stayWindow = computeStayWindow(checkInDate,checkOutDate,searchParams?.stayType||'fullday');
   const nights = stayWindow.nightsOrDays;
 
-  const chosenOption = options.find(option => option.variantKey === selectedOptionKey) || options[0];
-  const selectedVariant = variants.find(v=>v.roomTypeId===chosenOption?.roomTypeId) || variants.find(v=>String(v.roomTypeId)===selectedOptionKey);
+  const rawChosenOption = options.find(option => option.variantKey === selectedOptionKey) || options[0];
   const requiredRoomCount = (capacity: number) => Math.max(1, Math.ceil(guestCount / Math.max(1, capacity)));
   const hasFeasibleVariant = variants.some(variant => {
     const offer = options.find(option => option.roomTypeId === variant.roomTypeId);
     const needed = requiredRoomCount(variant.maxOccupancy);
     return needed <= 10 && (offer?.availableCount || 0) >= needed;
   });
+  const bookableVariants = variants.filter(variant => {
+    const offer = options.find(option => option.roomTypeId === variant.roomTypeId);
+    const needed = requiredRoomCount(variant.maxOccupancy);
+    return availability === 'available'
+      && needed <= 10
+      && !!offer
+      && offer.availableCount >= needed
+      && (offer.roomIds || []).length >= needed;
+  });
+  const hasSelectedStay = !!checkInDate && !!checkOutDate;
+  const displayedVariants = hasSelectedStay ? bookableVariants : [];
+  const chosenOption = (() => {
+    const selected = displayedVariants.find(variant => String(variant.roomTypeId) === selectedOptionKey) || displayedVariants[0];
+    return selected ? options.find(option => option.roomTypeId === selected.roomTypeId) : rawChosenOption;
+  })();
+  const selectedVariant = variants.find(v=>v.roomTypeId===chosenOption?.roomTypeId) || variants.find(v=>String(v.roomTypeId)===selectedOptionKey);
   const exceedsRoomLimitForAllVariants = variants.length > 0 && variants.every(variant => requiredRoomCount(variant.maxOccupancy) > 10);
   const calendarVariantId = chosenOption?.roomTypeId || selectedVariant?.roomTypeId || room?.room_type_id || 0;
   const calendarCapacity = variants.find(v => v.roomTypeId === calendarVariantId)?.maxOccupancy || room?.max_occupancy || 1;
@@ -397,7 +412,7 @@ export const RoomDetailPage: React.FC<RoomDetailPageProps> = ({
   ];
 
   const statusBadgeVariant = availability === 'available' ? 'feature-green' : 'warning';
-  const statusLabel = availability === 'available' ? 'Có phương án còn trống theo ngày đã chọn' : availability === 'invalid' ? 'Khoảng ngày hoặc số khách không hợp lệ (ngày nhận phải từ hôm nay). Chọn ngày xanh trên lịch.' : availability === 'unavailable' ? 'Không đủ phòng trống cho lựa chọn hiện tại.' : availability === 'checking' ? 'Đang kiểm tra số phòng trống…' : availability === 'error' ? 'Chưa tải được tình trạng phòng. Vui lòng thử lại.' : 'Chọn ngày để xem phòng trống';
+  const statusLabel = availability === 'available' ? 'Có phương án còn trống theo ngày đã chọn' : availability === 'invalid' ? 'Khoảng ngày hoặc số khách không hợp lệ (ngày nhận phải từ hôm nay). Chọn ngày xanh trên lịch.' : availability === 'unavailable' ? 'Hết phòng cho lựa chọn hiện tại.' : availability === 'checking' ? 'Đang kiểm tra số phòng trống…' : availability === 'error' ? 'Chưa tải được tình trạng phòng. Vui lòng thử lại.' : 'Chọn ngày để xem phòng trống';
 
   return (
     <div className="bg-[#FAF7F2] min-h-screen pb-16 font-sans">
@@ -663,7 +678,7 @@ export const RoomDetailPage: React.FC<RoomDetailPageProps> = ({
                     {onSearchAlternatives && !exceedsRoomLimitForAllVariants && <button type="button" onClick={() => onSearchAlternatives({ branchId: room.apartment_id, checkIn: checkInDate, checkOut: checkOutDate, adults: guestCount, children: 0, childrenAges: [], rooms: 1, stayType: searchParams?.stayType || 'fullday', autoRooms: true })} className="mt-2 block rounded-lg bg-[#C85A32] px-3 py-2 font-bold text-white hover:bg-[#A8481F]">Hiển thị loại phòng phù hợp</button>}
                   </div>
                 )}
-                {variants.map(variant => {
+                {(!hasSelectedStay || availability === 'checking') && (<p className="rounded-xl border border-[#E8DFD1] bg-[#FAF7F2] p-3 text-xs text-[#795341]">{availability === 'checking' ? 'Đang kiểm tra các hạng phòng còn trống…' : 'Chọn ngày nhận và trả phòng để xem hạng phòng còn đặt được.'}</p>)}{hasSelectedStay && availability !== 'checking' && availability !== 'error' && displayedVariants.length === 0 && (<div className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-semibold text-red-700">Hết phòng cho khoảng ngày và số khách đã chọn.</div>)}{displayedVariants.map(variant => {
                   const offer = options.find(o => o.roomTypeId === variant.roomTypeId);
                   const roomsNeeded = requiredRoomCount(variant.maxOccupancy);
                   const roomsAvailable = offer?.availableCount || 0;
@@ -694,7 +709,7 @@ export const RoomDetailPage: React.FC<RoomDetailPageProps> = ({
                 <input type="checkbox" checked={extraMattress} onChange={e => setExtraMattress(e.target.checked)} />
                 <span>Nệm phụ <span className="text-[#795341]">(+{EXTRA_BED_PRICE_PER_NIGHT.toLocaleString('vi-VN')}đ/đêm/phòng)</span></span>
               </label>
-              {chosenOption && checkInDate && checkOutDate && (
+              {chosenOption && checkInDate && checkOutDate && displayedVariants.length > 0 && (
                 <div className="space-y-1 rounded-xl border border-[#E8DFD1] bg-[#FAF7F2] px-3 py-2.5">
                   {extraMattress && <div className="flex items-center justify-between gap-3 text-xs text-[#795341]"><span>Phụ thu nệm phụ ({EXTRA_BED_PRICE_PER_NIGHT.toLocaleString('vi-VN')}đ × {selectedRoomCount} phòng × {chosenOption.nights} đêm)</span><strong>+{servicesTotal.toLocaleString('vi-VN')}đ</strong></div>}
                   <div className="flex items-center justify-between gap-3">

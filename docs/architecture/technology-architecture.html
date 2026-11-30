@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Mo hinh cong nghe</title>
+<style>
+*{box-sizing:border-box}html,body{width:1800px;height:900px;margin:0;overflow:hidden;background:#f7f8fb}body{font-family:"Segoe UI",Arial,sans-serif;color:#172033;-webkit-font-smoothing:antialiased}.canvas{width:1800px;height:900px;padding:44px 70px 38px;background:radial-gradient(circle at 10% 0%,rgba(37,99,235,.06),transparent 30%),#f7f8fb}.top{height:108px;text-align:center}.eyebrow{display:inline-block;margin:0 0 8px;padding:5px 10px;border-radius:5px;background:#e8efff;color:#2563eb;font-size:18px;font-weight:800}.top h1{margin:0;color:#111827;font-size:43px;line-height:1.05}.top p{margin:9px 0 0;color:#647083;font-size:22px}.diagram{display:grid;grid-template-columns:410px 118px 720px 118px 364px;align-items:center;min-height:520px}.group{padding:20px;border:1px solid #dbe3ed;border-radius:10px;background:#fff}.group-title{display:flex;align-items:center;justify-content:space-between;margin-bottom:15px}.group-title strong{font-size:25px;font-weight:800}.group-title span{color:#718096;font-size:16px;font-weight:750;text-transform:uppercase}.stack{display:flex;flex-direction:column;gap:11px}.tech{display:flex;align-items:center;min-height:64px;padding:9px 15px;border:1px solid #d7e0ea;border-radius:7px;background:#fbfcfe;font-size:26px;font-weight:750}.tech b{display:grid;flex:0 0 auto;width:42px;height:42px;margin-right:13px;place-items:center;border-radius:7px;background:#eaf0ff;color:#2f5fd7;font-size:17px}.grid-tech{display:grid;grid-template-columns:repeat(2,1fr);gap:11px}.grid-tech .tech{min-height:76px}.db-card{display:flex;min-height:170px;align-items:center;justify-content:center;flex-direction:column;border:1px solid #cfe7e3;border-radius:8px;background:#f8fdfc;text-align:center}.db-card .db-logo{display:grid;width:64px;height:64px;margin-bottom:12px;place-items:center;border-radius:9px;background:#e0f4ef;color:#0f766e;font-size:21px;font-weight:850}.db-card strong{font-size:34px}.db-card span{margin-top:6px;color:#5e746f;font-size:20px;font-weight:650}.arrow{position:relative;display:flex;justify-content:center;align-items:center}.line{position:relative;width:86px;height:2px;background:#8795a7}.line::before,.line::after{position:absolute;top:-7px;width:0;height:0;border-top:8px solid transparent;border-bottom:8px solid transparent;content:""}.line::before{left:-1px;border-right:10px solid #8795a7}.line::after{right:-1px;border-left:10px solid #8795a7}.arrow span{position:absolute;top:-39px;color:#667386;font-size:16px;font-weight:750;white-space:nowrap}.bottom{display:flex;align-items:center;gap:14px;margin-top:12px;padding:14px 18px;border:1px solid #e4dfd5;border-radius:8px;background:#fffdf9}.bottom strong{margin-right:5px;color:#7a4b15;font-size:20px}.bottom span{padding:7px 12px;border:1px solid #eadfce;border-radius:6px;background:#fff;color:#5f4a35;font-size:18px;font-weight:700}.note{margin:10px 2px 0;color:#6c7787;font-size:16px}.note b{color:#4a5668}.layer-client .group-title strong{color:#1e4fbf}.layer-server .group-title strong{color:#172033}.layer-data .group-title strong{color:#0f766e}
+</style>
+</head>
+<body>
+<div class="canvas">
+<div class="top"><span class="eyebrow">5.1</span><h1>MÔ HÌNH CÔNG NGHỆ</h1><p>Hệ thống homestay Đồi Bông Gòn</p></div>
+<div class="diagram">
+<section class="group layer-client"><div class="group-title"><strong>Client</strong><span>Frontend</span></div><div class="stack"><div class="tech"><b>R</b>ReactJS</div><div class="tech"><b>TS</b>TypeScript</div><div class="tech"><b>V</b>Vite</div><div class="tech"><b>T</b>Tailwind CSS</div><div class="tech"><b>A</b>Axios</div></div></section>
+<div class="arrow"><div class="line"></div><span>API / HTTPS</span></div>
+<section class="group layer-server"><div class="group-title"><strong>Server</strong><span>Application</span></div><div class="grid-tech"><div class="tech"><b>N</b>NestJS</div><div class="tech"><b>API</b>REST API</div><div class="tech"><b>R</b>Redis</div><div class="tech"><b>P</b>PayOS</div><div class="tech"><b>M</b>Gmail SMTP</div><div class="tech"><b>TT</b>TTLock*</div></div></section>
+<div class="arrow"><div class="line"></div><span>TypeORM</span></div>
+<section class="group layer-data"><div class="group-title"><strong>Database</strong><span>Data</span></div><div class="db-card"><div class="db-logo">DB</div><strong>MySQL 8</strong><span>Cơ sở dữ liệu chính</span></div></section>
+</div>
+<div class="bottom"><strong>Triển khai:</strong><span>Docker Compose</span><span>Vercel</span></div>
+<p class="note"><b>* Ghi chú:</b> TTLock hiện ở mức mô phỏng; AI chat dùng bộ luật điều kiện.</p>
+</div>
+</body>
+</html>

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   TableContainer,
   TableHeader,
@@ -14,6 +14,7 @@ import {
 } from '../AdminUI';
 import { IconPlus, IconEdit, IconX, IconCheck } from '../AdminIcons';
 import { AdminUser } from '../AdminLayout';
+import { adminBackofficeService, VoucherApiItem } from '../../../services/adminBackofficeService';
 
 export interface VoucherItem {
   id: number;
@@ -27,8 +28,6 @@ export interface VoucherItem {
   usageLimit: number;
   validFrom: string;
   validTo: string;
-  activeHoursStart?: string; // Khung giờ áp dụng (Admin form)
-  activeHoursEnd?: string;
   isActive: boolean;
 }
 
@@ -41,92 +40,55 @@ export const VouchersScreen: React.FC<VouchersScreenProps> = ({
   currentUser,
   onShowToast,
 }) => {
-  const [vouchersList, setVouchersList] = useState<VoucherItem[]>([
-    {
-      id: 1,
-      code: 'WELCOME10',
-      title: 'Chào mừng khách lưu trú mới',
-      discountType: 'percent',
-      discountValue: 10,
-      maxDiscountAmount: 200000,
-      minOrderValue: 500000,
-      usedCount: 24,
-      usageLimit: 100,
-      validFrom: '2026-10-01',
-      validTo: '2026-12-31',
-      activeHoursStart: '00:00',
-      activeHoursEnd: '23:59',
-      isActive: true,
-    },
-    {
-      id: 2,
-      code: 'WEEKENDSUN',
-      title: 'Ưu đãi cuối tuần ấm áp',
-      discountType: 'fixed_amount',
-      discountValue: 150000,
-      maxDiscountAmount: 150000,
-      minOrderValue: 1000000,
-      usedCount: 18,
-      usageLimit: 50,
-      validFrom: '2026-11-01',
-      validTo: '2026-11-30',
-      activeHoursStart: '12:00',
-      activeHoursEnd: '22:00',
-      isActive: true,
-    },
-    {
-      id: 3,
-      code: 'AUTUMN20',
-      title: 'Mùa thu dịu êm triền núi',
-      discountType: 'percent',
-      discountValue: 20,
-      maxDiscountAmount: 300000,
-      minOrderValue: 1200000,
-      usedCount: 50,
-      usageLimit: 50,
-      validFrom: '2026-09-01',
-      validTo: '2026-10-31',
-      isActive: false, // Expired / Inactive
-    },
-  ]);
-
+  const [vouchersList, setVouchersList] = useState<VoucherItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const loadVouchers = async () => {
+    setLoading(true);
+    setLoadError(null);
+    try {
+      setVouchersList(await adminBackofficeService.listVouchers());
+    } catch (error: any) {
+      setLoadError(error?.response?.data?.message || 'Không tải được danh sách voucher.');
+    } finally {
+      setLoading(false);
+    }
+  };
+  useEffect(() => { void loadVouchers(); }, []);
   const [selectedVoucher, setSelectedVoucher] = useState<VoucherItem | null>(null);
   const [showDrawer, setShowDrawer] = useState<boolean>(false);
   const [showDeactivateConfirm, setShowDeactivateConfirm] = useState<boolean>(false);
   const [voucherToDeactivate, setVoucherToDeactivate] = useState<VoucherItem | null>(null);
 
-  const handleSaveVoucher = () => {
+  const handleSaveVoucher = async () => {
     if (!selectedVoucher) return;
     if (!selectedVoucher.code.trim() || !selectedVoucher.title.trim()) {
-      onShowToast('Vui lòng nhập đầy đủ mã voucher và tiêu đề!', 'error');
+      onShowToast('Vui lòng nhập đầy đủ mã voucher và tiêu đề.', 'error');
       return;
     }
-
-    setVouchersList((prev) => {
-      const exists = prev.find((v) => v.id === selectedVoucher.id);
-      if (exists) {
-        return prev.map((v) => (v.id === selectedVoucher.id ? selectedVoucher : v));
-      }
-      return [selectedVoucher, ...prev];
-    });
-
-    onShowToast(`Đã lưu mã giảm giá "${selectedVoucher.code}" thành công!`, 'success');
-    setShowDrawer(false);
+    try {
+      await adminBackofficeService.saveVoucher(selectedVoucher as VoucherApiItem);
+      await loadVouchers();
+      onShowToast(`Đã lưu mã giảm giá "${selectedVoucher.code}" thành công.`, 'success');
+      setShowDrawer(false);
+    } catch (error: any) {
+      onShowToast(error?.response?.data?.message || 'Không thể lưu voucher.', 'error');
+    }
   };
 
-  const handleToggleActiveVoucher = () => {
+  const handleToggleActiveVoucher = async () => {
     if (!voucherToDeactivate) return;
-    const nextActive = !voucherToDeactivate.isActive;
-    setVouchersList((prev) =>
-      prev.map((v) => (v.id === voucherToDeactivate.id ? { ...v, isActive: nextActive } : v))
-    );
-    onShowToast(
-      `Đã ${nextActive ? 'kích hoạt' : 'vô hiệu hóa'} mã giảm giá "${voucherToDeactivate.code}".`,
-      nextActive ? 'success' : 'warning'
-    );
-    setVoucherToDeactivate(null);
+    const next = { ...voucherToDeactivate, isActive: !voucherToDeactivate.isActive };
+    try {
+      await adminBackofficeService.saveVoucher(next as VoucherApiItem);
+      await loadVouchers();
+      onShowToast(`Đã ${next.isActive ? 'kích hoạt' : 'vô hiệu hóa'} mã "${next.code}".`, next.isActive ? 'success' : 'warning');
+      setVoucherToDeactivate(null);
+      setShowDeactivateConfirm(false);
+    } catch (error: any) {
+      onShowToast(error?.response?.data?.message || 'Không thể cập nhật trạng thái voucher.', 'error');
+    }
   };
-
   return (
     <div className="space-y-6">
       {/* Top Action Bar */}
@@ -149,7 +111,7 @@ export const VouchersScreen: React.FC<VouchersScreenProps> = ({
             icon={<IconPlus className="w-4 h-4" />}
             onClick={() => {
               setSelectedVoucher({
-                id: Date.now(),
+                id: 0,
                 code: '',
                 title: '',
                 discountType: 'percent',
@@ -160,8 +122,6 @@ export const VouchersScreen: React.FC<VouchersScreenProps> = ({
                 usageLimit: 100,
                 validFrom: '2026-11-04',
                 validTo: '2026-12-31',
-                activeHoursStart: '00:00',
-                activeHoursEnd: '23:59',
                 isActive: true,
               });
               setShowDrawer(true);
@@ -171,6 +131,12 @@ export const VouchersScreen: React.FC<VouchersScreenProps> = ({
           </Button>
         )}
       </div>
+
+      {(loading || loadError) && (
+        <p className={`text-xs ${loadError ? 'text-red-600' : 'text-[#78716C]'}`} role="status">
+          {loadError || 'Đang tải danh sách voucher…'}
+        </p>
+      )}
 
       {/* Vouchers Table */}
       <TableContainer>
@@ -392,39 +358,6 @@ export const VouchersScreen: React.FC<VouchersScreenProps> = ({
                 }
               />
             </div>
-
-            {/* Admin: Khung giờ áp dụng */}
-            {currentUser.role === 'admin' && (
-              <div className="p-3 bg-[#FAF9F7] border border-[#E5E0D8] rounded-[6px] space-y-2">
-                <span className="font-semibold text-[#1C1917] block">
-                  Cấu hình khung giờ áp dụng trong ngày (Admin)
-                </span>
-                <div className="grid grid-cols-2 gap-3">
-                  <Input
-                    label="Bắt đầu từ"
-                    type="time"
-                    value={selectedVoucher.activeHoursStart || '00:00'}
-                    onChange={(e) =>
-                      setSelectedVoucher({
-                        ...selectedVoucher,
-                        activeHoursStart: e.target.value,
-                      })
-                    }
-                  />
-                  <Input
-                    label="Kết thúc lúc"
-                    type="time"
-                    value={selectedVoucher.activeHoursEnd || '23:59'}
-                    onChange={(e) =>
-                      setSelectedVoucher({
-                        ...selectedVoucher,
-                        activeHoursEnd: e.target.value,
-                      })
-                    }
-                  />
-                </div>
-              </div>
-            )}
           </div>
         )}
       </Drawer>

@@ -142,9 +142,12 @@ export const RoomBasketList: React.FC<RoomBasketListProps> = ({
       try {
         const data = await getRoomBaskets({ ...criteria, sort: sortOption });
         if (isCancelled) return;
-        setBaskets(data || []);
+        const bookableData = (data || [])
+          .map(basket => ({ ...basket, items: basket.items.filter(item => item.quantity > 0) }))
+          .filter(basket => basket.items.length > 0);
+        setBaskets(bookableData);
         setLoading(false);
-        const typeIds = [...new Set((data || []).flatMap(basket => basket.items.map(item => item.roomTypeId)))];
+        const typeIds = [...new Set(bookableData.flatMap(basket => basket.items.map(item => item.roomTypeId)))];
         const results = await Promise.all(typeIds.map(async id => {
           try {
             const options = await getRoomTypeOptions(id, criteria.checkIn, criteria.checkOut, 1, { stayType: criteria.stayType, children: criteria.children, rooms: criteria.rooms });
@@ -154,7 +157,7 @@ export const RoomBasketList: React.FC<RoomBasketListProps> = ({
         if (isCancelled) return;
         const byType = new Map<number, RoomTypeOption[]>(results);
         const keyed: Record<string, RoomTypeOption[]> = {};
-        for (const basket of data || []) basket.items.forEach((item, index) => { keyed[itemKey(basket.id, index)] = byType.get(item.roomTypeId) || []; });
+        for (const basket of bookableData) basket.items.forEach((item, index) => { keyed[itemKey(basket.id, index)] = byType.get(item.roomTypeId) || []; });
         setVariantOptions(keyed);
       } catch (err) {
         if (!isCancelled) {
@@ -249,7 +252,7 @@ export const RoomBasketList: React.FC<RoomBasketListProps> = ({
             const basket = getEnrichedBasket(rawBasket);
             return basket.items.every((item, itemIdx) => {
               const options = variantOptions[itemKey(basket.id, itemIdx)];
-              if (!options || !options.length) return true;
+              if (!options || !options.length) return false;
               const option = options.find(o => o.roomTypeId === item.roomTypeId);
               return option && option.availableCount >= item.quantity;
             });

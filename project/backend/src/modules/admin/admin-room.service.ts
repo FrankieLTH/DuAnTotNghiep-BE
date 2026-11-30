@@ -511,7 +511,7 @@ export class AdminRoomService {
       const activeBlocks = Number(r.active_blocks_count) > 0 ? [{ id: 1, room_id: r.room_id, from_at: new Date(), to_at: null, reason: 'active' }] : [];
       const hasCheckedIn = Number(r.has_checked_in_booking) > 0;
       const displayStatus = computeRoomDisplayStatus(
-        { housekeeping: r.housekeeping },
+        { housekeeping: r.housekeeping, status: r.status },
         activeBlocks,
         hasCheckedIn,
       );

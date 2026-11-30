@@ -39,6 +39,7 @@ import { AuditLogService } from './audit-log.service';
 import { AutoRoomAssignmentService } from './auto-room-assignment.service';
 import { RealtimeSyncService } from './realtime-sync.service';
 import { BookingStateMachineService } from './booking-state-machine.service';
+import { PinDeliveryService } from '../locks/pin-delivery.service';
 
 export interface BookingFilterDto {
   tab?: 'pending_payment' | 'confirmed' | 'expired' | 'cancelled';
@@ -79,6 +80,7 @@ export class AdminBookingService {
     private readonly autoRoomAssignmentService: AutoRoomAssignmentService,
     private readonly realtimeSyncService: RealtimeSyncService,
     private readonly stateMachineService: BookingStateMachineService,
+    private readonly pinDelivery: PinDeliveryService,
   ) {}
 
   /**
@@ -872,6 +874,11 @@ export class AdminBookingService {
       old_value: null,
       new_value: { guests_count: guestsData.length, all_valid: allValid },
     });
+
+    if (allValid && booking.booking_status === BookingStatus.CONFIRMED) {
+      try { await this.pinDelivery.ensureAndSend(bookingId, staff.full_name); }
+      catch (error) { this.logger.warn(`PIN delivery after verification failed for booking ${bookingId}: ${(error as Error).message}`); }
+    }
 
     return { success: true, all_valid: allValid, verification_status: allValid ? 'passed' : 'pending' };
   }

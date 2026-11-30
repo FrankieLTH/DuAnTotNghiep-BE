@@ -9,7 +9,7 @@ import { BranchesScreen } from '../components/admin/screens/BranchesScreen';
 import { CustomersScreen } from '../components/admin/screens/CustomersScreen';
 import { VouchersScreen } from '../components/admin/screens/VouchersScreen';
 import { StaffScreen } from '../components/admin/screens/StaffScreen';
-import { AuditLogsScreen, AuditLogItem } from '../components/admin/screens/AuditLogsScreen';
+import { AuditLogsScreen } from '../components/admin/screens/AuditLogsScreen';
 
 interface AdminPageProps {
   onGoHome: () => void;
@@ -39,105 +39,11 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onGoHome }) => {
     type?: 'success' | 'error' | 'warning' | 'info';
   } | null>(null);
 
-  // Global Audit Logs state
-  const [auditLogs, setAuditLogs] = useState<AuditLogItem[]>([
-    {
-      id: 1,
-      createdAt: '04/11/2026 07:15:20',
-      actorName: 'Võ Minh Quân',
-      actorRole: 'Admin',
-      action: 'Xem mã PIN',
-      actionCode: 'XEM_MA_PIN',
-      entityType: 'lock_pin',
-      entityId: 'P.201 (BK-89021)',
-      oldValue: '••••••',
-      newValue: '839201',
-    },
-    {
-      id: 2,
-      createdAt: '03/11/2026 16:40:12',
-      actorName: 'Nguyễn Thị Hương Giang',
-      actorRole: 'Quản lý CN1',
-      action: 'Bảo trì phòng',
-      actionCode: 'BAO_TRI_PHONG',
-      entityType: 'room',
-      entityId: 'P.102',
-      oldValue: 'available',
-      newValue: 'maintenance',
-    },
-    {
-      id: 3,
-      createdAt: '03/11/2026 14:22:05',
-      actorName: 'Võ Minh Quân',
-      actorRole: 'Admin',
-      action: 'Duyệt hoàn tiền',
-      actionCode: 'DUYET_HOAN_TIEN',
-      entityType: 'booking',
-      entityId: 'BK-88914',
-      oldValue: 'chờ duyệt',
-      newValue: 'đã hoàn 1.890.000đ',
-    },
-    {
-      id: 4,
-      createdAt: '02/11/2026 09:10:44',
-      actorName: 'Võ Minh Quân',
-      actorRole: 'Admin',
-      action: 'Khóa tài khoản',
-      actionCode: 'KHOA_TAI_KHOAN',
-      entityType: 'staff',
-      entityId: 'Đặng Tuấn Kiệt',
-      oldValue: 'active',
-      newValue: 'blocked',
-    },
-  ]);
-
   const showToast = (
     message: string,
     type: 'success' | 'error' | 'warning' | 'info' = 'success'
   ) => {
     setToast({ message, type });
-  };
-
-  const handleLogAudit = (
-    actionCode: string,
-    entityId: string,
-    oldValue: string,
-    newValue: string
-  ) => {
-    const actionNames: Record<string, string> = {
-      XEM_MA_PIN: 'Xem mã PIN',
-      HUY_BOOKING: 'Hủy booking',
-      DUYET_HOAN_TIEN: 'Duyệt hoàn tiền',
-      THU_HOI_MA_PIN: 'Thu hồi mã PIN',
-      KHOA_TAI_KHOAN: 'Khóa tài khoản',
-      BAO_TRI_PHONG: 'Bảo trì phòng',
-      CAP_MA_PIN_MOI: 'Cấp mã PIN mới',
-      GIA_HAN_MA_PIN: 'Gia hạn mã PIN',
-    };
-
-    const now = new Date();
-    const day = String(now.getDate()).padStart(2, '0');
-    const month = String(now.getMonth() + 1).padStart(2, '0');
-    const year = now.getFullYear();
-    const hours = String(now.getHours()).padStart(2, '0');
-    const minutes = String(now.getMinutes()).padStart(2, '0');
-    const seconds = String(now.getSeconds()).padStart(2, '0');
-    const dateStr = `${day}/${month}/${year} ${hours}:${minutes}:${seconds}`;
-
-    const newLog: AuditLogItem = {
-      id: Date.now(),
-      createdAt: dateStr,
-      actorName: currentUser ? currentUser.name : 'Hệ thống',
-      actorRole: currentUser ? (currentUser.role === 'admin' ? 'Admin' : 'Quản lý') : 'Hệ thống',
-      action: actionNames[actionCode] || actionCode,
-      actionCode,
-      entityType: 'system',
-      entityId,
-      oldValue,
-      newValue,
-    };
-
-    setAuditLogs((prev) => [newLog, ...prev]);
   };
 
   const handleLoginSuccess = (user: AdminUser, token: string) => {
@@ -192,7 +98,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onGoHome }) => {
       case 'rooms':
         return {
           title: 'Quản lý phòng',
-          subtitle: 'Danh mục loại phòng, phòng cụ thể, biểu phí và tình trạng khóa thông minh',
+          subtitle: 'Danh mục loại phòng, phòng cụ thể, biểu phí và tình trạng vận hành',
           isViewOnly: currentUser?.role === 'manager',
         };
       case 'branches':
@@ -210,7 +116,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onGoHome }) => {
       case 'vouchers':
         return {
           title: 'Mã giảm giá & Khuyến mãi',
-          subtitle: 'Quản lý voucher, định mức giảm giá và khung giờ áp dụng',
+          subtitle: 'Quản lý voucher, mức giảm giá và thời gian hiệu lực',
           isViewOnly: currentUser?.role === 'manager',
         };
       case 'staff':
@@ -219,16 +125,10 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onGoHome }) => {
           subtitle: 'Quản trị vai trò ADMIN và QUẢN LÝ gắn với từng cơ sở',
           isViewOnly: false,
         };
-      case 'access-codes':
-        return {
-          title: 'Access Code (Mã khóa thông minh)',
-          subtitle: 'Kiểm soát mã PIN TTLock cửa phòng, tự động đổi mã và giám sát mức pin',
-          isViewOnly: false,
-        };
       case 'audit-logs':
         return {
           title: 'Nhật ký thao tác hệ thống',
-          subtitle: 'Ghi vết toàn bộ hành vi nhạy cảm: xem mã PIN, hủy đơn, hoàn tiền, khóa tài khoản',
+          subtitle: 'Ghi vết thao tác quản trị, thay đổi dữ liệu và xử lý nghiệp vụ',
           isViewOnly: false,
         };
       default:
@@ -317,7 +217,6 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onGoHome }) => {
         {activeScreen === 'audit-logs' && (
           <AuditLogsScreen
             currentUser={currentUser}
-            logs={auditLogs}
             onShowToast={showToast}
           />
         )}

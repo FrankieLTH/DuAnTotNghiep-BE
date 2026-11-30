@@ -2,6 +2,7 @@ import { Injectable, Logger, BadRequestException, NotFoundException } from '@nes
 import { DataSource } from 'typeorm';
 import dayjs from 'dayjs';
 import { AuditLogService } from './audit-log.service';
+import { PinDeliveryService } from '../locks/pin-delivery.service';
 
 @Injectable()
 export class AdminLockPinService {
@@ -10,6 +11,7 @@ export class AdminLockPinService {
   constructor(
     private readonly dataSource: DataSource,
     private readonly auditLogService: AuditLogService,
+    private readonly pinDelivery: PinDeliveryService,
   ) {}
 
   /**
@@ -37,7 +39,7 @@ export class AdminLockPinService {
         l.lock_status
       FROM lock_pin lp
       JOIN BOOKINGS b ON lp.booking_id = b.id
-      LEFT JOIN CUSTOMER c ON b.customer_id = c.id
+      LEFT JOIN CUSTOMER c ON b.customer_id = c.customer_id
       LEFT JOIN locks l ON lp.lock_id = l.id
       LEFT JOIN rooms r ON l.room_id = r.id
       WHERE 1=1
@@ -105,7 +107,7 @@ export class AdminLockPinService {
     if (existing) {
       await this.dataSource.query(
         `UPDATE lock_pin 
-         SET pin = ?, lock_pin_start_time = ?, lock_pin_end_time = ?, status = 'sent', updated_at = NOW()
+         SET pin = ?, lock_pin_start_time = ?, lock_pin_end_time = ?, status = 'sent'
          WHERE id = ?`,
         [newPin, startTime, endTime, existing.id],
       );
@@ -125,13 +127,18 @@ export class AdminLockPinService {
       new_value: { pin: '******', lock_id: lockId, status: 'sent' },
     });
 
+    const delivery = await this.pinDelivery.ensureAndSend(bookingId, actor, false);
     return {
       success: true,
       booking_id: bookingId,
       lock_id: lockId,
       pin: newPin,
       status: 'sent',
-      message: `Đã cấp mã PIN thành công và đồng bộ tới khóa thông minh.`,
+      email_sent: delivery.sent,
+      email: delivery.sent ? delivery.email : null,
+      message: delivery.sent
+        ? `Đã cấp mã PIN và gửi tới email ${delivery.email}.`
+        : `Đã cấp mã PIN nhưng chưa gửi được email (${delivery.reason}).`,
     };
   }
 
@@ -164,34 +171,23 @@ export class AdminLockPinService {
    * 4. GỬI LẠI MÃ KHÓA QUA EMAIL CHO KHÁCH
    */
   async resendPinEmail(bookingId: number, actor: string) {
-    const [pinRecord] = await this.dataSource.query(
-      `SELECT lp.pin, b.booking_code, b.lock_email, c.email AS customer_email, r.room_number
-       FROM lock_pin lp
-       JOIN BOOKINGS b ON lp.booking_id = b.id
-       LEFT JOIN CUSTOMER c ON b.customer_id = c.id
-       LEFT JOIN locks l ON lp.lock_id = l.id
-       LEFT JOIN rooms r ON l.room_id = r.id
-       WHERE lp.booking_id = ?`,
-      [bookingId],
-    );
-
-    if (!pinRecord) {
-      throw new NotFoundException(`Đơn #${bookingId} chưa được cấp mã PIN.`);
+    const delivery = await this.pinDelivery.ensureAndSend(bookingId, actor, true);
+    if (!delivery.sent) {
+      const reasons: Record<string, string> = {
+        NOT_CONFIRMED: 'Đơn chưa được xác nhận thanh toán.',
+        VERIFICATION_PENDING: 'Hồ sơ giấy tờ chưa được duyệt đạt.',
+        NO_ROOM: 'Đơn chưa được gán phòng.',
+        NO_LOCK: 'Phòng chưa được gán khóa.',
+        NO_EMAIL: 'Đơn chưa có email người nhận.',
+        MAIL_FAILED: 'Chưa gửi được email PIN. Vui lòng kiểm tra cấu hình SMTP.',
+      };
+      throw new BadRequestException(reasons[delivery.reason] || 'Chưa thể gửi mã PIN.');
     }
-
-    const targetEmail = pinRecord.lock_email || pinRecord.customer_email;
-
-    await this.auditLogService.log({
-      actor,
-      action: 'RESEND_LOCK_PIN_EMAIL',
-      entity_type: 'lock_pin',
-      entity_id: bookingId,
-      new_value: { sent_to: targetEmail },
-    });
-
     return {
       success: true,
-      message: `Đã gửi lại mã PIN phòng ${pinRecord.room_number || ''} tới email ${targetEmail}.`,
+      email: delivery.email,
+      room_number: delivery.room_number,
+      message: `Đã gửi mã PIN phòng ${delivery.room_number || ''} tới email ${delivery.email}.`,
     };
   }
 }

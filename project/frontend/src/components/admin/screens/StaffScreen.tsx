@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   TableContainer,
   TableHeader,
@@ -14,6 +14,7 @@ import {
 import { IconPlus, IconLock, IconUnlock, IconRefresh, IconEdit, IconCheck } from '../AdminIcons';
 import { AdminUser } from '../AdminLayout';
 import { isValidEmail, isValidPhoneNumber } from '../../../services/adminService';
+import { adminBackofficeService, StaffApiItem } from '../../../services/adminBackofficeService';
 
 export interface StaffItem {
   id: number;
@@ -51,52 +52,27 @@ export const StaffScreen: React.FC<StaffScreenProps> = ({
     );
   }
 
-  const [staffList, setStaffList] = useState<StaffItem[]>([
-    {
-      id: 1,
-      name: 'Võ Minh Quân (Admin Tổng)',
-      email: 'admin@homestay.com',
-      phone: '0901889900',
-      role: 'admin',
-      branchName: 'Tất cả chi nhánh',
-      isBlocked: false,
-      createdAt: '01/01/2026',
-    },
-    {
-      id: 2,
-      name: 'Nguyễn Thị Hương Giang',
-      email: 'quanly.cn1@homestay.com',
-      phone: '0912334455',
-      role: 'manager',
-      branchId: 1,
-      branchName: 'CN1: Triền Núi Nhỏ',
-      isBlocked: false,
-      createdAt: '15/02/2026',
-    },
-    {
-      id: 3,
-      name: 'Trần Văn Bảo',
-      email: 'quanly.cn2@homestay.com',
-      phone: '0988112233',
-      role: 'manager',
-      branchId: 2,
-      branchName: 'CN2: Bãi Trước / Núi Lớn',
-      isBlocked: false,
-      createdAt: '01/04/2026',
-    },
-    {
-      id: 4,
-      name: 'Đặng Tuấn Kiệt (Thực tập lễ tân)',
-      email: 'letan.cn1@homestay.com',
-      phone: '0977223344',
-      role: 'manager',
-      branchId: 1,
-      branchName: 'CN1: Triền Núi Nhỏ',
-      isBlocked: true, // Blocked staff
-      createdAt: '10/08/2026',
-    },
-  ]);
-
+  const [branches, setBranches] = useState<Array<{ id: number; name: string }>>([]);
+  const [staffList, setStaffList] = useState<StaffItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const loadStaff = async () => {
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const [staff, branchRows] = await Promise.all([
+        adminBackofficeService.listStaff(),
+        adminBackofficeService.listBranches(),
+      ]);
+      setStaffList(staff);
+      setBranches(branchRows);
+    } catch (error: any) {
+      setLoadError(error?.response?.data?.message || 'Không tải được danh sách nhân viên.');
+    } finally {
+      setLoading(false);
+    }
+  };
+  useEffect(() => { void loadStaff(); }, []);
   const [selectedStaff, setSelectedStaff] = useState<StaffItem | null>(null);
   const [showDrawer, setShowDrawer] = useState<boolean>(false);
   const [showBlockConfirm, setShowBlockConfirm] = useState<boolean>(false);
@@ -126,7 +102,7 @@ export const StaffScreen: React.FC<StaffScreenProps> = ({
       email: '',
       phone: '',
       role: 'manager',
-      branchId: 1,
+      branchId: branches[0]?.id || 1,
     });
     setShowDrawer(true);
   };
@@ -138,101 +114,85 @@ export const StaffScreen: React.FC<StaffScreenProps> = ({
       email: st.email,
       phone: st.phone,
       role: st.role,
-      branchId: st.branchId || 1,
+      branchId: st.branchId || branches[0]?.id || 1,
     });
     setShowDrawer(true);
   };
 
-  const handleSaveStaff = () => {
+  const handleSaveStaff = async () => {
     if (!formData.name.trim() || !formData.email.trim()) {
-      onShowToast('Vui lòng nhập họ tên và email nhân viên!', 'error');
+      onShowToast('Vui lòng nhập họ tên và email nhân viên.', 'error');
       return;
     }
-
     if (!isValidEmail(formData.email)) {
-      onShowToast('Email nhân viên không đúng định dạng (VD: example@gmail.com).', 'error');
+      onShowToast('Email nhân viên không đúng định dạng.', 'error');
       return;
     }
-
     if (formData.phone && !isValidPhoneNumber(formData.phone)) {
-      onShowToast('Số điện thoại nhân viên không đúng định dạng (phải là số điện thoại Việt Nam gồm 10 chữ số, VD: 0901234567).', 'error');
+      onShowToast('Số điện thoại nhân viên không đúng định dạng.', 'error');
       return;
     }
-
     if (formData.role === 'manager' && !formData.branchId) {
-      onShowToast('Vai trò Quản lý bắt buộc phải gắn với 1 chi nhánh cụ thể!', 'error');
+      onShowToast('Quản lý phải được gắn với một chi nhánh.', 'error');
       return;
     }
-
-    const branchName =
-      formData.role === 'admin'
-        ? 'Tất cả chi nhánh'
-        : formData.branchId === 1
-        ? 'CN1: Triền Núi Nhỏ'
-        : 'CN2: Bãi Trước / Núi Lớn';
-
-    if (selectedStaff) {
-      // Edit
-      setStaffList((prev) =>
-        prev.map((s) =>
-          s.id === selectedStaff.id
-            ? {
-                ...s,
-                ...formData,
-                branchName,
-              }
-            : s
-        )
-      );
-      onShowToast(`Đã cập nhật thông tin nhân viên "${formData.name}".`, 'success');
-    } else {
-      // Add
-      const newStaff: StaffItem = {
-        id: Date.now(),
-        ...formData,
-        branchName,
-        isBlocked: false,
-        createdAt: 'Hôm nay',
-      };
-      setStaffList([newStaff, ...staffList]);
-      onShowToast(`Đã thêm nhân viên "${formData.name}" thành công!`, 'success');
+    const payload = {
+      full_name: formData.name.trim(),
+      email: formData.email.trim().toLowerCase(),
+      phone: formData.phone.trim(),
+      role: formData.role,
+      apartment_id: formData.role === 'manager' ? Number(formData.branchId) : undefined,
+    };
+    try {
+      if (selectedStaff) {
+        await adminBackofficeService.updateStaffProfile(selectedStaff.id, payload);
+        onShowToast(`Đã cập nhật nhân viên "${payload.full_name}".`, 'success');
+      } else {
+        const result = await adminBackofficeService.createStaff(payload);
+        setTempPassword(result.temporary_password);
+        setStaffTarget({ id: result.staff_id, name: payload.full_name, email: payload.email } as StaffItem);
+        setShowResetPassModal(true);
+        onShowToast(`Đã tạo nhân viên "${payload.full_name}".`, 'success');
+      }
+      await loadStaff();
+      setShowDrawer(false);
+    } catch (error: any) {
+      onShowToast(error?.response?.data?.message || 'Không thể lưu nhân viên.', 'error');
     }
-
-    setShowDrawer(false);
   };
 
-  const handleToggleBlockStaff = () => {
+  const handleToggleBlockStaff = async () => {
     if (!staffTarget) return;
-
-    // Check safeguard: always keep at least 1 active admin
     if (staffTarget.role === 'admin' && !staffTarget.isBlocked) {
-      const activeAdmins = staffList.filter((s) => s.role === 'admin' && !s.isBlocked);
+      const activeAdmins = staffList.filter((item) => item.role === 'admin' && !item.isBlocked);
       if (activeAdmins.length <= 1) {
-        onShowToast('Không thể khóa tài khoản: Hệ thống phải có ít nhất 1 ADMIN hoạt động!', 'error');
+        onShowToast('Không thể khóa Admin hoạt động cuối cùng.', 'error');
         setStaffTarget(null);
         return;
       }
     }
-
     const nextBlock = !staffTarget.isBlocked;
-    setStaffList((prev) =>
-      prev.map((s) => (s.id === staffTarget.id ? { ...s, isBlocked: nextBlock } : s))
-    );
-    onShowToast(
-      `Đã ${nextBlock ? 'khóa' : 'mở khóa'} nhân viên "${staffTarget.name}".`,
-      nextBlock ? 'warning' : 'success'
-    );
-    setStaffTarget(null);
+    try {
+      await adminBackofficeService.updateStaffRoleBlock(staffTarget.id, { is_blocked: nextBlock });
+      await loadStaff();
+      onShowToast(`Đã ${nextBlock ? 'khóa' : 'mở khóa'} nhân viên "${staffTarget.name}".`, nextBlock ? 'warning' : 'success');
+      setStaffTarget(null);
+      setShowBlockConfirm(false);
+    } catch (error: any) {
+      onShowToast(error?.response?.data?.message || 'Không thể cập nhật trạng thái nhân viên.', 'error');
+    }
   };
 
-  const handleResetPassword = (target: StaffItem) => {
-    // Generate a secure 8-character temporary password
-    const generated = `ĐBG@${Math.floor(1000 + Math.random() * 9000)}`;
-    setTempPassword(generated);
-    setStaffTarget(target);
-    setShowResetPassModal(true);
+  const handleResetPassword = async (target: StaffItem) => {
+    try {
+      const result = await adminBackofficeService.resetStaffPassword(target.id);
+      setTempPassword(result.temporary_password);
+      setStaffTarget(target);
+      setShowResetPassModal(true);
+    } catch (error: any) {
+      onShowToast(error?.response?.data?.message || 'Không thể cấp lại mật khẩu.', 'error');
+    }
   };
-
   return (
     <div className="space-y-6">
       {/* Top Action Bar */}
@@ -255,6 +215,12 @@ export const StaffScreen: React.FC<StaffScreenProps> = ({
           Thêm nhân viên mới
         </Button>
       </div>
+
+      {(loading || loadError) && (
+        <p className={`text-xs ${loadError ? 'text-red-600' : 'text-[#78716C]'}`} role="status">
+          {loadError || 'Đang tải danh sách nhân viên…'}
+        </p>
+      )}
 
       {/* Staff Table */}
       <TableContainer>
@@ -406,8 +372,9 @@ export const StaffScreen: React.FC<StaffScreenProps> = ({
                   setFormData({ ...formData, branchId: Number(e.target.value) })
                 }
               >
-                <option value={1}>CN1: Triền Núi Nhỏ (Đường Hải Đăng, Vũng Tàu)</option>
-                <option value={2}>CN2: Bãi Trước / Núi Lớn (Đường Vi Ba, Vũng Tàu)</option>
+                {branches.map((branch) => (
+                  <option key={branch.id} value={branch.id}>{branch.name}</option>
+                ))}
               </Select>
               <p className="text-[11px] text-[#78716C]">
                 Quản lý chỉ có quyền xem và thao tác dữ liệu thuộc chi nhánh được chỉ định này.
@@ -436,23 +403,13 @@ export const StaffScreen: React.FC<StaffScreenProps> = ({
         onClose={() => setShowResetPassModal(false)}
         title="Cấp lại mật khẩu nhân viên"
         footer={
-          <div className="flex justify-between items-center w-full">
-            <Button
-              variant="outline"
-              size="md"
-              onClick={() => {
-                onShowToast(`Đã gửi email chứa mật khẩu tạm tới ${staffTarget?.email}`, 'success');
-                setShowResetPassModal(false);
-              }}
-            >
-              Gửi email mật khẩu
-            </Button>
+          <div className="flex justify-end w-full">
             <Button
               variant="primary"
               size="md"
               onClick={() => setShowResetPassModal(false)}
             >
-              Đã sao chép & Đóng
+              Đóng
             </Button>
           </div>
         }
