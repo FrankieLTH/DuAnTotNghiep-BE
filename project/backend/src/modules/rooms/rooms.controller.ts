@@ -56,24 +56,30 @@ export class RoomsController {
     const [year,monthNumber]=month.split('-').map(Number);
     const days=new Date(Date.UTC(year,monthNumber,0)).getUTCDate();
     const today=bangkokDateString(new Date());
-    const calendar=[];
-    for(let day=1;day<=days;day++){
-      const date=`${month}-${String(day).padStart(2,'0')}`;
-      if(date<today){calendar.push({date,availableCount:0,status:'past'});continue;}
-      const endDate = new Date(Date.UTC(year, monthNumber - 1, day + nights)).toISOString().slice(0, 10);
-      const availableTypes = await this.availabilityService.getAvailableRoomTypes({
-        checkIn: date,
-        checkOut: endDate,
-        stayType,
-        adults: 1,
-        children: 0,
-        rooms,
-        apartmentId: type.apartment_id,
-      });
-      const availableCount = availableTypes.find(item => item.roomTypeId === id)?.availableCount || 0;
-      // Booking flow currently limits one order to 10 rooms. Treat dates that
-      // exceed that limit as unavailable in the detail calendar as well.
-      calendar.push({date,availableCount,status:rooms<=10&&availableCount>=rooms?'available':'sold_out'});
+    const dates=Array.from({length:days},(_,index)=>`${month}-${String(index+1).padStart(2,'0')}`);
+    const calendar: Array<{date:string;availableCount:number;status:'past'|'available'|'sold_out'}>=[];
+    // One availability query per day is expensive under the small QEMU VM.
+    // Run small batches in parallel so a month calendar stays inside the FE timeout.
+    for(let offset=0;offset<dates.length;offset+=6){
+      const batch=dates.slice(offset,offset+6);
+      const rows=await Promise.all(batch.map(async date=>{
+        if(date<today)return {date,availableCount:0,status:'past' as const};
+        const endDate = new Date(Date.UTC(year, monthNumber - 1, Number(date.slice(-2)) + nights)).toISOString().slice(0, 10);
+        const availableTypes = await this.availabilityService.getAvailableRoomTypes({
+          checkIn: date,
+          checkOut: endDate,
+          stayType,
+          adults: 1,
+          children: 0,
+          rooms,
+          apartmentId: type.apartment_id,
+        });
+        const availableCount = availableTypes.find(item => item.roomTypeId === id)?.availableCount || 0;
+        // Booking flow currently limits one order to 10 rooms. Treat dates that
+        // exceed that limit as unavailable in the detail calendar as well.
+        return {date,availableCount,status:rooms<=10&&availableCount>=rooms?'available' as const:'sold_out' as const};
+      }));
+      calendar.push(...rows);
     }
     return {roomTypeId:id,month,nights,days:calendar,suggestedDates:calendar.filter(day=>day.status==='available').slice(0,3).map(day=>day.date)};
   }

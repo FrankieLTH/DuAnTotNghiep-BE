@@ -91,7 +91,7 @@ export async function getRoomVariants(roomTypeId:number):Promise<RoomVariant[]> 
   return data;
 }
 export async function getVariantCalendar(roomTypeId:number,month:string,nights:number,rooms=1,stayType='fullday'):Promise<VariantCalendar> {
-  const {data}=await api.get(`/room-types/${roomTypeId}/calendar`,{params:{month,nights,rooms,stay_type:stayType}});
+  const {data}=await api.get(`/room-types/${roomTypeId}/calendar`,{params:{month,nights,rooms,stay_type:stayType},timeout:60000});
   return data;
 }
 
