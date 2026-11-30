@@ -1,4 +1,6 @@
-import { Injectable, Logger, BadRequestException, NotFoundException, ForbiddenException } from '@nestjs/common';
+import { Injectable, Logger, BadRequestException, NotFoundException, ForbiddenException, ConflictException } from '@nestjs/common';
+import * as bcrypt from 'bcrypt';
+import { randomInt } from 'crypto';
 import { DataSource } from 'typeorm';
 import { AuditLogService } from './audit-log.service';
 import { StaffRole } from '../../common/config/permissions.config';
@@ -127,39 +129,71 @@ export class AdminCatalogStaffService {
   // 4. DANH MỤC: VOUCHER (vouchers)
   // ============================================================
   async getVouchers() {
-    return await this.dataSource.query(`SELECT * FROM vouchers ORDER BY id DESC LIMIT 100`);
+    return await this.dataSource.query(`
+      SELECT id, code, title, discount_type, discount_value, max_discount_amount,
+             min_order_value, usage_limit, used_count, start_date, end_date, is_active
+        FROM vouchers
+       ORDER BY id DESC
+       LIMIT 100
+    `);
   }
 
   async saveVoucher(data: any, actor: string) {
+    const payload = [
+      String(data.code || '').trim().toUpperCase(),
+      String(data.title || '').trim(),
+      data.discount_type === 'percent' ? 'percentage' : data.discount_type,
+      Number(data.discount_value || 0),
+      data.max_discount_amount == null ? null : Number(data.max_discount_amount),
+      data.min_order_value == null ? null : Number(data.min_order_value),
+      data.usage_limit == null ? null : Number(data.usage_limit),
+      data.start_date || null,
+      data.end_date || null,
+      data.is_active !== false ? 1 : 0,
+    ];
+    if (!payload[0] || !payload[1]) {
+      throw new BadRequestException('Mã voucher và tên chương trình không được để trống.');
+    }
     if (data.id) {
+      const [old] = await this.dataSource.query('SELECT * FROM vouchers WHERE id = ?', [data.id]);
+      if (!old) throw new NotFoundException('Không tìm thấy voucher.');
       await this.dataSource.query(
-        `UPDATE vouchers SET title = ?, discount_type = ?, discount_value = ?, min_order_value = ?, is_active = ? WHERE id = ?`,
-        [data.title, data.discount_type, data.discount_value, data.min_order_value, data.is_active ? 1 : 0, data.id],
+        `UPDATE vouchers
+            SET code = ?, title = ?, discount_type = ?, discount_value = ?,
+                max_discount_amount = ?, min_order_value = ?, usage_limit = ?,
+                start_date = ?, end_date = ?, is_active = ?
+          WHERE id = ?`,
+        [...payload, data.id],
       );
       await this.auditLogService.log({
         actor,
         action: 'UPDATE_VOUCHER',
         entity_type: 'vouchers',
         entity_id: data.id,
+        old_value: old,
         new_value: data,
       });
       return { success: true, id: data.id };
-    } else {
-      const res = await this.dataSource.query(
-        `INSERT INTO vouchers (code, title, discount_type, discount_value, min_order_value, is_active) VALUES (?, ?, ?, ?, ?, ?)`,
-        [data.code, data.title, data.discount_type, data.discount_value, data.min_order_value, data.is_active !== false ? 1 : 0],
-      );
-      await this.auditLogService.log({
-        actor,
-        action: 'CREATE_VOUCHER',
-        entity_type: 'vouchers',
-        entity_id: res.insertId,
-        new_value: data,
-      });
-      return { success: true, id: res.insertId };
     }
-  }
 
+    const [duplicate] = await this.dataSource.query('SELECT id FROM vouchers WHERE code = ? LIMIT 1', [payload[0]]);
+    if (duplicate) throw new ConflictException('Mã voucher đã tồn tại.');
+    const res = await this.dataSource.query(
+      `INSERT INTO vouchers
+        (code, title, discount_type, discount_value, max_discount_amount,
+         min_order_value, usage_limit, start_date, end_date, is_active)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      payload,
+    );
+    await this.auditLogService.log({
+      actor,
+      action: 'CREATE_VOUCHER',
+      entity_type: 'vouchers',
+      entity_id: res.insertId,
+      new_value: data,
+    });
+    return { success: true, id: res.insertId };
+  }
   // ============================================================
   // 5. DANH MỤC: DỊCH VỤ (services)
   // ============================================================
@@ -202,19 +236,98 @@ export class AdminCatalogStaffService {
   // ============================================================
   async getStaffList() {
     return await this.dataSource.query(`
-      SELECT s.staff_id, s.full_name, s.email, s.phone, s.role_id, s.is_blocked, r.role_name
-      FROM STAFF s
-      LEFT JOIN ROLES r ON s.role_id = r.role_id
-      ORDER BY s.staff_id ASC
+      SELECT s.staff_id, s.full_name, s.email, s.phone, s.role_id,
+             s.apartment_id, s.is_blocked, s.created_at,
+             r.role_name, a.name AS apartment_name
+        FROM STAFF s
+        LEFT JOIN ROLES r ON s.role_id = r.id
+        LEFT JOIN apartments a ON a.id = s.apartment_id
+       ORDER BY s.staff_id ASC
     `);
   }
 
-  /**
-   * Cập nhật trạng thái hoặc quyền nhân viên (Chỉ Admin)
-   * Quy tắc bắt buộc:
-   * 1. Manager không được sửa quyền của mình hoặc của Admin
-   * 2. Luôn giữ ít nhất 1 admin hoạt động (không được chặn hoặc hạ quyền admin cuối cùng)
-   */
+  private generateTemporaryPassword() {
+    return `DBG@${randomInt(100000, 1000000)}`;
+  }
+
+  private normalizeStaffRole(roleId: number | undefined, role: string | undefined) {
+    if (role === 'admin' || Number(roleId) === 1) return 1;
+    return 2;
+  }
+
+  async createStaff(data: any, actor: string) {
+    const email = String(data.email || '').trim().toLowerCase();
+    const fullName = String(data.full_name || data.name || '').trim();
+    const phone = String(data.phone || '').trim();
+    const roleId = this.normalizeStaffRole(data.role_id, data.role);
+    const apartmentId = roleId === 1 ? null : Number(data.apartment_id || data.branchId || 0) || null;
+    if (!email || !fullName) throw new BadRequestException('Họ tên và email nhân viên không được để trống.');
+    if (roleId === 2 && !apartmentId) throw new BadRequestException('Quản lý phải được gán chi nhánh.');
+    const [duplicate] = await this.dataSource.query('SELECT staff_id FROM STAFF WHERE LOWER(email) = ? LIMIT 1', [email]);
+    if (duplicate) throw new ConflictException('Email nhân viên đã tồn tại.');
+    const temporaryPassword = this.generateTemporaryPassword();
+    const passwordHash = await bcrypt.hash(temporaryPassword, 12);
+    const res = await this.dataSource.query(
+      `INSERT INTO STAFF (role_id, apartment_id, full_name, email, phone, password_hash, is_blocked, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, 0, NOW(), NOW())`,
+      [roleId, apartmentId, fullName, email, phone || null, passwordHash],
+    );
+    await this.auditLogService.log({
+      actor,
+      action: 'CREATE_STAFF',
+      entity_type: 'STAFF',
+      entity_id: res.insertId,
+      new_value: { full_name: fullName, email, phone, role_id: roleId, apartment_id: apartmentId },
+    });
+    return { success: true, staff_id: res.insertId, temporary_password: temporaryPassword };
+  }
+
+  async updateStaffProfile(staffId: number, data: any, actor: string) {
+    const [target] = await this.dataSource.query('SELECT * FROM STAFF WHERE staff_id = ?', [staffId]);
+    if (!target) throw new NotFoundException(`Không tìm thấy nhân viên #${staffId}`);
+    const email = String(data.email || '').trim().toLowerCase();
+    const fullName = String(data.full_name || data.name || '').trim();
+    if (!email || !fullName) throw new BadRequestException('Họ tên và email nhân viên không được để trống.');
+    const roleId = this.normalizeStaffRole(data.role_id, data.role);
+    const apartmentId = roleId === 1 ? null : Number(data.apartment_id || data.branchId || 0) || null;
+    if (roleId === 2 && !apartmentId) throw new BadRequestException('Quản lý phải được gán chi nhánh.');
+    const [duplicate] = await this.dataSource.query(
+      'SELECT staff_id FROM STAFF WHERE LOWER(email) = ? AND staff_id <> ? LIMIT 1',
+      [email, staffId],
+    );
+    if (duplicate) throw new ConflictException('Email nhân viên đã tồn tại.');
+    await this.dataSource.query(
+      `UPDATE STAFF
+          SET full_name = ?, email = ?, phone = ?, role_id = ?, apartment_id = ?, updated_at = NOW()
+        WHERE staff_id = ?`,
+      [fullName, email, String(data.phone || '').trim() || null, roleId, apartmentId, staffId],
+    );
+    await this.auditLogService.log({
+      actor,
+      action: 'UPDATE_STAFF_PROFILE',
+      entity_type: 'STAFF',
+      entity_id: staffId,
+      old_value: target,
+      new_value: { full_name: fullName, email, phone: data.phone, role_id: roleId, apartment_id: apartmentId },
+    });
+    return { success: true, staff_id: staffId };
+  }
+
+  async resetStaffPassword(staffId: number, actor: string) {
+    const [target] = await this.dataSource.query('SELECT staff_id, email FROM STAFF WHERE staff_id = ?', [staffId]);
+    if (!target) throw new NotFoundException(`Không tìm thấy nhân viên #${staffId}`);
+    const temporaryPassword = this.generateTemporaryPassword();
+    const passwordHash = await bcrypt.hash(temporaryPassword, 12);
+    await this.dataSource.query('UPDATE STAFF SET password_hash = ?, updated_at = NOW() WHERE staff_id = ?', [passwordHash, staffId]);
+    await this.auditLogService.log({
+      actor,
+      action: 'RESET_STAFF_PASSWORD',
+      entity_type: 'STAFF',
+      entity_id: staffId,
+      new_value: { email: target.email, password_reset: true },
+    });
+    return { success: true, staff_id: staffId, temporary_password: temporaryPassword };
+  }
   async updateStaffRoleOrBlock(
     staffId: number,
     data: { role_id?: number; is_blocked?: boolean },
@@ -226,7 +339,7 @@ export class AdminCatalogStaffService {
     }
 
     const [targetStaff] = await this.dataSource.query(
-      `SELECT s.*, r.role_name FROM STAFF s LEFT JOIN ROLES r ON s.role_id = r.role_id WHERE s.staff_id = ?`,
+      `SELECT s.*, r.role_name FROM STAFF s LEFT JOIN ROLES r ON s.role_id = r.id WHERE s.staff_id = ?`,
       [staffId],
     );
 
@@ -242,7 +355,7 @@ export class AdminCatalogStaffService {
       const [activeAdminsCount] = await this.dataSource.query(`
         SELECT COUNT(*) AS count 
         FROM STAFF s
-        LEFT JOIN ROLES r ON s.role_id = r.role_id
+        LEFT JOIN ROLES r ON s.role_id = r.id
         WHERE (s.role_id = 1 OR r.role_name = 'admin')
           AND (s.is_blocked = 0 OR s.is_blocked IS NULL)
           AND s.staff_id != ?

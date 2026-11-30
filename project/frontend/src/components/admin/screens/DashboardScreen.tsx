@@ -20,13 +20,58 @@ interface DashboardScreenProps {
   onShowToast: (msg: string, type?: 'success' | 'error' | 'warning' | 'info') => void;
 }
 
+type DashboardPeriod = 'week' | 'month' | 'quarter' | 'year' | 'all';
+
+type DashboardStats = {
+  period: DashboardPeriod;
+  apartment_id: number | null;
+  revenue: number;
+  booking_count: number;
+  vacant_rooms_count: number;
+  total_rooms_count: number;
+  occupancy_rate: number;
+  pending_refunds_count: number;
+  upcoming_checkouts_count: number;
+  revenue_series: Array<{
+    key: string;
+    label: string;
+    total: number;
+    by_branch: Record<string, number>;
+  }>;
+  branches: Array<{ id: number; name: string }>;
+  branch_comparison: Array<{
+    apartment_id: number;
+    name: string;
+    revenue: number;
+    booking_count: number;
+    total_rooms: number;
+    vacant_rooms: number;
+    occupancy_rate: number;
+  }>;
+  checkouts_today: Array<{
+    booking_id: number;
+    bookingCode: string;
+    roomNumber: string;
+    branchName: string;
+    guestName: string;
+    checkoutTime: string;
+    bookingStatus: string;
+  }>;
+  generated_at: string;
+};
+
+const CHART_COLORS = ['#B4532A', '#D97706', '#0F766E', '#2563EB'];
+
 export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   currentUser,
   selectedBranchId,
   onNavigateToBooking,
   onShowToast,
 }) => {
-  const [period, setPeriod] = useState<'week' | 'month' | 'quarter' | 'year' | 'all'>('week');
+  const [period, setPeriod] = useState<DashboardPeriod>('week');
+  const [dashboardStats, setDashboardStats] = useState<DashboardStats | null>(null);
+  const [dashboardLoading, setDashboardLoading] = useState(true);
+  const [dashboardError, setDashboardError] = useState<string | null>(null);
   const [showComparisonModal, setShowComparisonModal] = useState<boolean>(false);
   const [selectedRefundItem, setSelectedRefundItem] = useState<any | null>(null);
   const [showApproveRefundConfirm, setShowApproveRefundConfirm] = useState<boolean>(false);
@@ -34,6 +79,24 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   const [refundReason, setRefundReason] = useState<string>('');
   const [pendingRefunds, setPendingRefunds] = useState<any[]>([]);
   const requestHeaders = adminAuthHeaders();
+
+  useEffect(() => {
+    let active = true;
+    setDashboardLoading(true);
+    setDashboardError(null);
+    api.get('/admin/dashboard-stats', {
+      headers: requestHeaders,
+      params: { period, apartment_id: selectedBranchId || 0 },
+    }).then((response) => {
+      if (active) setDashboardStats(response.data as DashboardStats);
+    }).catch((error) => {
+      if (!active) return;
+      setDashboardError(error?.response?.data?.message || 'Không tải được số liệu thống kê.');
+    }).finally(() => {
+      if (active) setDashboardLoading(false);
+    });
+    return () => { active = false; };
+  }, [period, selectedBranchId, currentUser.id, currentUser.role, currentUser.email, currentUser.branchId]);
   useEffect(() => {
     let active = true;
     api.get('/admin/customer-requests', { headers: requestHeaders }).then(response => {
@@ -42,89 +105,55 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     return () => { active = false; };
   }, [currentUser.id, currentUser.role, currentUser.email, currentUser.branchId, selectedBranchId]);
 
-  // Sample data tailored by branch
-  // Branch 1: CN1 Triền Núi Nhỏ, Branch 2: CN2 Núi Lớn
-  const isBranch1 = selectedBranchId === 1;
-  const isBranch2 = selectedBranchId === 2;
-
-  // KPI stats
-  const revenueValue = isBranch1 ? 28400000 : isBranch2 ? 19800000 : 48200000;
-  const bookingCount = isBranch1 ? 16 : isBranch2 ? 12 : 28;
-  const vacantRooms = isBranch1 ? '3 / 8' : isBranch2 ? '2 / 6' : '5 / 14';
+  const stats = dashboardStats;
+  const revenueValue = Number(stats?.revenue || 0);
+  const bookingCount = Number(stats?.booking_count || 0);
+  const vacantRooms = `${Number(stats?.vacant_rooms_count || 0)} / ${Number(stats?.total_rooms_count || 0)}`;
   const pendingRefundCount = pendingRefunds.length;
+  const chartData = stats?.revenue_series || [];
+  const chartBranches = stats?.branches || [];
+  const chartBranchIds = selectedBranchId === 0
+    ? chartBranches.map((branch) => branch.id)
+    : chartBranches.filter((branch) => branch.id === selectedBranchId).map((branch) => branch.id);
+  const chartMax = Math.max(
+    1,
+    ...chartData.flatMap((row) => chartBranchIds.map((branchId) => Math.max(0, Number(row.by_branch[String(branchId)] || 0)))),
+  );
+  const branchComparison = stats?.branch_comparison || [];
 
   const statItems = [
     {
       label: 'Tổng Doanh Thu',
       value: formatMoney(revenueValue),
-      subValue: period === 'week' ? 'Tăng +12.4% so với tuần trước' : 'Trong kỳ được chọn',
+      subValue: 'Doanh thu thực ghi nhận trong kỳ',
       highlight: true,
     },
     {
       label: 'Số Booking',
       value: `${bookingCount} đơn`,
-      subValue: '100% tự check-in bằng mã PIN',
+      subValue: 'Tổng đơn được tạo trong kỳ',
     },
     {
       label: 'Phòng Trống Hôm Nay',
       value: vacantRooms,
-      subValue: 'Tỷ lệ lấp đầy đạt ~65%',
+      subValue: `Tỷ lệ phòng không sẵn sàng ${Number(stats?.occupancy_rate || 0)}%`,
     },
     {
       label: 'Yêu Cầu Hoàn Tiền Chờ Xử Lý',
       value: `${pendingRefundCount} đơn`,
-      subValue: currentUser.role === 'admin' ? 'Cần duyệt chuyển khoản' : 'Đang chờ Admin phê duyệt',
+      subValue: currentUser.role === 'admin' ? 'Cần Admin duyệt' : 'Đang chờ Admin phê duyệt',
       highlight: pendingRefundCount > 0,
     },
   ];
 
-  // Revenue chart data (7 days of week)
-  const chartData = [
-    { day: 'T2 (28/10)', cn1: 3400000, cn2: 2100000 },
-    { day: 'T3 (29/10)', cn1: 2900000, cn2: 1800000 },
-    { day: 'T4 (30/10)', cn1: 3100000, cn2: 2400000 },
-    { day: 'T5 (31/10)', cn1: 4200000, cn2: 2800000 },
-    { day: 'T6 (01/11)', cn1: 5800000, cn2: 3900000 },
-    { day: 'T7 (02/11)', cn1: 6200000, cn2: 4500000 },
-    { day: 'CN (03/11)', cn1: 2800000, cn2: 2300000 },
-  ];
-
-  const maxChartVal = 7000000;
-
-  // Short list 1: Sắp trả phòng hôm nay
-  const checkoutsToday = [
-    {
-      roomNumber: 'P.201',
-      branchName: 'CN1 - Triền Núi Nhỏ',
-      branchId: 1,
-      bookingCode: 'BK-89021',
-      guestName: 'Nguyễn Văn An',
-      phone: '0903123456',
-      checkoutTime: '12:00 Hôm nay',
-      pinStatus: 'Sẵn sàng thu hồi',
-    },
-    {
-      roomNumber: 'P.104',
-      branchName: 'CN2 - Bãi Trước',
-      branchId: 2,
-      bookingCode: 'BK-89025',
-      guestName: 'Trần Thị Mai',
-      phone: '0918765432',
-      checkoutTime: '12:00 Hôm nay',
-      pinStatus: 'Sẵn sàng thu hồi',
-    },
-    {
-      roomNumber: 'P.302',
-      branchName: 'CN1 - Triền Núi Nhỏ',
-      branchId: 1,
-      bookingCode: 'BK-89030',
-      guestName: 'Lê Hoàng Nam',
-      phone: '0982334455',
-      checkoutTime: '12:00 Hôm nay',
-      pinStatus: 'Khách yêu cầu check-out sớm',
-    },
-  ].filter((item) => selectedBranchId === 0 || item.branchId === selectedBranchId);
-
+  const checkoutsToday = (stats?.checkouts_today || []).map((row) => ({
+    roomNumber: row.roomNumber,
+    branchName: row.branchName,
+    bookingCode: row.bookingCode,
+    guestName: row.guestName,
+    checkoutTime: `${row.checkoutTime} hôm nay`,
+    pinStatus: row.bookingStatus === 'checked_in' ? 'Đang lưu trú' : 'Đã xác nhận',
+  }));
   const handleApproveRefund = async () => {
     if (!selectedRefundItem) return;
     try {
@@ -153,7 +182,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
           <span className="font-medium text-[#78716C] mr-1">Xem theo kỳ:</span>
           {(['week', 'month', 'quarter', 'year', 'all'] as const).map((pKey) => {
             const labels = {
-              week: 'Tuần này',
+              week: '7 ngày',
               month: 'Tháng này',
               quarter: 'Quý này',
               year: 'Năm nay',
@@ -182,10 +211,16 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
             icon={<IconCompare className="w-4 h-4 text-[#B4532A]" />}
             onClick={() => setShowComparisonModal(true)}
           >
-            So sánh 2 chi nhánh
+            So sánh chi nhánh
           </Button>
         )}
       </div>
+
+      {(dashboardLoading || dashboardError) && (
+        <p className={`text-xs ${dashboardError ? 'text-red-600' : 'text-[#78716C]'}`} role="status">
+          {dashboardError || 'Đang tải số liệu thống kê…'}
+        </p>
+      )}
 
       {/* KPI Stat Row */}
       <StatRow items={statItems} />
@@ -201,70 +236,64 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
               Đơn vị: VNĐ • Cột màu đất nung thể hiện doanh thu thực nhận
             </p>
           </div>
-          <div className="flex items-center gap-4 text-xs">
-            {selectedBranchId === 0 ? (
-              <>
-                <div className="flex items-center gap-1.5">
-                  <span className="w-3 h-3 bg-[#B4532A] rounded-sm" />
-                  <span className="text-[#44403C]">CN1: Triền Núi Nhỏ</span>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <span className="w-3 h-3 bg-[#D97706] rounded-sm" />
-                  <span className="text-[#44403C]">CN2: Bãi Trước</span>
-                </div>
-              </>
-            ) : (
-              <div className="flex items-center gap-1.5">
-                <span className="w-3 h-3 bg-[#B4532A] rounded-sm" />
-                <span className="text-[#44403C]">
-                  {selectedBranchId === 1 ? 'CN1: Triền Núi Nhỏ' : 'CN2: Bãi Trước'}
-                </span>
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Clean Bar Visualization */}
-        <div className="pt-4 pb-2">
-          <div className="grid grid-cols-7 gap-3 sm:gap-6 items-end h-56 border-b border-[#E5E0D8] px-2">
-            {chartData.map((d, idx) => {
-              const val1 = isBranch2 ? 0 : d.cn1;
-              const val2 = isBranch1 ? 0 : d.cn2;
-              const totalVal = val1 + val2;
-              const heightPct1 = Math.round((val1 / maxChartVal) * 100);
-              const heightPct2 = Math.round((val2 / maxChartVal) * 100);
-
+          <div className="flex flex-wrap items-center gap-4 text-xs">
+            {chartBranchIds.map((branchId, index) => {
+              const branch = chartBranches.find((item) => item.id === branchId);
               return (
-                <div key={idx} className="flex flex-col items-center h-full justify-end group">
-                  <div className="text-[11px] font-mono font-medium text-[#78716C] mb-1.5 tabular-nums opacity-0 group-hover:opacity-100 transition-opacity">
-                    {formatMoney(totalVal)}
-                  </div>
-                  <div className="w-full max-w-[48px] flex items-end gap-1 h-44 justify-center">
-                    {val1 > 0 && (
-                      <div
-                        className="w-1/2 bg-[#B4532A] rounded-t-[2px] hover:opacity-90 transition-all cursor-pointer"
-                        style={{ height: `${heightPct1}%` }}
-                        title={`CN1: ${formatMoney(val1)}`}
-                      />
-                    )}
-                    {val2 > 0 && (
-                      <div
-                        className="w-1/2 bg-[#D97706] rounded-t-[2px] hover:opacity-90 transition-all cursor-pointer"
-                        style={{ height: `${heightPct2}%` }}
-                        title={`CN2: ${formatMoney(val2)}`}
-                      />
-                    )}
-                  </div>
-                  <span className="text-xs text-[#78716C] mt-2 font-medium truncate w-full text-center">
-                    {d.day}
-                  </span>
+                <div key={branchId} className="flex items-center gap-1.5">
+                  <span className="w-3 h-3 rounded-sm" style={{ backgroundColor: CHART_COLORS[index % CHART_COLORS.length] }} />
+                  <span className="text-[#44403C]">{branch?.name || `Chi nhánh #${branchId}`}</span>
                 </div>
               );
             })}
           </div>
         </div>
-      </div>
 
+        {/* Clean Bar Visualization */}
+        <div className="pt-4 pb-2">
+          {chartData.length === 0 ? (
+            <p className="py-16 text-center text-xs text-[#78716C]">Chưa có giao dịch trong kỳ đã chọn.</p>
+          ) : (
+            <div className="flex items-end gap-3 min-w-full h-56 border-b border-[#E5E0D8] px-2 overflow-x-auto">
+              {chartData.map((row) => {
+                const totalVal = chartBranchIds.reduce(
+                  (sum, branchId) => sum + Number(row.by_branch[String(branchId)] || 0),
+                  0,
+                );
+                return (
+                  <div key={row.key} className="flex flex-col items-center h-full justify-end group min-w-[58px] flex-1">
+                    <div className="text-[11px] font-mono font-medium text-[#78716C] mb-1.5 tabular-nums opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap">
+                      {formatMoney(totalVal)}
+                    </div>
+                    <div className="w-full max-w-[70px] flex items-end gap-1 h-44 justify-center">
+                      {chartBranchIds.map((branchId, branchIndex) => {
+                        const value = Number(row.by_branch[String(branchId)] || 0);
+                        const branch = chartBranches.find((item) => item.id === branchId);
+                        const heightPct = Math.max(0, Math.round((Math.max(0, value) / chartMax) * 100));
+                        return (
+                          <div
+                            key={branchId}
+                            className="w-1/2 rounded-t-[2px] hover:opacity-90 transition-all cursor-pointer"
+                            style={{
+                              height: `${heightPct}%`,
+                              minHeight: value > 0 ? '2px' : '0',
+                              backgroundColor: CHART_COLORS[branchIndex % CHART_COLORS.length],
+                            }}
+                            title={`${branch?.name || `Chi nhánh #${branchId}`}: ${formatMoney(value)}`}
+                          />
+                        );
+                      })}
+                    </div>
+                    <span className="text-xs text-[#78716C] mt-2 font-medium truncate w-full text-center">
+                      {row.label}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </div>
       {/* Two Short Lists: Checkouts & Pending Refunds */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Short List 1: Sắp trả phòng hôm nay */}
@@ -421,52 +450,49 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         isOpen={showComparisonModal}
         onClose={() => setShowComparisonModal(false)}
         onConfirm={() => setShowComparisonModal(false)}
-        title="So sánh chỉ số 2 chi nhánh"
+        title="So sánh hiệu quả chi nhánh"
         variant="primary"
         confirmLabel="Đóng so sánh"
         cancelLabel="Trở về"
-        message="Bảng tổng hợp đối chiếu hiệu suất kinh doanh giữa Chi nhánh 1 (Triền Núi Nhỏ) và Chi nhánh 2 (Bãi Trước / Núi Lớn)."
+        message="Số liệu được tổng hợp từ booking, giao dịch và tồn phòng thực tế trong kỳ đã chọn."
       >
-        <div className="mt-4 border border-[#E5E0D8] rounded-[6px] overflow-hidden text-xs">
-          <table className="w-full text-left">
+        <div className="mt-4 border border-[#E5E0D8] rounded-[6px] overflow-x-auto text-xs">
+          <table className="w-full text-left min-w-[520px]">
             <thead className="bg-[#FAF9F7] border-b border-[#E5E0D8]">
               <tr>
                 <th className="p-2.5">Chỉ số vận hành</th>
-                <th className="p-2.5 text-[#B4532A] font-semibold">CN1: Triền Núi Nhỏ</th>
-                <th className="p-2.5 text-[#D97706] font-semibold">CN2: Bãi Trước</th>
+                {branchComparison.map((branch, index) => (
+                  <th key={branch.apartment_id} className="p-2.5 font-semibold" style={{ color: CHART_COLORS[index % CHART_COLORS.length] }}>
+                    {branch.name}
+                  </th>
+                ))}
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E5E0D8]">
               <tr>
-                <td className="p-2.5 font-medium">Tổng phòng vận hành</td>
-                <td className="p-2.5 font-mono">8 phòng</td>
-                <td className="p-2.5 font-mono">6 phòng</td>
+                <td className="p-2.5 font-medium">Tổng phòng quản lý</td>
+                {branchComparison.map((branch) => <td key={branch.apartment_id} className="p-2.5 font-mono">{branch.total_rooms} phòng</td>)}
               </tr>
               <tr>
-                <td className="p-2.5 font-medium">Doanh thu tuần</td>
-                <td className="p-2.5 font-mono font-bold text-[#1C1917]">28.400.000đ</td>
-                <td className="p-2.5 font-mono font-bold text-[#1C1917]">19.800.000đ</td>
+                <td className="p-2.5 font-medium">Doanh thu trong kỳ</td>
+                {branchComparison.map((branch) => <td key={branch.apartment_id} className="p-2.5 font-mono font-bold text-[#1C1917]">{formatMoney(branch.revenue)}</td>)}
               </tr>
               <tr>
                 <td className="p-2.5 font-medium">Số lượt booking</td>
-                <td className="p-2.5 font-mono">16 đơn</td>
-                <td className="p-2.5 font-mono">12 đơn</td>
+                {branchComparison.map((branch) => <td key={branch.apartment_id} className="p-2.5 font-mono">{branch.booking_count} đơn</td>)}
               </tr>
               <tr>
-                <td className="p-2.5 font-medium">Tỷ lệ lấp đầy</td>
-                <td className="p-2.5 font-mono">68.5%</td>
-                <td className="p-2.5 font-mono">62.0%</td>
+                <td className="p-2.5 font-medium">Phòng trống hôm nay</td>
+                {branchComparison.map((branch) => <td key={branch.apartment_id} className="p-2.5 font-mono">{branch.vacant_rooms} / {branch.total_rooms}</td>)}
               </tr>
               <tr>
-                <td className="p-2.5 font-medium">Doanh thu TB / phòng (RevPAR)</td>
-                <td className="p-2.5 font-mono font-semibold">507.000đ/ngày</td>
-                <td className="p-2.5 font-mono font-semibold">471.000đ/ngày</td>
+                <td className="p-2.5 font-medium">Tỷ lệ phòng không sẵn sàng</td>
+                {branchComparison.map((branch) => <td key={branch.apartment_id} className="p-2.5 font-mono">{branch.occupancy_rate}%</td>)}
               </tr>
             </tbody>
           </table>
         </div>
       </ConfirmDialog>
-
       {/* Approve Refund Modal */}
       <ConfirmDialog
         isOpen={showApproveRefundConfirm}

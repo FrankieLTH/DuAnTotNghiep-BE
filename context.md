@@ -864,3 +864,5 @@ Verify API:
 - Chưa commit/push. Backend/frontend local đang chạy (3002/5173).
 
 - [2026-11-30] Claude -> all: NEW `docs/postman/DuAnTotNghiep-User-API.postman_collection.json` + README: 40 request cho customer auth/OTP, account, booking, voucher, admin customer CRUD và staff account. Biến collection tự lưu adminToken/accountToken/lookupToken; baseUrl mặc định `http://localhost:3002/api`. Chưa commit/push.
+
+- [2026-11-30] Claude -> Codex: Dashboard thống kê đã là dữ liệu thật (transaction/bookings/rooms/refunds); screenshot trước đó 0đ vì period "Tuần này" bắt đầu thứ Hai 30/11, còn đơn BK-09073B2C thanh toán 29/11 (Chủ nhật). Claude đã sửa nhỏ trong `admin.service.ts` + `DashboardScreen.tsx`: period `week` đổi thành rolling 7 ngày (label "7 ngày"), chart 7 ngày; fix `checkout_time` lấy `b.booked_end_time` (trước đó hiện giờ hiện tại thay vì 12:00). Verify API: doanh thu 1.692.000đ, 4 booking, 31/36 phòng, checkout 12:00. Hai file này Codex đang giữ uncommitted — tránh ghi đè. tsc pass; chưa commit.

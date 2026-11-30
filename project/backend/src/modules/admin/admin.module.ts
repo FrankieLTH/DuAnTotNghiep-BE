@@ -3,6 +3,10 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AdminService } from './admin.service';
 import { AdminController } from './admin.controller';
+import { AdminDashboardController } from './admin-dashboard.controller';
+import { AdminBackofficeController } from './admin-backoffice.controller';
+import { AdminRoomCandidatesController } from './admin-room-candidates.controller';
+import { AdminRoomCandidatesService } from './admin-room-candidates.service';
 import { Booking, Payment, Refund, Lock, LockPin } from '../../entities/booking.entity';
 import {
   Room,
@@ -27,6 +31,7 @@ import { AdminRoomService } from './admin-room.service';
 import { RealtimeSyncService } from './realtime-sync.service';
 import { BookingStateMachineService } from './booking-state-machine.service';
 import { PermissionsGuard } from '../../common/guards/permissions.guard';
+import { LocksModule } from '../locks/locks.module';
 
 @Module({
   imports: [
@@ -48,10 +53,12 @@ import { PermissionsGuard } from '../../common/guards/permissions.guard';
       RoomFeature,
       RoomBlock,
     ]),
+    LocksModule,
   ],
   providers: [
     CustomerManagementService,
     AdminService,
+    AdminRoomCandidatesService,
     AuditLogService,
     AutoRoomAssignmentService,
     RetentionJobsService,
@@ -65,9 +72,10 @@ import { PermissionsGuard } from '../../common/guards/permissions.guard';
     BookingStateMachineService,
     PermissionsGuard,
   ],
-  controllers: [AdminController],
+  controllers: [AdminController, AdminDashboardController, AdminBackofficeController, AdminRoomCandidatesController],
   exports: [
     AdminService,
+    AdminRoomCandidatesService,
     AuditLogService,
     AutoRoomAssignmentService,
     RetentionJobsService,
