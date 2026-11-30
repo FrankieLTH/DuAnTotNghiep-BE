@@ -451,6 +451,9 @@ export const SEED_VOUCHERS: VoucherItem[] = [
 /**
  * Service lấy danh sách phòng (kết nối API Backend hoặc dự phòng seed_data chuẩn DB)
  */
+const roomPreviewCache = new Map<number, RoomItem>();
+export function getCachedRoom(id: number): RoomItem | null { return roomPreviewCache.get(id) || null; }
+
 export async function getRooms(params?: {
   apartment_id?: number;
   status?: string;
@@ -459,7 +462,7 @@ export async function getRooms(params?: {
 }): Promise<RoomItem[]> {
   const { data } = await api.get('/rooms', { params, timeout: 15000 });
   if (!Array.isArray(data)) throw new Error('Danh sách phòng không hợp lệ.');
-  return data.map((r: any) => ({
+  const rooms = data.map((r: any) => ({
     id: Number(r.id),
     apartment_id: Number(r.apartment_id),
     apartment_name: r.apartment_name || '',
@@ -483,6 +486,8 @@ export async function getRooms(params?: {
     amenities: r.amenities || [],
     description: r.description || '',
   }));
+  rooms.forEach(room => roomPreviewCache.set(room.id, room));
+  return rooms;
 }
 
 /** Lấy đúng phòng theo ID từ API; không thay phòng khác khi API lỗi. */

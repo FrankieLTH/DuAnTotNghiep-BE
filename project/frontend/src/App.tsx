@@ -26,7 +26,7 @@ import { LocationsPage } from './pages/LocationsPage';
 import { VouchersPage } from './pages/VouchersPage';
 import { AdminPage } from './pages/AdminPage';
 
-import { SearchParams, BookingDraft } from './services/dataService';
+import { SearchParams, BookingDraft, getCachedRoom } from './services/dataService';
 import type { Basket } from '@shared/index';
 
 export type ViewState =
@@ -64,6 +64,7 @@ function App() {
   });
   const [selectedRoomId, setSelectedRoomId] = useState<number>(1);
   const [selectedBasket, setSelectedBasket] = useState<Basket | null>(null);
+  const [selectedRoomPreview, setSelectedRoomPreview] = useState<any>(null);
   const [previousView, setPreviousView] = useState<ViewState | null>(null);
   const [searchParams, setSearchParams] = useState<SearchParams | undefined>(undefined);
   const [bookingData, setBookingData] = useState<BookingDraft | any>(null);
@@ -118,6 +119,7 @@ function App() {
 
   const handleSelectRoom = (roomId: number, sourceBasket?: Basket) => {
     setSelectedRoomId(roomId);
+    setSelectedRoomPreview(getCachedRoom(roomId));
     setSelectedBasket(sourceBasket || null);
     setPreviousView(currentView);
     setCurrentView('room-detail');
@@ -219,6 +221,7 @@ function App() {
           <div className="pt-36 md:pt-20">
             <RoomDetailPage
               roomId={selectedRoomId}
+              previewRoom={selectedRoomPreview}
               searchParams={searchParams}
               sourceBasket={selectedBasket}
               onGoBack={() => handleNavigate(previousView || (searchParams ? 'search-results' : 'room-list'))}

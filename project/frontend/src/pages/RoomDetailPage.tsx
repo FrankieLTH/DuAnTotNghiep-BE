@@ -24,6 +24,7 @@ import type { Basket } from '@shared/index';
 
 interface RoomDetailPageProps {
   roomId?: number;
+  previewRoom?: RoomItem | null;
   searchParams?: SearchParams;
   sourceBasket?: Basket | null;
   onGoBack: () => void;
@@ -33,17 +34,19 @@ interface RoomDetailPageProps {
 
 export const RoomDetailPage: React.FC<RoomDetailPageProps> = ({
   roomId = 1,
+  previewRoom,
   searchParams,
   sourceBasket,
   onGoBack,
   onSearchAlternatives,
   onProceedToCheckout,
 }) => {
-  const [room, setRoom] = useState<RoomItem | null>(null);
+  const usablePreview = previewRoom && previewRoom.id === roomId ? previewRoom : null;
+  const [room, setRoom] = useState<RoomItem | null>(usablePreview);
   const [variantRoom,setVariantRoom] = useState<RoomItem|null>(null);
   const [services, setServices] = useState<ServiceItem[]>([]);
   const [vouchers, setVouchers] = useState<VoucherItem[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
+  const [loading, setLoading] = useState<boolean>(!usablePreview);
   const [availability, setAvailability] = useState<'checking' | 'available' | 'unavailable' | 'invalid' | 'error'>('checking');
   const [options, setOptions] = useState<RoomTypeOption[]>([]);
   const [variants,setVariants] = useState<RoomVariant[]>([]);
@@ -80,24 +83,30 @@ export const RoomDetailPage: React.FC<RoomDetailPageProps> = ({
   const [voucherMsg] = useState<{text:string;isError:boolean}|null>(null);
 
   useEffect(() => {
-    async function loadRoom() {
-      try {
-        setLoading(true);
-        const rData = await getRoomById(roomId);
-        setRoom(rData);
-        setSelectedOptionKey(String(rData.room_type_id));
-        getRoomVariants(rData.room_type_id).then(setVariants).catch(()=>setVariants([]));
-
-        setActivePhotoIdx(0);
-        if (!searchParams) setGuestCount(2);
-      } catch (err) {
-        console.error('Error fetching room detail:', err);
-      } finally {
-        setLoading(false);
-      }
+    let active = true;
+    const cached = previewRoom && previewRoom.id === roomId ? previewRoom : null;
+    if (cached) {
+      setRoom(cached);
+      setLoading(false);
+      setSelectedOptionKey(String(cached.room_type_id));
+      setActivePhotoIdx(0);
+      if (!searchParams) setGuestCount(2);
+      getRoomVariants(cached.room_type_id).then(rows => { if (active) setVariants(rows); }).catch(() => { if (active) setVariants([]); });
+    } else {
+      setLoading(true);
     }
-    loadRoom();
-  }, [roomId]);
+    getRoomById(roomId).then(rData => {
+      if (!active) return;
+      setRoom(rData);
+      setSelectedOptionKey(String(rData.room_type_id));
+      getRoomVariants(rData.room_type_id).then(rows => { if (active) setVariants(rows); }).catch(() => { if (active) setVariants([]); });
+      setActivePhotoIdx(0);
+      if (!searchParams) setGuestCount(2);
+    }).catch(err => {
+      console.error('Error fetching room detail:', err);
+    }).finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [roomId, previewRoom, searchParams]);
 
   useEffect(() => {
     if (!room) return;
