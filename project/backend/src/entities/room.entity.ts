@@ -12,7 +12,7 @@ import {
   Unique,
 } from 'typeorm';
 
-@Entity('APARTMENT')
+@Entity('apartments')
 export class Apartment {
   @PrimaryGeneratedColumn()
   id: number;
@@ -26,8 +26,8 @@ export class Apartment {
   @Column({ nullable: true })
   hotline: string;
 
-  @Column({ type: 'enum', enum: ['active', 'hidden'], default: 'active' })
-  status: 'active' | 'hidden';
+  @Column({ type: 'enum', enum: ['active', 'hidden', 'inactive', 'under_construction'], default: 'active' })
+  status: 'active' | 'hidden' | 'inactive' | 'under_construction';
 
   @CreateDateColumn()
   created_at: Date;
@@ -80,19 +80,76 @@ export class RoomType {
   created_at: Date;
 }
 
-@Entity('ROOMS')
+@Entity('room_groups')
+export class RoomGroup {
+  @PrimaryGeneratedColumn()
+  id: number;
+
+  @Column({ unique: true })
+  name: string;
+
+  @Column({ default: true })
+  is_active: boolean;
+
+  @CreateDateColumn()
+  created_at: Date;
+}
+
+@Entity('room_features')
+export class RoomFeature {
+  @PrimaryGeneratedColumn()
+  id: number;
+
+  @Column({ unique: true })
+  name: string;
+
+  @Column({ type: 'enum', enum: ['view', 'sunlight', 'comfort', 'amenity'] })
+  category: 'view' | 'sunlight' | 'comfort' | 'amenity';
+
+  @Column({ default: true })
+  is_active: boolean;
+
+  @CreateDateColumn()
+  created_at: Date;
+}
+
+@Entity('room_blocks')
+export class RoomBlock {
+  @PrimaryGeneratedColumn()
+  id: number;
+
+  @Column()
+  room_id: number;
+
+  @ManyToOne('Room', 'room_blocks', { onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'room_id' })
+  room: any;
+
+  @Column({ type: 'datetime' })
+  from_at: Date;
+
+  @Column({ type: 'datetime', nullable: true })
+  to_at: Date | null;
+
+  @Column({ length: 500 })
+  reason: string;
+
+  @Column({ nullable: true, length: 100 })
+  created_by: string;
+
+  @CreateDateColumn()
+  created_at: Date;
+}
+
+@Entity('rooms')
 @Unique(['apartment_id', 'room_number'])
 export class Room {
   @PrimaryGeneratedColumn({ name: 'room_id' })
   id: number;
 
-  get room_id(): number {
-    return this.id;
-  }
-
-  set room_id(value: number) {
-    this.id = value;
-  }
+  // Alias cho backward-compat với các service dùng room.room_id
+  get room_id(): number { return this.id; }
+  set room_id(value: number) { this.id = value; }
 
   @Column()
   apartment_id: number;
@@ -111,32 +168,38 @@ export class Room {
   @Column()
   room_number: string;
 
-  @Column({ type: 'enum', enum: ['available', 'occupied', 'cleaning', 'maintenance'], default: 'available' })
-  status: 'available' | 'occupied' | 'cleaning' | 'maintenance';
+  @Column({ type: 'int', default: 1 })
+  floor: number;
+
+  @Column({ type: 'int', nullable: true })
+  room_group_id?: number | null;
+
+  @ManyToOne(() => RoomGroup, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'room_group_id' })
+  room_group?: RoomGroup | null;
+
+  @Column({ type: 'text', nullable: true })
+  note?: string | null;
+
+  @Column({ type: 'enum', enum: ['clean', 'dirty'], default: 'clean' })
+  housekeeping: 'clean' | 'dirty';
+
+  @Column({ type: 'datetime', nullable: true })
+  deleted_at?: Date | null;
+
+  @Column({ type: 'enum', enum: ['available', 'occupied', 'cleaning', 'maintenance', 'inactive'], default: 'available' })
+  status: 'available' | 'occupied' | 'cleaning' | 'maintenance' | 'inactive';
 
   @Column({ type: 'varchar', length: 500, nullable: true, comment: 'Mô tả đặc điểm đặc biệt của phòng (nhập tay, không ảnh hưởng giá)' })
   special_features?: string | null;
 
-  @Column({ default: 0 })
-  floor: number;
+  get room_group_name(): string | undefined {
+    return this.room_group?.name;
+  }
 
-  @Column({ type: 'varchar', length: 100, nullable: true })
-  room_group_name: string;
-
-  @Column({ type: 'text', nullable: true })
-  note: string;
-
-  @Column({ default: 'clean' })
-  housekeeping: 'clean' | 'dirty';
-
-  @Column({ type: 'datetime', nullable: true })
-  deleted_at: Date;
-
-  @Column({ type: 'json', nullable: true })
-  feature_ids: number[];
-
-  @Column({ type: 'json', nullable: true })
-  blocked_periods: { id: number; room_id: number; from_at: string; to_at: string | null; reason: string; created_by: string; created_at: string }[];
+  get blocked_periods(): any[] {
+    return this.room_blocks || [];
+  }
 
   @Column({ type: 'date', nullable: true })
   last_maintenance_date: string;
@@ -160,6 +223,17 @@ export class Room {
     inverseJoinColumn: { name: 'amenity_id', referencedColumnName: 'id' },
   })
   amenities: Amenity[];
+
+  @ManyToMany(() => RoomFeature)
+  @JoinTable({
+    name: 'room_feature_map',
+    joinColumn: { name: 'room_id', referencedColumnName: 'id' },
+    inverseJoinColumn: { name: 'feature_id', referencedColumnName: 'id' },
+  })
+  features: RoomFeature[];
+
+  @OneToMany(() => RoomBlock, (block) => block.room)
+  room_blocks: RoomBlock[];
 }
 
 @Entity('amenities')
@@ -174,7 +248,7 @@ export class Amenity {
   category: string;
 }
 
-@Entity('ROOM_IMAGES')
+@Entity('room_images')
 export class RoomImage {
   @PrimaryGeneratedColumn()
   id: number;
@@ -182,21 +256,19 @@ export class RoomImage {
   @Column({ nullable: true })
   room_id: number;
 
-  @ManyToOne(() => Room, (room) => room.images, { onDelete: 'CASCADE', nullable: true })
+  @ManyToOne('Room', 'images', { onDelete: 'CASCADE', nullable: true })
   @JoinColumn({ name: 'room_id' })
-  room: Room;
+  room: any;
 
   @Column({ nullable: true })
-  room_types_id: number;
-
-  @Column()
+  room_types_id: number;  @Column()
   image_url: string;
 
   @CreateDateColumn()
   created_at: Date;
 }
 
-@Entity('SERVICES')
+@Entity('services')
 export class Service {
   @PrimaryGeneratedColumn()
   id: number;
@@ -236,13 +308,5 @@ export class StayTypeConfig {
 }
 
 
-@Entity('room_features')
-export class RoomFeature {
-  @PrimaryGeneratedColumn() id: number;
-  @Column({ unique: true, length: 100 }) name: string;
-  @Column({ length: 20 }) category: string;
-  @Column('decimal', { precision: 12, scale: 2, default: 0 }) extra_price_per_night: number;
-  @Column({ default: true }) is_active: boolean;
-  @CreateDateColumn() created_at: Date;
-}
+
 

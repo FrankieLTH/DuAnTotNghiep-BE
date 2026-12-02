@@ -193,16 +193,9 @@ export const RoomSelectionSection: React.FC<RoomSelectionSectionProps> = ({ onSe
                   <button
                     type="button"
                     onClick={() => onSelectRoom && onSelectRoom(room.id)}
-                    className="bg-white hover:bg-[#FAF6F0] text-[#1E1B18] border border-[#DCD6CC] px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer active:scale-95 shadow-2xs hover:border-[#1E1B18]"
+                    className="bg-[#C4572E] hover:bg-[#b04a24] text-white px-4 py-2 rounded-xl text-xs font-semibold uppercase tracking-wider transition-all transform active:scale-95 cursor-pointer shadow-xs hover:shadow-md flex items-center gap-1"
                   >
-                    Xem chi tiết
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onSelectRoom && onSelectRoom(room.id)}
-                    className="bg-[#C4572E] hover:bg-[#b04a24] text-white px-3.5 py-2 rounded-xl text-xs font-semibold uppercase tracking-wider transition-all transform active:scale-95 cursor-pointer shadow-xs hover:shadow-md flex items-center gap-1"
-                  >
-                    <span>Đặt phòng</span>
+                    <span>Xem thêm</span>
                     <span>→</span>
                   </button>
                 </div>

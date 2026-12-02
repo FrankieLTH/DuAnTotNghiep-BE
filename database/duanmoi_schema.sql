@@ -232,6 +232,9 @@ CREATE TABLE `customer` (
   `full_name` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
   `email` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
   `phone` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `date_of_birth` date DEFAULT NULL,
+  `id_type` enum('cccd','passport') COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `id_number` varchar(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `is_blocked` tinyint NOT NULL DEFAULT '0',
   `is_hidden` tinyint NOT NULL DEFAULT '0',
   `created_at` datetime(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
@@ -247,13 +250,13 @@ CREATE TABLE `customer` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
--- Table structure for table `lock`
+-- Table structure for table `locks`
 --
 
-DROP TABLE IF EXISTS `lock`;
+DROP TABLE IF EXISTS `locks`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
-CREATE TABLE `lock` (
+CREATE TABLE `locks` (
   `id` int NOT NULL AUTO_INCREMENT,
   `room_id` int DEFAULT NULL,
   `cloud_lock_id` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -292,7 +295,7 @@ CREATE TABLE `lock_pin` (
   KEY `FK_08dcaa46ea2b53fa060105ca963` (`booking_id`),
   KEY `FK_091fca996ada6e39c9b68ea3003` (`lock_id`),
   CONSTRAINT `FK_08dcaa46ea2b53fa060105ca963` FOREIGN KEY (`booking_id`) REFERENCES `bookings` (`id`) ON DELETE CASCADE,
-  CONSTRAINT `FK_091fca996ada6e39c9b68ea3003` FOREIGN KEY (`lock_id`) REFERENCES `lock` (`id`)
+  CONSTRAINT `FK_091fca996ada6e39c9b68ea3003` FOREIGN KEY (`lock_id`) REFERENCES `locks` (`id`)
 ) ENGINE=InnoDB AUTO_INCREMENT=13 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 

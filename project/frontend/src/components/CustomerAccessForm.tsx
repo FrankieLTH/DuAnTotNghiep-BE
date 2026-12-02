@@ -1,94 +1,266 @@
-import axios from 'axios';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { customerError, customerService, CustomerProfile, CustomerScope } from '../services/customerService';
 
-type FormMode = 'login' | 'register' | 'forgot' | 'verifyCode' | 'resetCode' | 'verify' | 'reset';
-type PendingFlow = { kind: 'register' | 'reset'; email: string; retryAt: number; sessionExpiresAt: number };
-const FLOW_KEY = 'customer_pending_verification';
-function restoredFlow(): PendingFlow | null {
-  try {
-    const flow = JSON.parse(sessionStorage.getItem(FLOW_KEY) || 'null');
-    return flow && ['register', 'reset'].includes(flow.kind) && typeof flow.email === 'string' && Number.isFinite(flow.retryAt) && Number.isFinite(flow.sessionExpiresAt) && flow.sessionExpiresAt > Date.now() ? flow : null;
-  } catch { return null; }
-}
 export function CustomerAccessForm({ onAuthenticated }: { onAuthenticated: (data: { customer: CustomerProfile; scope: CustomerScope }) => void }) {
-  const [link] = useState(() => { const p = new URLSearchParams(window.location.search); return { email: p.get('email') || '', verify: p.get('verify_token') || '', reset: p.get('reset_token') || '', registrationEmail: p.get('verify_email') || '', resetEmail: p.get('reset_email') || '' }; });
-  const [restored] = useState(restoredFlow);
-  const [mode, setMode] = useState<FormMode>(link.verify ? 'verify' : link.reset ? 'reset' : link.resetEmail ? 'resetCode' : link.registrationEmail || restored?.kind === 'register' ? 'verifyCode' : restored?.kind === 'reset' ? 'resetCode' : 'login');
-  const [email, setEmail] = useState(link.email || link.registrationEmail || link.resetEmail || restored?.email || '');
-  const [name, setName] = useState(''); const [phone, setPhone] = useState('');
-  const [password, setPassword] = useState(''); const [confirm, setConfirm] = useState(''); const [code, setCode] = useState('');
-  const [show, setShow] = useState(false); const [busy, setBusy] = useState(false);
-  const [resendWait, setResendWait] = useState(() => Math.max(0, Math.min(60, Math.ceil(((restored?.retryAt || 0) - Date.now()) / 1000))));
-  const [error, setError] = useState(''); const [notice, setNotice] = useState(() => sessionStorage.getItem('customer_account_notice') || '');
-  const titles: Record<FormMode, string> = { login: 'Đăng nhập tài khoản', register: 'Tạo tài khoản', forgot: 'Quên mật khẩu', verifyCode: 'Kiểm tra email của bạn', resetCode: 'Đặt mật khẩu mới', verify: 'Xác minh email', reset: 'Đặt mật khẩu mới' };
-  const codeStep = mode === 'verifyCode' || mode === 'resetCode';
-  useEffect(() => { if (!resendWait) return; const timer = window.setTimeout(() => setResendWait(n => Math.max(0, n - 1)), 1000); return () => clearTimeout(timer); }, [resendWait]);
-  const clearFlow = () => sessionStorage.removeItem(FLOW_KEY);
-  const change = (next: FormMode) => { clearFlow(); setMode(next); setPassword(''); setConfirm(''); setCode(''); setError(''); setNotice(''); };
-  const finishLink = () => window.history.replaceState(null, '', '/tra-cuu');
-  const pending = (kind: PendingFlow['kind'], target: string, retryAfter = 60) => {
-    setEmail(target); setResendWait(retryAfter); setCode(''); setPassword(''); setConfirm('');
-    sessionStorage.setItem(FLOW_KEY, JSON.stringify({ kind, email: target, retryAt: Date.now() + retryAfter * 1000, sessionExpiresAt: Date.now() + 30 * 60000 }));
-    setMode(kind === 'register' ? 'verifyCode' : 'resetCode');
-  };
-  const authenticated = (data: { customer: CustomerProfile; scope: CustomerScope }) => { clearFlow(); finishLink(); setPassword(''); setConfirm(''); setCode(''); onAuthenticated(data); };
-  const submit = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault(); setError(''); setNotice(''); sessionStorage.removeItem('customer_account_notice');
-    const fields = new FormData(event.currentTarget);
-    const submittedEmail = String(fields.get('email') || email).trim().toLowerCase();
-    const submittedPassword = String(fields.get('password') || '');
-    const submittedCode = String(fields.get('code') || '').replace(/\D/g, '');
-    if (codeStep && !/^\d{6}$/.test(submittedCode)) { setError('Vui lòng nhập đủ 6 chữ số trong email mới nhất.'); return; }
-    if (['register', 'reset', 'resetCode'].includes(mode)) {
-      if (submittedPassword.length < 8 || new TextEncoder().encode(submittedPassword).length > 72) { setError('Mật khẩu cần từ 8 ký tự và tối đa 72 byte.'); return; }
-      if (submittedPassword !== String(fields.get('confirm') || '')) { setError('Hai mật khẩu chưa khớp.'); return; }
+  const [tab, setTab] = useState<'login' | 'register'>('login');
+  const [email, setEmail] = useState('');
+  const [code, setCode] = useState('');
+  const [sent, setSent] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [cooldown, setCooldown] = useState(0);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const emailInput = useRef<HTMLInputElement>(null);
+  const otpInput = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!cooldown) return;
+    const timer = window.setTimeout(() => setCooldown(value => Math.max(0, value - 1)), 1000);
+    return () => window.clearTimeout(timer);
+  }, [cooldown]);
+
+  useEffect(() => {
+    if (sent) otpInput.current?.focus();
+  }, [sent]);
+
+  const send = async (event?: React.FormEvent) => {
+    event?.preventDefault();
+    setError(''); setNotice('');
+    const target = email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(target)) {
+      setError('Vui lòng nhập địa chỉ email hợp lệ.');
+      return;
     }
     setBusy(true);
     try {
-      if (mode === 'login') authenticated(await customerService.login(submittedEmail, submittedPassword));
-      else if (mode === 'register') {
-        const data = await customerService.register({ full_name: String(fields.get('full_name') || '').trim(), email: submittedEmail, phone: String(fields.get('phone') || '').replace(/[\s.-]/g, ''), password: submittedPassword });
-        if (data.next_action === 'login_or_reset') { change('login'); setEmail(submittedEmail); setNotice(data.message); }
-        else { pending('register', submittedEmail, data.retry_after || 60); setNotice(data.message); }
-      } else if (mode === 'verifyCode') authenticated(await customerService.verifyRegistration(submittedEmail, submittedCode));
-      else if (mode === 'forgot') { const data = await customerService.forgotPassword(submittedEmail); pending('reset', submittedEmail, data.retry_after || 60); }
-      else if (mode === 'verify') { const data = await customerService.verifyEmail(link.email, link.verify); finishLink(); change('login'); setNotice(data.message); }
-      else {
-        const data = mode === 'resetCode' ? await customerService.resetPasswordCode(submittedEmail, submittedCode, submittedPassword) : await customerService.resetPassword(link.email, link.reset, submittedPassword);
-        finishLink(); change('login'); setNotice(data.message);
+      if (tab === 'login') {
+        const check = await customerService.lookupCheck(target);
+        if (!check.has_bookings && !check.has_customer) {
+          setError('Email này chưa có tài khoản hoặc đơn đặt phòng. Hãy chọn Đăng ký thành viên.');
+          return;
+        }
       }
-    } catch (err) { setError(customerError(err)); } finally { setBusy(false); }
-  };
-  const resend = async () => {
-    setBusy(true); setError(''); setNotice('');
-    try {
-      const data = mode === 'verifyCode' ? await customerService.resendVerification(email) : await customerService.forgotPassword(email);
-      if (data.next_action === 'login_or_reset') { change('login'); setNotice(data.message); }
-      else { pending(mode === 'verifyCode' ? 'register' : 'reset', email, data.retry_after || 60); setNotice(data.message || 'Đã gửi yêu cầu. Bạn kiểm tra hộp thư đến và Thư rác.'); }
+      const data = await customerService.requestOtp(target, 'account');
+      setEmail(target);
+      // TUYỆT ĐỐI ĐỂ TRỐNG Ô OTP ĐỂ NGƯỜI DÙNG TỰ NHẬP TAY TỪ EMAIL
+      setCode('');
+      setSent(true);
+      setCooldown(data.retry_after || 60);
+      setNotice('Mã xác thực đã được gửi đến email của bạn. Vui lòng kiểm tra hộp thư.');
     } catch (err) {
-      if (axios.isAxiosError(err) && err.response?.data?.next_action === 'register') { change('register'); setNotice('Phiên đăng ký không còn. Hãy kiểm tra đúng email, nhập lại thông tin và mật khẩu để nhận mã mới.'); }
-      else setError(customerError(err));
-    } finally { setBusy(false); }
+      setError(customerError(err));
+    } finally {
+      setBusy(false);
+    }
   };
-  const needsPassword = ['login', 'register', 'reset', 'resetCode'].includes(mode);
-  return <div className="ca-access">
-    <div className="ca-row"><h2>{titles[mode]}</h2>{!['login', 'register'].includes(mode) && <button className="ca-link" type="button" disabled={busy} onClick={() => { finishLink(); change('login'); }}>Về đăng nhập</button>}</div>
-    {['login', 'register'].includes(mode) && <div className="ca-tabs" aria-label="Tài khoản đã đăng ký"><button type="button" aria-pressed={mode === 'login'} onClick={() => change('login')} disabled={busy}>Đăng nhập</button><button type="button" aria-pressed={mode === 'register'} onClick={() => change('register')} disabled={busy}>Tạo tài khoản</button></div>}
-    {codeStep && <p className="ca-code-intro">Email xác minh: <strong>{email}</strong>. Kiểm tra hộp thư đến và Thư rác để lấy mã 6 số. Nếu sai địa chỉ, hãy chọn “Đổi email”.</p>}
-    {error && <p className="ca-alert" role="alert">{error}</p>}{notice && <p className="ca-notice" role="status">{notice}</p>}
-    <form onSubmit={submit} className="ca-form" aria-busy={busy} noValidate={codeStep}>
-      {mode === 'register' && <><label htmlFor="account-name">Họ và tên</label><input id="account-name" name="full_name" autoComplete="name" required maxLength={150} value={name} onChange={e => setName(e.target.value)} disabled={busy} /><label htmlFor="account-phone">Số điện thoại (không bắt buộc)</label><input id="account-phone" name="phone" type="tel" autoComplete="tel" maxLength={30} value={phone} onChange={e => setPhone(e.target.value)} disabled={busy} /></>}
-      {!codeStep && <><label htmlFor="account-email">Email</label><input id="account-email" name="email" type="email" autoComplete="username" required maxLength={254} value={email} onChange={e => setEmail(e.target.value)} disabled={busy} readOnly={mode === 'verify' || mode === 'reset'} /></>}
-      {codeStep && <><label htmlFor="account-code">Mã xác minh</label><input id="account-code" className="ca-code-input" name="code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} disabled={busy} onChange={e => { setCode(e.target.value.replace(/\D/g, '').slice(0, 6)); setError(''); }} onPaste={e => { const value = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, 6); if (value) { e.preventDefault(); setCode(value); setError(''); } }} aria-describedby="account-code-note" autoFocus /><p id="account-code-note" className="ca-muted">Mã có hiệu lực 5 phút. Mỗi lần gửi lại sẽ thay mã trước.</p></>}
-      {needsPassword && <><label htmlFor="account-password">{['reset', 'resetCode'].includes(mode) ? 'Mật khẩu mới' : 'Mật khẩu'}</label><div className="ca-password-field"><input id="account-password" name="password" type={show ? 'text' : 'password'} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} minLength={mode === 'login' ? 1 : 8} maxLength={72} required value={password} onChange={e => setPassword(e.target.value)} disabled={busy} aria-describedby={mode !== 'login' ? 'account-password-note' : undefined} /><button type="button" className="ca-link" aria-pressed={show} onClick={() => setShow(v => !v)} disabled={busy}>{show ? 'Ẩn' : 'Hiện'}</button></div></>}
-      {['register', 'reset', 'resetCode'].includes(mode) && <><p id="account-password-note" className="ca-muted">Từ 8 ký tự, tối đa 72 byte.</p><label htmlFor="account-confirm">Nhập lại mật khẩu</label><input id="account-confirm" name="confirm" type={show ? 'text' : 'password'} autoComplete="new-password" required minLength={8} maxLength={72} value={confirm} onChange={e => setConfirm(e.target.value)} disabled={busy} /></>}
-      {mode === 'verify' && <p className="ca-muted">Xác nhận địa chỉ email này để hoàn tất đăng ký.</p>}
-      <button type="submit" className="ca-button" disabled={busy}>{busy ? 'Đang xử lý…' : mode === 'login' ? 'Đăng nhập' : mode === 'register' ? 'Tạo tài khoản' : mode === 'forgot' ? 'Gửi mã đặt lại mật khẩu' : mode === 'verifyCode' ? 'Xác minh và vào tài khoản' : mode === 'verify' ? 'Xác minh email' : 'Lưu mật khẩu mới'}</button>
-      {mode === 'login' && <button className="ca-link" type="button" onClick={() => change('forgot')} disabled={busy}>Quên mật khẩu?</button>}
-    </form>
-    {codeStep && <div className="ca-code-actions"><button type="button" className="ca-link" disabled={busy || resendWait > 0} onClick={resend}>{resendWait ? `Gửi lại mã sau ${resendWait}s` : 'Gửi lại mã'}</button><button type="button" className="ca-link" disabled={busy} onClick={() => change(mode === 'verifyCode' ? 'register' : 'forgot')}>Đổi email</button></div>}
-    {mode === 'verifyCode' && <p className="ca-small">Chỉ xác minh một lần khi tạo tài khoản. Những lần sau bạn đăng nhập bằng email và mật khẩu.</p>}
-    {mode === 'register' && <p className="ca-small">Đăng ký bằng email từng đặt phòng để liên kết các đơn cũ sau khi xác minh.</p>}
-  </div>;
+
+  const verify = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setError(''); setNotice('');
+    const submittedCode = code.replace(/\D/g, '');
+    if (!/^\d{6}$/.test(submittedCode)) {
+      setError('Vui lòng nhập đủ 6 chữ số mã xác thực từ email.');
+      return;
+    }
+    setBusy(true);
+    try {
+      const data = await customerService.verifyOtp(email, 'account', submittedCode);
+      if (!data.customer) {
+        setSent(false);
+        setNotice('Xác thực email thành công nhưng chưa tìm thấy hồ sơ tài khoản.');
+        return;
+      }
+      onAuthenticated({ customer: data.customer, scope: data.scope || 'account' });
+    } catch (err) {
+      setError(customerError(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="w-full">
+      {/* 2 Tabs chuyển đổi phía trên card */}
+      <div className="flex items-center bg-[#F4EFEA] p-1 rounded-2xl mb-6">
+        <button
+          type="button"
+          onClick={() => { setTab('login'); setError(''); setNotice(''); }}
+          className={`flex-1 py-2 text-xs font-semibold rounded-xl transition-all cursor-pointer ${
+            tab === 'login'
+              ? 'bg-white text-[#241C18] shadow-xs'
+              : 'text-[#82786F] hover:text-[#241C18]'
+          }`}
+        >
+          Đăng nhập &amp; Tra cứu
+        </button>
+        <button
+          type="button"
+          onClick={() => { setTab('register'); setError(''); setNotice(''); }}
+          className={`flex-1 py-2 text-xs font-semibold rounded-xl transition-all cursor-pointer ${
+            tab === 'register'
+              ? 'bg-white text-[#241C18] shadow-xs'
+              : 'text-[#82786F] hover:text-[#241C18]'
+          }`}
+        >
+          Đăng ký thành viên
+        </button>
+      </div>
+
+      {/* Tiêu đề & Mô tả */}
+      <div className="mb-5">
+        <h2 className="text-2xl font-serif font-bold text-[#241C18]">
+          {sent ? 'Nhập mã xác thực OTP' : tab === 'login' ? 'Đăng nhập & Tra cứu' : 'Đăng ký thành viên mới'}
+        </h2>
+        <p className="text-xs text-[#71675E] mt-1.5 leading-relaxed">
+          {sent
+            ? `Vui lòng nhập 6 chữ số đã được gửi tới email ${email}`
+            : tab === 'login'
+            ? 'Nhập email để quản lý đặt phòng và ví hoàn tiền'
+            : 'Đăng ký nhanh chóng bằng email, không cần ghi nhớ mật khẩu'}
+        </p>
+      </div>
+
+      {/* Thông báo kết quả / lỗi */}
+      {error && (
+        <div className="mb-4 p-3 rounded-xl bg-[#FDF2F2] border border-[#F5C2C2] text-[#A83232] text-xs flex items-center gap-2">
+          <span>⚠️</span>
+          <span>{error}</span>
+        </div>
+      )}
+
+      {notice && !error && (
+        <div className="mb-4 p-3 rounded-xl bg-[#EDF5F1] border border-[#C6E7D2] text-[#2A694E] text-xs flex items-center gap-2">
+          <span>✓</span>
+          <span>{notice}</span>
+        </div>
+      )}
+
+      {!sent ? (
+        /* BƯỚC 1: NHẬP EMAIL */
+        <form onSubmit={send} className="space-y-4">
+          <div>
+            <label htmlFor="customer-email" className="block text-[11px] font-bold uppercase tracking-wider text-[#71675E] mb-1.5">
+              ĐỊA CHỈ EMAIL
+            </label>
+            <div className="relative">
+              <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 text-sm">
+                ✉
+              </span>
+              <input
+                ref={emailInput}
+                id="customer-email"
+                name="email"
+                type="email"
+                autoComplete="email"
+                maxLength={254}
+                required
+                value={email}
+                disabled={busy}
+                onChange={event => { setEmail(event.target.value); setNotice(''); setError(''); }}
+                placeholder="ví dụ: khachhang@gmail.com"
+                className="w-full pl-9 pr-4 py-3 rounded-xl border border-[#DFD7CE] bg-[#FAF8F5] text-sm text-[#241C18] outline-none transition-all focus:border-[#A65330] focus:bg-white focus:ring-1 focus:ring-[#A65330] placeholder:text-gray-400"
+              />
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            disabled={busy || cooldown > 0}
+            className="w-full py-3.5 px-6 rounded-xl bg-[#A65330] hover:bg-[#8F4425] text-white font-semibold text-sm transition-all duration-200 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer"
+          >
+            {busy ? (
+              <>
+                <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
+                <span>Đang gửi mã OTP…</span>
+              </>
+            ) : cooldown ? (
+              `Gửi lại sau ${cooldown}s`
+            ) : (
+              'Tiếp tục nhận mã OTP →'
+            )}
+          </button>
+
+          <div className="text-center pt-2">
+            <span className="text-xs text-[#71675E]">
+              {tab === 'login' ? 'Chưa có tài khoản Đồi Bông Gòn? ' : 'Đã có tài khoản? '}
+            </span>
+            <button
+              type="button"
+              onClick={() => { setTab(tab === 'login' ? 'register' : 'login'); setError(''); setNotice(''); }}
+              className="text-xs font-semibold text-[#A65330] hover:underline"
+            >
+              {tab === 'login' ? 'Đăng ký ngay' : 'Đăng nhập ngay'}
+            </button>
+          </div>
+        </form>
+      ) : (
+        /* BƯỚC 2: NHẬP MÃ OTP (BẮT BUỘC NGƯỜI DÙNG TỰ GÕ TAY) */
+        <form onSubmit={verify} className="space-y-4" noValidate>
+          <div>
+            <div className="flex items-center justify-between mb-1.5">
+              <label htmlFor="customer-otp" className="block text-[11px] font-bold uppercase tracking-wider text-[#71675E]">
+                MÃ XÁC THỰC OTP
+              </label>
+              <button
+                type="button"
+                onClick={() => { setSent(false); setCode(''); setNotice(''); setError(''); }}
+                className="text-xs text-[#A65330] hover:underline"
+              >
+                Đổi email khác
+              </button>
+            </div>
+
+            <input
+              ref={otpInput}
+              id="customer-otp"
+              name="code"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={6}
+              value={code}
+              disabled={busy}
+              onChange={event => { setCode(event.target.value.replace(/\D/g, '').slice(0, 6)); setError(''); }}
+              placeholder="Nhập 6 chữ số từ email"
+              className="w-full py-3.5 px-4 text-center font-mono text-xl tracking-[0.3em] font-bold rounded-xl border border-[#DFD7CE] bg-[#FAF8F5] text-[#241C18] outline-none transition-all focus:border-[#A65330] focus:bg-white focus:ring-2 focus:ring-[#A65330]/15 placeholder:text-gray-400 placeholder:text-sm placeholder:tracking-normal placeholder:font-sans"
+            />
+            <p className="text-[11px] text-[#8C7E74] mt-1.5">
+              Vui lòng mở email kiểm tra hộp thư đến (hoặc hòm thư rác/Spam) và nhập mã 6 số vào đây.
+            </p>
+          </div>
+
+          <button
+            type="submit"
+            disabled={busy || code.length < 6}
+            className="w-full py-3.5 px-6 rounded-xl bg-[#A65330] hover:bg-[#8F4425] text-white font-semibold text-sm transition-all duration-200 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer"
+          >
+            {busy ? (
+              <>
+                <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
+                <span>Đang xác thực…</span>
+              </>
+            ) : (
+              'Xác nhận mã OTP & Đăng nhập →'
+            )}
+          </button>
+
+          <div className="text-center pt-1">
+            <button
+              type="button"
+              disabled={busy || cooldown > 0}
+              onClick={() => send()}
+              className="text-xs text-[#71675E] hover:text-[#A65330] transition-colors disabled:opacity-50"
+            >
+              {cooldown ? `Chưa nhận được mã? Gửi lại sau ${cooldown}s` : 'Chưa nhận được mã? Bấm gửi lại'}
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* Footer bảo mật chuẩn SSL */}
+      <div className="mt-6 pt-4 border-t border-[#F0EAE1] flex items-center justify-center gap-1.5 text-[11px] text-[#8C7E74]">
+        <span>🔒</span>
+        <span>Bảo mật thông tin cá nhân chuẩn SSL 256-bit</span>
+      </div>
+    </div>
+  );
 }

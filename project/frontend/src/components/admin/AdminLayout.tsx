@@ -110,7 +110,6 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
       icon: <IconStaff className="w-4 h-4" />,
       adminOnly: true,
     },
-    { key: 'access-codes', label: 'Access code (Mã khóa)', icon: <IconKey className="w-4 h-4" /> },
     {
       key: 'audit-logs',
       label: 'Nhật ký thao tác',

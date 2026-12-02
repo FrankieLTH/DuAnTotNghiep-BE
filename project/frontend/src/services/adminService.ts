@@ -1,4 +1,4 @@
-import api, { adminAuthHeaders } from './api';
+import api from './api';
 import {
   matchesDateFilter,
   computeDateCounts,
@@ -88,6 +88,9 @@ export interface AdminCustomerItem {
   full_name: string;
   email: string;
   phone?: string;
+  date_of_birth?: string | null;
+  id_type?: 'cccd' | 'passport' | null;
+  id_number?: string | null;
   is_blocked: boolean | number;
   is_hidden?: boolean | number;
   created_at: string;
@@ -159,8 +162,18 @@ export interface AuditLogItem {
 // ============================================================
 // API CLIENT CALLS
 // ============================================================
-const getHeaders = (_role: StaffRole, _actor?: string) => {
-  return { headers: adminAuthHeaders() };
+const getHeaders = (role: StaffRole, actor?: string) => {
+  const token =
+    typeof window !== 'undefined'
+      ? sessionStorage.getItem('homestay_admin_token') || localStorage.getItem('token')
+      : null;
+  return {
+    headers: {
+      'x-staff-role': role,
+      'x-staff-actor': actor || `${role}_user@homestay.com`,
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+  };
 };
 
 // ============================================================
@@ -198,7 +211,6 @@ export interface BranchItem {
 export interface RoomTypeItem {
   id: number;
   name: string;
-  parent_id?: number | null;
   apartment_id: number;
   apartment_name: string;
   base_price: number;
@@ -210,22 +222,12 @@ export interface RoomTypeItem {
   created_at: string;
   total_rooms: number;
   active_rooms: number;
-  images?: Array<string | { id?: number; image_url: string; sort_order?: number }>;
-  variants?: Array<{
-    id: number;
-    parent_id: number;
-    name: string;
-    base_price: number;
-    max_occupancy: number;
-    bed_config?: string;
-    is_active: boolean;
-    total_rooms: number;
-  }>;
+  images?: Array<{ id: number; image_url: string; sort_order: number }>;
   amenities?: Array<{ id: number; name: string }>;
 }
 
 export interface RoomGroupItem {
-  id: number | string;
+  id: number;
   name: string;
   is_active: boolean;
   created_at?: string;
@@ -233,7 +235,6 @@ export interface RoomGroupItem {
 
 export interface RoomFeatureItem {
   id: number;
-  extra_price_per_night?: number;
   name: string;
   category: 'view' | 'sunlight' | 'comfort' | 'amenity';
   is_active: boolean;
@@ -254,7 +255,7 @@ export interface RoomItem {
   room_id: number;
   room_number: string;
   floor: number;
-  room_group_id?: number | string | null;
+  room_group_id?: number | null;
   room_group_name?: string | null;
   note?: string | null;
   housekeeping: 'clean' | 'dirty';
@@ -263,9 +264,6 @@ export interface RoomItem {
   apartment_name: string;
   room_type_id: number;
   room_type_name: string;
-  room_type_parent_id?: number | null;
-  room_type_parent_name?: string;
-  variant_name?: string;
   status: 'available' | 'occupied' | 'cleaning' | 'maintenance';
   display_status?: string;
   is_hidden: boolean;
@@ -930,7 +928,8 @@ export const adminApi = {
         message: 'Ngày check-out phải sau ngày check-in!',
       };
     }
-    const bookings = getSimBookings();
+    // The backend is authoritative for room conflicts; do not block on simulator data.
+    const bookings: SimBookingItem[] = [];
     for (const b of bookings) {
       if (b.id === excludeBookingId) continue;
       if (['cancelled', 'expired', 'checked_out'].includes(b.booking_status)) continue;
@@ -994,7 +993,11 @@ export const adminApi = {
     try {
       const res = await api.put(`/admin/bookings/${bookingId}/edit-details`, payload, getHeaders(role));
       return res.data;
-    } catch {
+    } catch (error: any) {
+      if (error?.response) {
+        const message = error.response.data?.message;
+        throw new Error(Array.isArray(message) ? message.join(', ') : message || 'Không thể cập nhật đơn đặt phòng.');
+      }
       const bookings = getSimBookings();
       const idx = bookings.findIndex(b => b.id === bookingId);
       if (idx === -1) {
@@ -1109,16 +1112,32 @@ export const adminApi = {
         paid_amount: bookingDraft.status === 'confirmed' ? (bookingDraft.total_price || 1200000) : 0,
         deposit_amount: bookingDraft.deposit_amount || Math.round((bookingDraft.total_price || 1200000) * 0.7),
         source: 'online',
-        rooms: [
-          {
-            booking_room_id: newId * 10 + 1,
-            room_types_id: bookingDraft.room_type_id || 1,
-            room_id: bookingDraft.room_id || 1,
-            room_type_name: bookingDraft.room_type_name || 'Phòng Homestay',
-            room_number: bookingDraft.room_number || 'P101',
-            base_price: bookingDraft.base_price || 600000,
-          },
-        ],
+        rooms: bookingDraft.booking_rooms && bookingDraft.booking_rooms.length > 0
+          ? bookingDraft.booking_rooms.flatMap((br: any, brIdx: number) => {
+              const count = br.count || 1;
+              const res = [];
+              for (let c = 0; c < count; c++) {
+                res.push({
+                  booking_room_id: newId * 100 + brIdx * 10 + c + 1,
+                  room_types_id: br.room_type_id || 1,
+                  room_id: null,
+                  room_type_name: br.room_type_name || 'Phòng Homestay',
+                  room_number: null,
+                  base_price: br.price || 600000,
+                });
+              }
+              return res;
+            })
+          : [
+              {
+                booking_room_id: newId * 10 + 1,
+                room_types_id: bookingDraft.room_type_id || 1,
+                room_id: bookingDraft.room_id || null,
+                room_type_name: bookingDraft.room_type_name || 'Phòng Homestay',
+                room_number: bookingDraft.room_number || null,
+                base_price: bookingDraft.base_price || 600000,
+              },
+            ],
         guests: (bookingDraft.guests || []).map((g: any, i: number) => ({
           id: newId * 10 + i + 1,
           full_name: g.full_name,
@@ -1144,7 +1163,7 @@ export const adminApi = {
   getBranches: async (role: StaffRole) => {
     try {
       const res = await api.get('/admin/branches', getHeaders(role));
-      if (Array.isArray(res.data) && res.data.length > 0) {
+      if (Array.isArray(res.data)) {
         saveSimBranches(res.data);
         return res.data as BranchItem[];
       }
@@ -1242,7 +1261,7 @@ export const adminApi = {
     try {
       const params = apartmentId ? `?apartment_id=${apartmentId}` : '';
       const res = await api.get(`/admin/room-types${params}`, getHeaders(role));
-      if (Array.isArray(res.data) && res.data.length > 0) {
+      if (Array.isArray(res.data)) {
         return res.data as RoomTypeItem[];
       }
     } catch {}
@@ -1309,10 +1328,7 @@ export const adminApi = {
     }
   },
 
-  deleteRoomType: async (id: number, role: StaffRole) => {
-    const res = await api.delete(`/admin/room-types/${id}`, getHeaders(role));
-    return res.data;
-  },  hideRoomType: async (id: number, role: StaffRole) => {
+  hideRoomType: async (id: number, role: StaffRole) => {
     try {
       const res = await api.post(`/admin/room-types/${id}/hide`, {}, getHeaders(role));
       return res.data;
@@ -1339,7 +1355,7 @@ export const adminApi = {
       if (filters?.is_hidden !== undefined) params.set('is_hidden', String(filters.is_hidden));
       const query = params.toString() ? `?${params.toString()}` : '';
       const res = await api.get(`/admin/rooms${query}`, getHeaders(role));
-      if (Array.isArray(res.data) && res.data.length > 0) {
+      if (Array.isArray(res.data)) {
         return res.data as RoomItem[];
       }
     } catch {}
@@ -1674,7 +1690,7 @@ export const adminApi = {
       return res.data;
     } catch {
       const list = getSimRoomGroups();
-      const newId = list.length > 0 ? Math.max(...list.map(g => Number(g.id)||0)) + 1 : 1;
+      const newId = list.length > 0 ? Math.max(...list.map(g => g.id)) + 1 : 1;
       const item: RoomGroupItem = { id: newId, name: data.name.trim(), is_active: true };
       list.push(item);
       saveSimRoomGroups(list);
@@ -1725,7 +1741,7 @@ export const adminApi = {
     }
   },
 
-  createRoomFeature: async (data: { name: string; category: 'view' | 'sunlight' | 'comfort' | 'amenity'; extra_price_per_night?: number }, role: StaffRole) => {
+  createRoomFeature: async (data: { name: string; category: 'view' | 'sunlight' | 'comfort' | 'amenity' }, role: StaffRole) => {
     try {
       const res = await api.post('/admin/room-features', data, getHeaders(role));
       return res.data;
@@ -1739,7 +1755,7 @@ export const adminApi = {
     }
   },
 
-  updateRoomFeature: async (id: number, data: { name?: string; category?: any; extra_price_per_night?: number }, role: StaffRole) => {
+  updateRoomFeature: async (id: number, data: { name?: string; category?: any }, role: StaffRole) => {
     try {
       const res = await api.put(`/admin/room-features/${id}`, data, getHeaders(role));
       return res.data;
@@ -1864,7 +1880,7 @@ export const adminApi = {
     }
   },
 
-  bulkAssignGroup: async (data: { room_ids: number[]; room_group_id: number | string | null }, role: StaffRole) => {
+  bulkAssignGroup: async (data: { room_ids: number[]; room_group_id: number | null }, role: StaffRole) => {
     try {
       const res = await api.post('/admin/rooms/groups/bulk', data, getHeaders(role));
       return res.data;
@@ -1888,12 +1904,10 @@ export const adminApi = {
     data: {
       apartment_id: number;
       default_status?: 'available' | 'maintenance';
-      initial_block_reason?: string;
       common_feature_ids?: number[];
       groups: Array<{
         label: string;
-        parentRoomTypeId?: number;
-        roomGroupId?: number | string | null;
+        roomGroupId?: number | null;
         roomTypeId: number;
         featureIds?: number[];
         note?: string;
@@ -1970,7 +1984,7 @@ export const adminApi = {
           room_id: currentMaxId,
           room_number: item.roomNumber,
           floor: item.floor ?? 0,
-          room_group_id: item.roomGroupId || null,
+          room_group_id: item.roomGroupId ? Number(item.roomGroupId) : null,
           note: item.note || null,
           housekeeping: 'clean',
           deleted_at: null,
@@ -2017,58 +2031,18 @@ export const adminApi = {
   // KHÁCH HÀNG (CUSTOMERS)
   // ============================================================
   createCustomer: async (data: { full_name: string; email: string; phone?: string }, role: StaffRole) => {
-    try {
-      const res = await api.post('/admin/customers', data, getHeaders(role));
-      return res.data;
-    } catch {
-      const list = getSimCustomers();
-      const newId = list.length > 0 ? Math.max(...list.map(c => c.id)) + 1 : 1;
-      const newCust: AdminCustomerItem = {
-        id: newId,
-        full_name: data.full_name,
-        email: data.email,
-        phone: data.phone || '',
-        is_blocked: 0,
-        is_hidden: 0,
-        account_type: 'GUEST_UNACTIVATED',
-        created_at: new Date().toISOString().replace('T', ' ').substring(0, 19),
-        total_bookings_count: 0,
-        bookings: [],
-      };
-      list.unshift(newCust);
-      saveSimCustomers(list);
-      return { success: true, id: newId, message: 'Thêm khách hàng thành công!' };
-    }
+    const res = await api.post('/admin/customers', data, getHeaders(role));
+    return res.data;
   },
 
   updateCustomer: async (id: number, data: any, role: StaffRole) => {
-    try {
-      const res = await api.put(`/admin/customers/${id}`, data, getHeaders(role));
-      return res.data;
-    } catch {
-      const list = getSimCustomers();
-      const idx = list.findIndex(c => c.id === id);
-      if (idx !== -1) {
-        list[idx] = { ...list[idx], ...data };
-        saveSimCustomers(list);
-      }
-      return { success: true, message: 'Cập nhật thông tin khách hàng thành công!' };
-    }
+    const res = await api.put(`/admin/customers/${id}`, data, getHeaders(role));
+    return res.data;
   },
 
   toggleHideCustomer: async (id: number, isHidden: boolean, role: StaffRole) => {
-    try {
-      const res = await api.post(`/admin/customers/${id}/toggle-hide`, { is_hidden: isHidden }, getHeaders(role));
-      return res.data;
-    } catch {
-      const list = getSimCustomers();
-      const idx = list.findIndex(c => c.id === id);
-      if (idx !== -1) {
-        list[idx].is_hidden = isHidden ? 1 : 0;
-        saveSimCustomers(list);
-      }
-      return { success: true, message: `Đã ${isHidden ? 'ẩn' : 'hiển thị'} khách hàng thành công!` };
-    }
+    const res = await api.post(`/admin/customers/${id}/toggle-hide`, { is_hidden: isHidden }, getHeaders(role));
+    return res.data;
   },
 
   // 1. Quản lý Đơn (Hoàn chỉnh 4 tabs, bộ lọc, modal 4 bước, state machine)
@@ -2111,7 +2085,12 @@ export const adminApi = {
 
       const res = await api.get(`/admin/bookings?${queryParams.toString()}`, getHeaders(role));
       if (res.data) return res.data;
-    } catch {}
+    } catch (error: any) {
+      if (error?.response) {
+        const message = error.response.data?.message;
+        throw new Error(Array.isArray(message) ? message.join(', ') : message || 'Không tải được danh sách đơn đặt phòng.');
+      }
+    }
 
     // Simulator Store fallback
     let list = getSimBookings();
@@ -2165,9 +2144,15 @@ export const adminApi = {
     try {
       const res = await api.get(`/admin/bookings/${id}`, getHeaders(role));
       return res.data;
-    } catch {
+    } catch (error: any) {
+      if (error?.response) {
+        const message = error.response.data?.message;
+        throw new Error(Array.isArray(message) ? message.join(', ') : message || 'Không tải được chi tiết đơn.');
+      }
+      // Chỉ dùng dữ liệu giả lập khi mất kết nối; tuyệt đối không trả list[0]
+      // vì sẽ khiến đơn cũ hiển thị nhầm thông tin của đơn khác.
       const list = getSimBookings();
-      return list.find(b => b.id === id) || list[0];
+      return list.find(b => b.id === id) || null;
     }
   },
 
@@ -2214,8 +2199,14 @@ export const adminApi = {
     try {
       const res = await api.post('/admin/bookings/manual-hold', body, getHeaders(role));
       return res.data;
-    } catch {
-      // Tạo booking mới trong Simulator Store
+    } catch (error: any) {
+      // Backend trả lỗi nghiệp vụ (400/409/500): báo lỗi thật, KHÔNG giả lập
+      // thành công để tránh tạo đơn "ma" trong simulator.
+      if (error?.response) {
+        const message = error.response.data?.message;
+        throw new Error(Array.isArray(message) ? message.join(', ') : message || 'Không thể tạo đơn tại quầy.');
+      }
+      // Tạo booking mới trong Simulator Store (chỉ khi mất kết nối backend)
       const list = getSimBookings();
       const newId = list.length > 0 ? Math.max(...list.map(b => b.id)) + 1 : 701;
       const code = genBookingCode();
@@ -2284,7 +2275,11 @@ export const adminApi = {
     try {
       const res = await api.post(`/admin/bookings/${id}/record-payment`, body, getHeaders(role));
       return res.data;
-    } catch {
+    } catch (error: any) {
+      if (error?.response) {
+        const message = error.response.data?.message;
+        throw new Error(Array.isArray(message) ? message.join(', ') : message || 'Không thể ghi nhận thanh toán.');
+      }
       const list = getSimBookings();
       const idx = list.findIndex(b => b.id === id);
       if (idx !== -1) {
@@ -2471,6 +2466,31 @@ export const adminApi = {
     }
   },
 
+  cancelPaidBookingAndRefund: async (id: number, refundAmount: number, reason: string, role: StaffRole) => {
+    try {
+      const res = await api.post(`/admin/bookings/${id}/cancel-paid-refund`, { refund_amount: refundAmount, reason }, getHeaders(role));
+      return res.data;
+    } catch {
+      const list = getSimBookings();
+      const idx = list.findIndex(b => b.id === id);
+      if (idx !== -1) {
+        list[idx].booking_status = 'cancelled';
+        list[idx].cancel_reason = reason;
+        list[idx].cancelled_at = new Date().toISOString();
+        list[idx].refund_amount = refundAmount;
+        list[idx].transactions = [...(list[idx].transactions || []), {
+          id: Date.now(),
+          type: 'refund',
+          amount: refundAmount,
+          created_at: new Date().toISOString(),
+          note: reason,
+        }];
+        saveSimBookings(list);
+      }
+      return { success: true, message: `Đã ghi nhận hoàn tiền ${refundAmount.toLocaleString('vi-VN')}đ!` };
+    }
+  },
+
   getBookingGuestSignedDocUrl: async (bookingId: number, guestId: number, side: 'front' | 'back', role: StaffRole) => {
     try {
       const res = await api.get(`/admin/bookings/${bookingId}/guests/${guestId}/doc-image?side=${side}`, getHeaders(role));
@@ -2490,8 +2510,17 @@ export const adminApi = {
   },
 
   // 2. Gán phòng & Bảo trì
-  setRoomMaintenance: async (roomId: number, role: StaffRole) => {
-    const res = await api.put(`/admin/rooms/${roomId}/maintenance`, {}, getHeaders(role));
+  setRoomMaintenance: async (
+    roomId: number,
+    role: StaffRole,
+    enabled: boolean = true,
+    reason?: string,
+  ) => {
+    const res = await api.put(
+      `/admin/rooms/${roomId}/maintenance`,
+      { enabled, reason },
+      getHeaders(role),
+    );
     return res.data;
   },
 
@@ -2568,60 +2597,22 @@ export const adminApi = {
   },
 
   // 5. Khách hàng
-  getCustomers: async (search: string, type: string, role: StaffRole) => {
-    try {
-      const res = await api.get(`/admin/customers?search=${encodeURIComponent(search || '')}&type=${type || 'all'}`, getHeaders(role));
-      if (res.data) return res.data;
-    } catch {}
-    let list = getSimCustomers();
-    if (search && search.trim()) {
-      const s = search.trim().toLowerCase();
-      list = list.filter(c =>
-        (c.full_name && c.full_name.toLowerCase().includes(s)) ||
-        (c.email && c.email.toLowerCase().includes(s)) ||
-        (c.phone && c.phone.includes(s))
-      );
-    }
-    return list;
+  getCustomers: async (search: string, status: string, role: StaffRole, page = 1, limit = 100) => {
+    const res = await api.get('/admin/customers', {
+      ...getHeaders(role),
+      params: { search: search || undefined, status: status || 'all', page, limit },
+    });
+    return res.data;
   },
 
   getCustomerHistory: async (id: number, role: StaffRole) => {
-    try {
-      const res = await api.get(`/admin/customers/${id}/history`, getHeaders(role));
-      if (res.data) return res.data;
-    } catch {}
-    const list = getSimCustomers();
-    const c = list.find(item => item.id === id) || list[0];
-    return {
-      customer: c,
-      bookings: c?.bookings || [
-        {
-          booking_code: 'BK-202611-101',
-          apartment_name: 'Chi nhánh 1 – Triền Núi Nhỏ',
-          room_type_names: 'Sunset Penthouse & Jacuzzi 270°',
-          room_numbers: 'P101',
-          booked_start_time: '2026-11-20 14:00:00',
-          booked_end_time: '2026-11-22 12:00:00',
-          total_amount: 3780000,
-          booking_status: 'confirmed',
-        }
-      ],
-    };
+    const res = await api.get(`/admin/customers/${id}/history`, getHeaders(role));
+    return res.data;
   },
 
   toggleBlockCustomer: async (id: number, block: boolean, reason: string, role: StaffRole) => {
-    try {
-      const res = await api.put(`/admin/customers/${id}/block`, { block, reason }, getHeaders(role));
-      return res.data;
-    } catch {
-      const list = getSimCustomers();
-      const idx = list.findIndex(c => c.id === id);
-      if (idx !== -1) {
-        list[idx].is_blocked = block ? 1 : 0;
-        saveSimCustomers(list);
-      }
-      return { success: true, message: `Đã ${block ? 'khóa' : 'mở khóa'} tài khoản khách hàng thành công!` };
-    }
+    const res = await api.put(`/admin/customers/${id}/block`, { block, reason }, getHeaders(role));
+    return res.data;
   },
 
   mergeAccounts: async (masterId: number, duplicateId: number, role: StaffRole) => {
@@ -2636,12 +2627,8 @@ export const adminApi = {
 
   // 6. Mã khóa
   getLockPins: async (status: string, search: string, role: StaffRole) => {
-    try {
-      const res = await api.get(`/admin/locks/pins?status=${status || ''}&search=${encodeURIComponent(search || '')}`, getHeaders(role));
-      return res.data;
-    } catch {
-      return mockLockPins;
-    }
+    const res = await api.get(`/admin/locks/pins?status=${status || ''}&search=${encodeURIComponent(search || '')}`, getHeaders(role));
+    return res.data;
   },
 
   issueOrRegeneratePin: async (bookingId: number, lockId: number, role: StaffRole) => {
@@ -3202,23 +3189,3 @@ const mockAdminRooms: RoomItem[] = [
 
 export const adminService = adminApi;
 
-
-// Real room/feature management overrides; retain simulator helpers only for unrelated legacy screens.
-Object.assign(adminApi, {
-  getRooms: async (role:StaffRole,filters:any={}) => (await api.get('/admin/rooms',{...getHeaders(role),params:filters})).data,
-  deleteRoom: async (id:number,role:StaffRole) => (await api.delete(`/admin/rooms/${id}`,getHeaders(role))).data,
-  getRoomGroups: async (role: StaffRole, onlyActive=false) => (await api.get('/admin/room-groups', { ...getHeaders(role), params:{onlyActive:onlyActive?'1':'0'} })).data,
-  getRoomFeatures: async (role: StaffRole, onlyActive=false) => (await api.get('/admin/room-features', { ...getHeaders(role), params:{onlyActive:onlyActive?'1':'0'} })).data,
-  createRoomFeature: async (data:any,role:StaffRole) => (await api.post('/admin/room-features',data,getHeaders(role))).data,
-  updateRoomFeature: async (id:number,data:any,role:StaffRole) => (await api.put(`/admin/room-features/${id}`,data,getHeaders(role))).data,
-  toggleRoomFeature: async (id:number,role:StaffRole) => (await api.post(`/admin/room-features/${id}/toggle`,{},getHeaders(role))).data,
-  createRoom: async (data:any,role:StaffRole) => (await api.post('/admin/rooms',data,getHeaders(role))).data,
-  updateRoom: async (id:number,data:any,role:StaffRole) => (await api.put(`/admin/rooms/${id}`,data,getHeaders(role))).data,
-  newBatchCreateRooms: async (data:any,role:StaffRole) => (await api.post('/admin/rooms/batch-v2',data,getHeaders(role))).data,
-  bulkAssignFeatures: async (data:any,role:StaffRole) => (await api.post('/admin/rooms/features/bulk',data,getHeaders(role))).data,
-  bulkAssignGroup: async (data:any,role:StaffRole) => (await api.post('/admin/rooms/groups/bulk',data,getHeaders(role))).data,
-  getRoomBlocks: async (id:number,role:StaffRole) => (await api.get(`/admin/rooms/${id}/blocks`,getHeaders(role))).data,
-  createRoomBlock: async (id:number,data:any,role:StaffRole) => (await api.post(`/admin/rooms/${id}/blocks`,data,getHeaders(role))).data,
-  deleteRoomBlock: async (id:number,blockId:number,role:StaffRole) => (await api.delete(`/admin/rooms/${id}/blocks/${blockId}`,getHeaders(role))).data,
-  updateHousekeeping: async (id:number,state:string,role:StaffRole) => (await api.put(`/admin/rooms/${id}/housekeeping`,{housekeeping:state},getHeaders(role))).data,
-});

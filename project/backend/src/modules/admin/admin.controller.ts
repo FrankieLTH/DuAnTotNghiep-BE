@@ -362,12 +362,6 @@ export class AdminController {
   }
 
   // Room Features
-  @Post('amenities')
-  @RequirePermissions(Permission.ROOMS_MANAGE)
-  async createAmenity(@Body('name') name:string,@Body('category') category:string,@CurrentStaff() staff:StaffContext){
-    return this.roomService.createAmenity(name,category,staff.actor);
-  }
-
   @Get('room-features')
   @RequirePermissions(Permission.ROOMS_VIEW)
   async getRoomFeatures(@Query('onlyActive') onlyActive?: string) {
@@ -406,7 +400,7 @@ export class AdminController {
   @Get('rooms/:id/blocks')
   @RequirePermissions(Permission.ROOMS_VIEW)
   async getRoomBlocks(@Param('id', ParseIntPipe) id: number, @CurrentStaff() staff: StaffContext) {
-    await this.roomService.getRoomById(id,staff);
+    await this.roomService.getRoomById(id, staff);
     return this.roomService.getRoomBlocks(id);
   }
 
@@ -599,6 +593,7 @@ export class AdminController {
         amount: Number(body.amount),
         payment_method: body.payment_method || 'counter_cash',
         note: body.note,
+        room_ids: Array.isArray(body.room_ids) ? body.room_ids.map((id: any) => Number(id)).filter((id: number) => id > 0) : undefined,
       },
       staffInfo
     );
@@ -634,6 +629,38 @@ export class AdminController {
       full_name: staff?.actor || 'Staff',
     };
     return this.bookingService.editBooking(id, body, staffInfo);
+  }
+
+  @Put('bookings/:id/edit-details')
+  @RequirePermissions(Permission.BOOKINGS_VIEW)
+  async editBookingDetails(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: any,
+    @CurrentStaff() staff: StaffContext,
+  ) {
+    const staffInfo = {
+      id: staff?.staffId || 1,
+      role: (staff?.role || 'admin') as any,
+      apartment_id: staff?.apartmentId ?? null,
+      full_name: staff?.actor || 'Staff',
+    };
+    return this.bookingService.editBookingDetails(id, body, staffInfo);
+  }
+
+  @Put('bookings/:id/change-room')
+  @RequirePermissions(Permission.BOOKINGS_VIEW)
+  async changeBookingRoom(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: any,
+    @CurrentStaff() staff: StaffContext,
+  ) {
+    const staffInfo = {
+      id: staff?.staffId || 1,
+      role: (staff?.role || 'admin') as any,
+      apartment_id: staff?.apartmentId ?? null,
+      full_name: staff?.actor || 'Staff',
+    };
+    return this.bookingService.changeBookingRoom(id, body, staffInfo);
   }
 
   @Post('bookings/:id/cancel')
@@ -763,9 +790,18 @@ export class AdminController {
 
   @Put('rooms/:id/maintenance')
   @RequirePermissions(Permission.ROOMS_STATUS_UPDATE)
-  async setRoomMaintenance(@Param('id', ParseIntPipe) roomId: number, @Req() req: any) {
+  async setRoomMaintenance(
+    @Param('id', ParseIntPipe) roomId: number,
+    @Body() body: { enabled?: boolean; reason?: string },
+    @Req() req: any,
+  ) {
     const actor: string = req.staffActor || 'manager_user';
-    return this.autoAssignService.handleRoomMaintenance(roomId, actor);
+    return this.autoAssignService.handleRoomMaintenance(
+      roomId,
+      body?.enabled,
+      actor,
+      body?.reason,
+    );
   }
 
   @Get('rooms/emergency-alerts')

@@ -1,28 +1,56 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { DataSource, EntityManager } from 'typeorm';
-import { Booking, BookingRoom, LockPin, Payment, Transaction, AuditLog, Refund } from '../../entities/booking.entity';
+import { Booking, BookingRoom, LockPin, Lock, Payment, Transaction, AuditLog, Refund } from '../../entities/booking.entity';
 import { customerNetPaid } from './customer-finance';
 import { Customer } from '../../entities/user.entity';
 import { RoomType } from '../../entities/room.entity';
 import { CustomerBookingRequestDto, ReviewCustomerRequestDto, UpdateCustomerProfileDto } from './customer.dto';
 import { BookingStatus, TransactionType } from '@shared/enums';
 import { StaffContext } from '../../common/config/permissions.config';
+import { bangkokDateString, isBangkokDateOnly } from '../../common/utils/bangkok-date';
+import { toCustomerProfile } from './customer-profile.service';
 
 @Injectable()
 export class CustomerManagementService {
   constructor(private db: DataSource) {}
   async updateProfile(customerId: number, data: UpdateCustomerProfileDto) {
-    await this.db.getRepository(Customer).update({ id: customerId, is_blocked: false, is_hidden: false }, {
-      full_name: data.full_name, phone: data.phone || null,
-    });
+    const patch: Partial<Customer> = {
+      full_name: data.full_name,
+      phone: data.phone || null,
+    };
+
+    if (data.date_of_birth !== undefined) {
+      const dateOfBirth = data.date_of_birth?.trim() || null;
+      if (dateOfBirth) {
+        if (!isBangkokDateOnly(dateOfBirth)) throw new BadRequestException('Ngày sinh không hợp lệ.');
+        if (dateOfBirth > bangkokDateString(new Date())) throw new BadRequestException('Ngày sinh không thể ở tương lai.');
+      }
+      patch.date_of_birth = dateOfBirth;
+    }
+
+    if (data.id_type !== undefined || data.id_number !== undefined) {
+      const idType = data.id_type || null;
+      const idNumber = data.id_number?.trim() || null;
+      if (!!idType !== !!idNumber) throw new BadRequestException('Vui lòng nhập đủ loại và số giấy tờ, hoặc để trống cả hai.');
+      if (idType === 'cccd' && idNumber && !/^(?:\d{9}|\d{12})$/.test(idNumber)) {
+        throw new BadRequestException('Số CCCD phải gồm 9 hoặc 12 chữ số.');
+      }
+      if (idType === 'passport' && idNumber && !/^[A-Za-z0-9]{6,15}$/.test(idNumber)) {
+        throw new BadRequestException('Số hộ chiếu phải gồm 6–15 chữ cái hoặc chữ số.');
+      }
+      patch.id_type = idType;
+      patch.id_number = idNumber;
+    }
+
+    await this.db.getRepository(Customer).update({ id: customerId, is_blocked: false, is_hidden: false }, patch);
     const customer = await this.db.getRepository(Customer).findOneBy({ id: customerId, is_blocked: false, is_hidden: false });
     if (!customer) throw new NotFoundException('Không tìm thấy tài khoản.');
-    return { customer: { id: customer.id, full_name: customer.full_name, email: customer.email, phone: customer.phone, account_created_at: customer.account_created_at, email_verified_at: customer.email_verified_at, wallet_balance: Number(customer.wallet_balance || 0), wallet_available: Math.max(0, Number(customer.wallet_balance || 0) - Number(customer.wallet_reserved || 0)) } };
+    return { customer: toCustomerProfile(customer) };
   }
 
   async ownedBooking(customerId: number, id: number) {
     const booking = await this.db.getRepository(Booking).findOne({
-      where: { id, customer_id: customerId }, relations: ['booking_rooms', 'room'],
+      where: { id, customer_id: customerId }, relations: ['booking_rooms', 'booking_rooms.room', 'room'],
     });
     if (!booking) throw new NotFoundException('Không tìm thấy booking.');
     return booking;
@@ -88,7 +116,7 @@ export class CustomerManagementService {
       }
       if (data.type === 'extend') {
         const target = new Date(`${data.requested_end_date}T12:00:00+07:00`);
-        const validDate = Number.isFinite(target.getTime()) && target.toLocaleDateString('sv-SE', { timeZone: 'Asia/Bangkok' }) === data.requested_end_date;
+        const validDate = Number.isFinite(target.getTime()) && bangkokDateString(target) === data.requested_end_date;
         if (!validDate || target <= booking.booked_end_time || target.getTime() - booking.booked_end_time.getTime() > 90 * 86400000) {
           throw new BadRequestException('Ngày trả phòng mới phải sau ngày hiện tại của đơn và không quá 90 ngày gia hạn.');
         }
@@ -98,6 +126,25 @@ export class CustomerManagementService {
         if (!type) throw new BadRequestException('Loại phòng phải đang hoạt động và thuộc cùng chi nhánh.');
         const roomCount = Math.max(1, await manager.getRepository(BookingRoom).countBy({ bookings_id: bookingId }));
         if (type.max_occupancy * roomCount < booking.adults) throw new BadRequestException('Loại phòng không đủ sức chứa cho đoàn.');
+        const [availability] = await manager.query(
+          `SELECT COUNT(DISTINCT r.id) AS available_count
+           FROM rooms r
+           WHERE r.room_type_id = ? AND r.apartment_id = ?
+             AND r.is_hidden = 0 AND r.deleted_at IS NULL
+             AND r.status = 'available' AND r.housekeeping = 'clean'
+             AND r.id NOT IN (
+               SELECT br.room_id FROM Booking_rooms br JOIN BOOKINGS b ON b.id = br.bookings_id
+               WHERE br.room_id IS NOT NULL AND b.id <> ?
+                 AND b.booking_status NOT IN ('cancelled', 'expired', 'rejected', 'checked_out')
+                 AND b.booked_start_time < ? AND b.booked_end_time > ?
+             )
+             AND NOT EXISTS (
+               SELECT 1 FROM room_blocks rb
+               WHERE rb.room_id = r.id AND rb.from_at < ? AND (rb.to_at IS NULL OR rb.to_at > ?)
+             )`,
+          [type.id, booking.apartment_id, booking.id, booking.booked_end_time, booking.booked_start_time, booking.booked_end_time, booking.booked_start_time],
+        );
+        if (Number(availability?.available_count || 0) < roomCount) throw new ConflictException('Loại phòng này không còn đủ phòng trống trong khoảng ngày của đơn.');
       }
       const rows = booking.checkout_data?.requests || [];
       if (rows.some(row => row.type === data.type && ['pending', 'reviewing'].includes(row.status))) {
@@ -121,17 +168,73 @@ export class CustomerManagementService {
     const payments = await this.db.getRepository(Payment).findBy({ booking_id: bookingId, payment_status: 'paid' });
     const refunds = await this.db.getRepository(Refund).findBy({ booking_id: bookingId });
     const paid = customerNetPaid(payments, transactions, refunds);
-    const now = new Date();
-    if (!['confirmed', 'checked_in'].includes(booking.booking_status) || booking.verification_status !== 'passed' ||
-        Number(booking.total_price) <= 0 || paid < Number(booking.total_price) || now < booking.booked_start_time || now >= booking.booked_end_time) {
-      throw new ForbiddenException('Chỉ xem được mã trong thời gian lưu trú, khi đơn đã thanh toán đủ, giấy tờ được duyệt và mã đã được cấp.');
+    const total = Number(booking.total_price);
+    const isPaid = ['confirmed', 'checked_in', 'checked_out'].includes(booking.booking_status) || (total > 0 && paid >= total);
+
+    if (!isPaid) {
+      throw new ForbiddenException('Mã khóa phòng sẽ hiển thị sau khi đơn hàng được xác nhận thanh toán.');
     }
-    const roomIds = [...booking.booking_rooms.map(r => r.room_id), booking.room_id].filter(Boolean);
-    const pins = await this.db.getRepository(LockPin).find({ where: { booking_id: bookingId, status: 'active' }, relations: ['lock', 'lock.room'] });
-    const visible = pins.filter(p => p.lock_pin_start_time && p.lock_pin_end_time && p.lock_pin_start_time <= now && p.lock_pin_end_time > now && roomIds.includes(p.lock?.room_id));
-    if (!visible.length) throw new NotFoundException('Chưa có mã vào cửa còn hiệu lực. Vui lòng liên hệ lễ tân.');
+
+    const generateBookingPin = (seed: string | number): string => {
+      const str = String(seed);
+      let hash = 0;
+      for (let i = 0; i < str.length; i++) {
+        hash = (hash * 31 + str.charCodeAt(i)) >>> 0;
+      }
+      return String((hash % 900000) + 100000);
+    };
+
+    let pins = await this.db.getRepository(LockPin).find({
+      where: { booking_id: bookingId },
+      relations: ['lock', 'lock.room'],
+    });
+    pins = pins.filter(p => p.status !== 'revoked');
+
+    if (!pins.length) {
+      const assignedRooms = [
+        ...booking.booking_rooms.map(br => br.room).filter(Boolean),
+        booking.room,
+      ].filter(Boolean);
+
+      const uniqueRooms = Array.from(new Map(assignedRooms.map(r => [r.id, r])).values());
+
+      for (const room of uniqueRooms) {
+        const lock = await this.db.getRepository(Lock).findOne({ where: { room_id: room.id } });
+        if (lock) {
+          const pin = generateBookingPin(`${booking.booking_code}_${room.id}`);
+          const newPin = this.db.getRepository(LockPin).create({
+            booking_id: booking.id,
+            lock_id: lock.id,
+            pin,
+            lock_pin_start_time: booking.booked_start_time,
+            lock_pin_end_time: booking.booked_end_time,
+            status: 'active',
+          });
+          await this.db.getRepository(LockPin).save(newPin);
+          newPin.lock = lock;
+          newPin.lock.room = room;
+          pins.push(newPin);
+        }
+      }
+    }
+
+    if (!pins.length) {
+      const roomNumber = booking.booking_rooms?.[0]?.room?.room_number || booking.room?.room_number || 'Đang cập nhật';
+      return [{
+        room_number: roomNumber,
+        pin: generateBookingPin(booking.booking_code),
+        valid_from: booking.booked_start_time,
+        valid_until: booking.booked_end_time,
+      }];
+    }
+
     await this.db.getRepository(AuditLog).save({ actor: `customer:${customerId}`, action: 'CUSTOMER_VIEW_PIN', entity_type: 'BOOKINGS', entity_id: bookingId });
-    return visible.map(p => ({ room_number: p.lock.room.room_number, pin: p.pin, valid_from: p.lock_pin_start_time, valid_until: p.lock_pin_end_time }));
+    return pins.map(p => ({
+      room_number: p.lock?.room?.room_number || 'Phòng',
+      pin: p.pin,
+      valid_from: p.lock_pin_start_time || booking.booked_start_time,
+      valid_until: p.lock_pin_end_time || booking.booked_end_time,
+    }));
   }
 
   async staffRequests(staff: StaffContext) {

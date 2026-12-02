@@ -23,6 +23,7 @@ export const RoomBlockModal: React.FC<RoomBlockModalProps> = ({
   const [blocks, setBlocks] = useState<RoomBlockItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [maintenanceSaving, setMaintenanceSaving] = useState(false);
 
   // Form đặt lịch bảo trì
   const [fromAt, setFromAt] = useState('');
@@ -106,7 +107,31 @@ export const RoomBlockModal: React.FC<RoomBlockModalProps> = ({
     }
   };
 
+  const handleEndMaintenance = async () => {
+    if (!room) return;
+    setMaintenanceSaving(true);
+    try {
+      await adminApi.setRoomMaintenance(
+        room.room_id,
+        currentUserRole,
+        false,
+        'Kết thúc bảo trì từ quản lý phòng',
+      );
+      onShowToast(`Đã kết thúc bảo trì phòng ${room.room_number}.`, 'success');
+      onSuccess();
+      onClose();
+    } catch (err: any) {
+      onShowToast(
+        err?.response?.data?.message || err?.message || 'Lỗi khi kết thúc bảo trì.',
+        'error',
+      );
+    } finally {
+      setMaintenanceSaving(false);
+    }
+  };
+
   if (!room) return null;
+  const isMaintenance = room.status === 'maintenance';
 
   return (
     <Modal
@@ -115,26 +140,57 @@ export const RoomBlockModal: React.FC<RoomBlockModalProps> = ({
       title={`Quản lý bảo trì • Phòng ${room.room_number}`}
       maxWidth="lg"
       footer={
-        <div className="flex justify-end gap-2 w-full">
-          <Button variant="secondary" size="md" onClick={onClose} disabled={submitting}>
+        <div className="flex flex-wrap justify-end gap-2 w-full">
+          {isMaintenance && (
+            <Button
+              variant="danger"
+              size="md"
+              onClick={handleEndMaintenance}
+              disabled={submitting || maintenanceSaving}
+            >
+              {maintenanceSaving ? 'Đang kết thúc...' : 'Kết thúc bảo trì'}
+            </Button>
+          )}
+          <Button
+            variant="secondary"
+            size="md"
+            onClick={onClose}
+            disabled={submitting || maintenanceSaving}
+          >
             Đóng
           </Button>
           <Button
             variant="primary"
             size="md"
             onClick={() => handleCreateBlock(confirmNeeded)}
-            disabled={submitting}
+            disabled={submitting || maintenanceSaving}
           >
             {submitting
               ? 'Đang xử lý...'
               : confirmNeeded
               ? 'Xác nhận đặt bảo trì (dù có đơn trùng)'
-              : 'Thiết lập bảo trì'}
+              : isMaintenance
+              ? 'Thêm lịch bảo trì'
+              : 'Bắt đầu bảo trì'}
           </Button>
         </div>
       }
     >
       <div className="space-y-4 text-xs">
+        {isMaintenance && (
+          <div className="p-3 bg-[#FEF2F2] border border-[#FCA5A5] rounded-[8px]">
+            <div className="flex items-start gap-2">
+              <IconAlertTriangle className="w-4 h-4 text-[#DC2626] mt-0.5 shrink-0" />
+              <div>
+                <div className="font-semibold text-[#991B1B]">Phòng đang ở trạng thái bảo trì</div>
+                <div className="text-[11px] text-[#7F1D1D] mt-0.5">
+                  Bấm “Kết thúc bảo trì” để đóng lịch bảo trì và đưa phòng trở lại trạng thái phù hợp.
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* DANH SÁCH LỊCH BẢO TRÌ ĐANG CÓ */}
         <div className="p-3 bg-[#FAF8F5] border border-[#E5E0D8] rounded-[8px] space-y-2">
           <span className="font-semibold text-[#1C1917] block">
@@ -144,7 +200,9 @@ export const RoomBlockModal: React.FC<RoomBlockModalProps> = ({
             <div className="text-center py-4 text-[#78716C]">Đang tải...</div>
           ) : blocks.length === 0 ? (
             <div className="text-[#78716C] italic py-2">
-              Phòng này hiện không có lịch bảo trì nào được ghi nhận.
+              {isMaintenance
+                ? 'Phòng đang bảo trì nhưng chưa có lịch block. Vẫn có thể kết thúc bảo trì bằng nút bên dưới.'
+                : 'Phòng này hiện không có lịch bảo trì nào được ghi nhận.'}
             </div>
           ) : (
             <div className="space-y-2 max-h-40 overflow-y-auto pr-1">

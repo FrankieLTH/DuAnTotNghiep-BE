@@ -3,8 +3,21 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AdminService } from './admin.service';
 import { AdminController } from './admin.controller';
+import { AdminDashboardController } from './admin-dashboard.controller';
+import { AdminBackofficeController } from './admin-backoffice.controller';
+import { AdminRoomCandidatesController } from './admin-room-candidates.controller';
+import { AdminRoomCandidatesService } from './admin-room-candidates.service';
 import { Booking, Payment, Refund, Lock, LockPin } from '../../entities/booking.entity';
-import { Room, Apartment, RoomType, RoomImage, Service } from '../../entities/room.entity';
+import {
+  Room,
+  Apartment,
+  RoomType,
+  RoomImage,
+  Service,
+  RoomGroup,
+  RoomFeature,
+  RoomBlock,
+} from '../../entities/room.entity';
 import { User, Customer, Staff } from '../../entities/user.entity';
 import { AuditLogService } from './audit-log.service';
 import { AutoRoomAssignmentService } from './auto-room-assignment.service';
@@ -18,6 +31,7 @@ import { AdminRoomService } from './admin-room.service';
 import { RealtimeSyncService } from './realtime-sync.service';
 import { BookingStateMachineService } from './booking-state-machine.service';
 import { PermissionsGuard } from '../../common/guards/permissions.guard';
+import { LocksModule } from '../locks/locks.module';
 
 @Module({
   imports: [
@@ -35,11 +49,16 @@ import { PermissionsGuard } from '../../common/guards/permissions.guard';
       Staff,
       Lock,
       LockPin,
+      RoomGroup,
+      RoomFeature,
+      RoomBlock,
     ]),
+    LocksModule,
   ],
   providers: [
     CustomerManagementService,
     AdminService,
+    AdminRoomCandidatesService,
     AuditLogService,
     AutoRoomAssignmentService,
     RetentionJobsService,
@@ -53,9 +72,10 @@ import { PermissionsGuard } from '../../common/guards/permissions.guard';
     BookingStateMachineService,
     PermissionsGuard,
   ],
-  controllers: [AdminController],
+  controllers: [AdminController, AdminDashboardController, AdminBackofficeController, AdminRoomCandidatesController],
   exports: [
     AdminService,
+    AdminRoomCandidatesService,
     AuditLogService,
     AutoRoomAssignmentService,
     RetentionJobsService,

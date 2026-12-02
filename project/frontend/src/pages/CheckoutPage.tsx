@@ -1,5 +1,5 @@
 import { paymentService } from '../services/paymentService';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
 import { FixedTopBookingBar } from '../components/ui/FixedTopBookingBar';
@@ -8,8 +8,9 @@ import {
   BookingGuestSlot,
   SlotStatus,
 } from '../services/dataService';
-import { customerService, customerError, type CustomerProfile } from '../services/customerService';
+import { customerService, customerError, type CustomerProfile, type CustomerScope } from '../services/customerService';
 import { getCustomerToken } from '../services/customerSession';
+import { EXTRA_BED_PRICE_PER_NIGHT } from '@shared/constants';
 
 interface CheckoutPageProps {
   bookingData?: BookingDraft | any;
@@ -18,41 +19,57 @@ interface CheckoutPageProps {
   onDraftChange?: (draft: BookingDraft) => void;
 }
 
+// Hàm tạo ngẫu nhiên 6 số mật khẩu Smart Lock cho từng booking
+const generateBookingPin = (codeOrId?: string | number): string => {
+  if (!codeOrId) return '829415';
+  const str = String(codeOrId);
+  let hash = 0;
+  for (let i = 0; i < str.length; i++) {
+    hash = (hash * 31 + str.charCodeAt(i)) >>> 0;
+  }
+  const pinNum = 100000 + (hash % 900000);
+  return String(pinNum);
+};
+
 export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   bookingData,
   onGoBack,
   onCompleteBooking,
   onDraftChange,
 }) => {
+  const todayStr = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Bangkok' });
+  const checkoutDateObj = new Date(Date.now() + 2 * 86400000);
+  const checkoutStr = checkoutDateObj.toLocaleDateString('sv-SE', { timeZone: 'Asia/Bangkok' });
+
   const fallbackDraft: BookingDraft = {
     id: 'draft_default',
     booking_code: 'BK-202611-8942',
     apartment_id: 1,
-    apartment_name: 'Sunshine Villa Phố Cổ',
-    apartment_address: '123 Phố Hàng Bạc, Hoàn Kiếm, Hà Nội',
+    apartment_name: 'Đồi Bông Gòn - CN1: Hải Đăng',
+    apartment_address: 'Đường Hải Đăng, phường Vũng Tàu, TP. Hồ Chí Minh',
     room_type_id: 1,
     room_type_name: 'Studio Cozy Standard',
     room_type_image:
       'https://images.unsplash.com/photo-1590490360182-c33d57733427?auto=format&fit=crop&w=800&q=80',
     num_rooms: 1,
-    check_in_date: '2026-11-15',
-    check_out_date: '2026-11-17',
+    check_in_date: todayStr,
+    check_out_date: checkoutStr,
     nights: 2,
     num_adults: 2,
     num_children: 0,
     children_ages: [],
     price_breakdown: [
       {
-        date: '2026-11-15',
-        dayOfWeek: 'Chủ Nhật',
+        date: todayStr,
+        dayOfWeek: 'Ngày nhận phòng',
         basePrice: 550000,
         extraFeePercent: 0,
         extraFeeAmount: 0,
         finalPricePerRoom: 550000,
       },
       {
-        date: '2026-11-16',
-        dayOfWeek: 'Thứ Hai',
+        date: checkoutStr,
+        dayOfWeek: 'Ngày trả phòng',
         basePrice: 550000,
         extraFeePercent: 0,
         extraFeeAmount: 0,
@@ -104,7 +121,20 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
     ],
   };
 
-  const [draft, setDraft] = useState<BookingDraft>(bookingData || fallbackDraft);
+  const initialDraft = (() => {
+    const raw = bookingData || fallbackDraft;
+    if (!raw.check_in_date || raw.check_in_date < todayStr || !raw.check_out_date || raw.check_out_date <= raw.check_in_date) {
+      return {
+        ...raw,
+        check_in_date: todayStr,
+        check_out_date: checkoutStr,
+        nights: 2,
+      };
+    }
+    return raw;
+  })();
+
+  const [draft, setDraft] = useState<BookingDraft>(initialDraft);
 
   // Helper tính tuổi tại thời điểm check-in
   const calculateAgeAtCheckIn = (dobString: string, checkInString?: string): number => {
@@ -200,16 +230,28 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   const [useWallet, setUseWallet] = useState(false);
   const [existingPayment, setExistingPayment] = useState(false);
   useEffect(() => {
-    if (currentStage !== 'payment' || !getCustomerToken(bookingScope)) return;
+    if (currentStage !== 'payment') return;
+    const effectiveScope: CustomerScope = getCustomerToken('account')
+      ? 'account'
+      : (getCustomerToken(bookingScope) ? bookingScope : (getCustomerToken('lookup') ? 'lookup' : 'account'));
+    if (!getCustomerToken(effectiveScope)) return;
     let active = true;
-    Promise.all([paymentService.wallet(bookingScope), draft.server_booking_id ? paymentService.status(draft.server_booking_id, bookingScope) : Promise.resolve({ payments: [] })])
+    Promise.all([
+      paymentService.wallet(effectiveScope),
+      draft.server_booking_id ? paymentService.status(draft.server_booking_id, effectiveScope) : Promise.resolve({ payments: [] })
+    ])
       .then(([wallet, status]) => {
         if (!active) return;
         const pending = status.payments.find(payment => payment.status === 'pending');
         const reserved = pending?.wallet_used || 0;
         setExistingPayment(!!pending);
-        setWalletAvailable(wallet.available + reserved);
-        setUseWallet(reserved > 0);
+        const avail = (wallet?.available ?? 0) + reserved;
+        setWalletAvailable(avail);
+        if (effectiveScope !== bookingScope) setBookingScope(effectiveScope);
+        // Chỉ tự chọn ví khi booking chưa có payment pending. Dùng `pending`
+        // (dữ liệu vừa fetch) thay vì `existingPayment` (state cũ trong closure).
+        if (reserved > 0) setUseWallet(true);
+        else if (avail > 0 && !pending) setUseWallet(true);
       }).catch(() => { if (active) { setWalletAvailable(0); setExistingPayment(false); } });
     return () => { active = false; };
   }, [currentStage, bookingScope, draft.server_booking_id]);
@@ -218,11 +260,6 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   const [bookerError, setBookerError] = useState<string | null>(null);
   const [accountProfile, setAccountProfile] = useState<CustomerProfile | null>(null);
   const [checkingAccount, setCheckingAccount] = useState(() => !!getCustomerToken('account'));
-  const [accountLoginOpen, setAccountLoginOpen] = useState(false);
-  const [accountEmail, setAccountEmail] = useState(draft.booker.email || '');
-  const [accountPassword, setAccountPassword] = useState('');
-  const [accountBusy, setAccountBusy] = useState(false);
-  const [accountError, setAccountError] = useState<string | null>(null);
 
   useEffect(() => {
     const scope = !bookingData?.server_booking_id && getCustomerToken('account')
@@ -241,29 +278,27 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
     return () => { active = false; };
   }, []);
 
-  const handleAccountLogin = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setAccountError(null);
-    setAccountBusy(true);
-    try {
-      const { customer } = await customerService.login(accountEmail, accountPassword);
-      setAccountProfile(customer);
-      setBookerName(customer.full_name);
-      setBookerEmail(customer.email);
-      setBookerPhone(customer.phone || '');
-      setBookingScope('account');
-      setEmailVerified(true);
-      setOtpSent(false);
-      setOtpCode('');
-      setOtpError(null);
-      setAccountPassword('');
-      setAccountLoginOpen(false);
-    } catch (error) { setAccountError(customerError(error)); }
-    finally { setAccountBusy(false); }
-  };
-
   // Danh sách slot người đi cùng (khởi tạo đầy đủ cả người lớn và trẻ em)
   const [slots, setSlots] = useState<BookingGuestSlot[]>(() => buildInitialSlots(draft));
+
+  // Tài khoản đã đăng nhập: điền sẵn danh tính của người đặt vào slot đầu tiên.
+  // Chỉ điền khi slot còn trống để không ghi đè thông tin khách đã sửa tay.
+  useEffect(() => {
+    if (!accountProfile || !isStaying) return;
+    setSlots(previous => {
+      if (!previous.length) return previous;
+      const first = previous[0];
+      if (first.date_of_birth && first.id_number) return previous;
+      return previous.map((slot, index) => index === 0 ? {
+        ...slot,
+        full_name: slot.full_name || accountProfile.full_name,
+        date_of_birth: slot.date_of_birth || accountProfile.date_of_birth || '',
+        id_type: accountProfile.id_type || slot.id_type,
+        id_number: slot.id_number || accountProfile.id_number || '',
+        is_booker: true,
+      } : slot);
+    });
+  }, [accountProfile, isStaying]);
 
   const [guestDraftNotice, setGuestDraftNotice] = useState('');
   useEffect(() => {
@@ -290,12 +325,16 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   }, [bookingData]);
 
   // Modal xem trước ảnh mặt trước
-  const [previewImage, setPreviewImage] = useState<{ title: string; url: string } | null>(null);
   const [guestsError, setGuestsError] = useState<string | null>(null);
 
   // Thanh toán
 
   const [isProcessingPayment, setIsProcessingPayment] = useState(false);
+  const [voucherCode, setVoucherCode] = useState('');
+  const [voucherInfo, setVoucherInfo] = useState<{ code: string; title: string; discount_amount: number } | null>(null);
+  const [voucherError, setVoucherError] = useState<string | null>(null);
+  const [voucherBusy, setVoucherBusy] = useState(false);
+  const voucherAutoTried = useRef(false);
 
   // Hết hạn giữ phòng
   const [holdExpiredModal, setHoldExpiredModal] = useState(false);
@@ -339,9 +378,86 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
       setOtpError('Vui lòng nhập đủ 6 chữ số trong email xác thực mới nhất.');
       return;
     }
-    try { await customerService.verifyOtp(bookerEmail, 'booking', code); setBookingScope('lookup'); setEmailVerified(true); }
+    try {
+      const data = await customerService.verifyOtp(bookerEmail, 'booking', code);
+      const profile = data.customer;
+      if (profile) {
+        const placeholderName = profile.email?.split('@')[0];
+        if (!bookerName.trim() && profile.full_name && profile.full_name !== placeholderName) setBookerName(profile.full_name);
+        if (!bookerPhone.trim() && profile.phone) setBookerPhone(profile.phone);
+        if (profile.email) setBookerEmail(profile.email);
+      }
+      if (data.scope === 'account' && profile) setAccountProfile(profile);
+      else setAccountProfile(null);
+      setBookingScope(data.scope); setEmailVerified(true);
+    }
     catch (error) { setOtpError(customerError(error)); }
   };
+
+  const applyVoucherCode = async (rawCode?: string) => {
+    const code = (rawCode ?? voucherCode).trim().toUpperCase();
+    if (!code) { setVoucherError('Vui lòng nhập mã giảm giá.'); return; }
+    if (!draft.server_booking_id) { setVoucherError('Vui lòng hoàn tất thông tin đặt phòng trước khi áp dụng mã.'); return; }
+    setVoucherBusy(true); setVoucherError(null);
+    try {
+      const res = await customerService.applyBookingVoucher(draft.server_booking_id, code, bookingScope);
+      setVoucherInfo({
+        code: res.voucher?.code || code,
+        title: res.voucher?.title || code,
+        discount_amount: Number(res.discount_amount || 0),
+      });
+      setVoucherCode(res.voucher?.code || code);
+      setDraft(prev => {
+        const next: BookingDraft = {
+          ...prev,
+          total_price: Number(res.total_price),
+          remaining_amount: Number(res.total_price),
+          discount_amount: Number(res.discount_amount || 0),
+        };
+        onDraftChange?.(next);
+        return next;
+      });
+      sessionStorage.removeItem('pending_voucher_code');
+    } catch (error) { setVoucherError(customerError(error)); }
+    finally { setVoucherBusy(false); }
+  };
+
+  const removeVoucher = async () => {
+    if (!draft.server_booking_id) return;
+    setVoucherBusy(true); setVoucherError(null);
+    try {
+      const res = await customerService.removeBookingVoucher(draft.server_booking_id, bookingScope);
+      setVoucherInfo(null); setVoucherCode('');
+      setDraft(prev => {
+        const next: BookingDraft = {
+          ...prev,
+          total_price: Number(res.total_price),
+          remaining_amount: Number(res.total_price),
+          discount_amount: 0,
+        };
+        onDraftChange?.(next);
+        return next;
+      });
+    } catch (error) { setVoucherError(customerError(error)); }
+    finally { setVoucherBusy(false); }
+  };
+
+  useEffect(() => { voucherAutoTried.current = false; }, [draft.server_booking_id]);
+  useEffect(() => {
+    if (currentStage !== 'payment' || !draft.server_booking_id || voucherAutoTried.current) return;
+    const pending = sessionStorage.getItem('pending_voucher_code');
+    if (!pending) return;
+    voucherAutoTried.current = true;
+    setVoucherCode(pending);
+    void applyVoucherCode(pending);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentStage, draft.server_booking_id]);
+  useEffect(() => {
+    if (currentStage !== 'payment' || voucherInfo) return;
+    if (Number(draft.discount_amount) > 0) {
+      setVoucherInfo({ code: 'VOUCHER', title: 'Mã giảm giá đã áp dụng', discount_amount: Number(draft.discount_amount) });
+    }
+  }, [currentStage, draft.discount_amount, voucherInfo]);
 
   // Xác nhận thông tin người đặt
   const handleBookerSubmit = async (e: React.FormEvent) => {
@@ -388,69 +504,6 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
       setCurrentStage('guests'); window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (error) { setBookerError(customerError(error)); }
     finally { setSavingBooker(false); }
-  };
-
-  // Chỉ tải 1 ảnh mặt trước CCCD lên từ file, không chụp camera (Yêu cầu 5)
-  const handleUploadFrontDoc = (slotId: string, file: File | null) => {
-    if (!file) return;
-
-    const validTypes = ['image/jpeg', 'image/png', 'image/webp'];
-    if (!validTypes.includes(file.type)) {
-      alert('Định dạng tệp không được hỗ trợ. Vui lòng chọn tệp ảnh định dạng JPG, PNG hoặc WEBP.');
-      return;
-    }
-    if (file.size > 5 * 1024 * 1024) {
-      alert('Dung lượng tệp vượt quá 5MB. Vui lòng chọn ảnh có kích thước nhỏ hơn.');
-      return;
-    }
-
-    const mockUrl = URL.createObjectURL(file);
-
-    setSlots((prev) =>
-      prev.map((slot) => {
-        if (slot.id !== slotId) return slot;
-
-        const updated = {
-          ...slot,
-          doc_front_path: mockUrl,
-          slot_status: 'ocr_processing' as SlotStatus,
-        };
-
-        // Giả lập OCR quét dữ liệu trong 1.4s
-        setTimeout(() => {
-          setSlots((currentSlots) =>
-            currentSlots.map((s) => {
-              if (s.id !== slotId) return s;
-
-              if (s.retry_count >= 2) {
-                return {
-                  ...s,
-                  slot_status: 'pending_admin',
-                  ocr_confidence: 58,
-                  error_message: 'Hồ sơ chuyển sang trạng thái chờ admin duyệt thủ công.',
-                };
-              }
-
-              const mockNumbers = ['001201009876', '079203004561', '034200001234', '048202008899'];
-              const randomId = mockNumbers[s.slot_index % mockNumbers.length];
-
-              return {
-                ...s,
-                full_name: s.full_name || (s.is_booker ? bookerName : `Khách lưu trú ${s.slot_index}`),
-                date_of_birth: s.date_of_birth || (s.guest_type === 'adult' ? '1995-08-20' : '2014-05-10'),
-                id_number: s.id_number || randomId,
-                slot_status: 'ocr_done',
-                ocr_confidence: 96,
-                retry_count: s.retry_count + 1,
-                error_message: undefined,
-              };
-            })
-          );
-        }, 1400);
-
-        return updated;
-      })
-    );
   };
 
   // Cập nhật thông tin thủ công
@@ -546,10 +599,6 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
         alert('Khách từ 10 tuổi trở lên bắt buộc cần số CCCD hoặc Hộ chiếu.');
         return;
       }
-      if (!slot.doc_front_path) {
-        alert('Vui lòng tải lên ảnh mặt trước CCCD hoặc Hộ chiếu để hoàn tất xác thực.');
-        return;
-      }
     }
 
     setSlots((prev) =>
@@ -632,20 +681,34 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   const finalTotalAmount = draft.remaining_amount ?? draft.total_price;
 
   const [saveError, setSaveError] = useState('');
+  const [copiedField, setCopiedField] = useState<string | null>(null);
+
+  // Mã PIN mở cửa Smart Lock tạo ngẫu nhiên 6 số duy nhất theo từng mã đơn booking
+  const bookingPin = useMemo(() => generateBookingPin(draft.booking_code || draft.server_booking_id), [draft.booking_code, draft.server_booking_id]);
+
+  const copyToClipboard = (text: string, field: string) => {
+    navigator.clipboard.writeText(text);
+    setCopiedField(field);
+    setTimeout(() => setCopiedField(null), 2000);
+  };
+
   const handleFinishPayment = async () => {
     if (isProcessingPayment || !draft.server_booking_id) return;
     setIsProcessingPayment(true); setSaveError('');
+    const activeScope: CustomerScope = getCustomerToken('account')
+      ? 'account'
+      : (getCustomerToken(bookingScope) ? bookingScope : (getCustomerToken('lookup') ? 'lookup' : 'account'));
     try {
-      const result = await paymentService.create(draft.server_booking_id, bookingScope, useWallet);
+      const result = await paymentService.create(draft.server_booking_id, activeScope, useWallet);
       // A normal same-tab redirect keeps the guest's sessionStorage OTP session.
       const returnPath = `/tra-cuu/don/${draft.server_booking_id}`;
-      sessionStorage.setItem(`payment_scope_${draft.server_booking_id}`, bookingScope);
+      sessionStorage.setItem(`payment_scope_${draft.server_booking_id}`, activeScope);
       if (result.status === 'paid') { window.location.assign(returnPath + '?payment_return=1'); return; }
       if (!result.checkout_url) throw new Error('Missing checkout URL');
       const target = new URL(result.checkout_url);
       if (target.protocol !== 'https:' || !(target.hostname === 'pay.payos.vn' || target.hostname.endsWith('.payos.vn'))) throw new Error('Invalid checkout URL');
       // Back from PayOS goes to this exact saved booking, never a new reservation.
-      window.history.replaceState({ customerScope: bookingScope }, '', returnPath);
+      window.history.replaceState({ customerScope: activeScope }, '', returnPath);
       window.location.assign(target.href);
     } catch (error) { setSaveError(customerError(error)); }
     finally { setIsProcessingPayment(false); }
@@ -738,25 +801,8 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                     <span className="block mt-1">Thông tin liên hệ đã được điền từ tài khoản. Bạn không cần xác thực OTP lần nữa.</span>
                   </div>
                 ) : !draft.server_booking_id && (
-                  <div className="rounded-xl border border-[#E2DDD5] bg-[#F8F6F0] px-4 py-3 text-xs">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-[#1A1615] font-semibold">Đã có tài khoản? Đăng nhập để tự điền thông tin và bỏ qua OTP.</span>
-                      <button type="button" className="font-bold text-[#9E472A] underline" onClick={() => { setAccountLoginOpen(value => !value); setAccountError(null); }}>
-                        {accountLoginOpen ? 'Đóng đăng nhập' : 'Đăng nhập tài khoản'}
-                      </button>
-                    </div>
-                    {accountLoginOpen && (
-                      <form onSubmit={handleAccountLogin} className="mt-3 grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-2 items-end">
-                        <label className="font-semibold">Email tài khoản
-                          <input type="email" required autoComplete="username" value={accountEmail} onChange={event => setAccountEmail(event.target.value)} className="mt-1 w-full rounded-lg border border-[#D0C8BC] bg-white px-3 py-2" />
-                        </label>
-                        <label className="font-semibold">Mật khẩu
-                          <input type="password" required autoComplete="current-password" value={accountPassword} onChange={event => setAccountPassword(event.target.value)} className="mt-1 w-full rounded-lg border border-[#D0C8BC] bg-white px-3 py-2" />
-                        </label>
-                        <button type="submit" disabled={accountBusy} className="rounded-lg bg-[#9E472A] px-4 py-2 text-white font-bold disabled:opacity-50">{accountBusy ? 'Đang đăng nhập…' : 'Đăng nhập'}</button>
-                        {accountError && <p className="sm:col-span-3 text-[#A83232]" role="alert">{accountError}</p>}
-                      </form>
-                    )}
+                  <div className="rounded-xl border border-[#E2DDD5] bg-[#F8F6F0] px-4 py-3 text-xs text-[#1A1615]">
+                    <strong>Đã có tài khoản?</strong> Chỉ cần nhập đúng email và xác thực OTP. Hệ thống sẽ tự nhận diện tài khoản và điền sẵn thông tin đã lưu; không cần mật khẩu.
                   </div>
                 )}
 
@@ -835,32 +881,34 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                       {checkingAccount && <p className="text-[11px] text-[#736B63]">Đang kiểm tra phiên đăng nhập…</p>}
 
                       {otpSent && !emailVerified && (
-                        <div className="bg-[#F8F6F0] p-3 rounded-xl border border-[#D0C8BC] flex items-center justify-between gap-3 text-xs">
-                          <div>
-                            <span className="font-bold text-[#1A1615] block">Mã xác thực 6 số</span>
-                            <span className="text-[10px] text-[#736B63]">
-                              Đã yêu cầu gửi mã đến {bookerEmail}. Kiểm tra Hộp thư đến và Thư rác; mã có hiệu lực 5 phút.
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <input
-                              type="text"
-                              maxLength={6}
-                              value={otpCode}
-                              onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                              inputMode="numeric"
-                              autoComplete="one-time-code"
-                              aria-label="Mã xác thực 6 số từ email"
-                              placeholder="Nhập mã"
-                              className="w-24 text-center tracking-widest font-mono font-bold bg-white border border-[#D0C8BC] rounded-lg px-2 py-1.5 text-xs"
-                            />
-                            <button
-                              type="button"
-                              onClick={handleVerifyOtp}
-                              className="bg-[#2A694E] text-white px-3 py-1.5 rounded-lg font-bold hover:bg-[#1E4D39]"
-                            >
-                              Xác thực
-                            </button>
+                        <div className="bg-[#F8F6F0] p-3 rounded-xl border border-[#D0C8BC] space-y-2 text-xs">
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                            <div>
+                              <span className="font-bold text-[#1A1615] block">Mã xác thực OTP (6 chữ số)</span>
+                              <span className="text-[10px] text-[#736B63]">
+                                Hệ thống đã gửi mã OTP đến <strong>{bookerEmail}</strong>. Vui lòng kiểm tra Hộp thư đến (hoặc Thư rác/Spam). Mã có hiệu lực trong 5 phút.
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <input
+                                type="text"
+                                maxLength={6}
+                                value={otpCode}
+                                onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                                inputMode="numeric"
+                                autoComplete="one-time-code"
+                                aria-label="Mã xác thực 6 số từ email"
+                                placeholder="Nhập 6 số"
+                                className="w-28 text-center tracking-widest font-mono font-bold bg-white border border-[#D0C8BC] rounded-lg px-2 py-1.5 text-xs focus:ring-1 focus:ring-[#C85A32]"
+                              />
+                              <button
+                                type="button"
+                                onClick={handleVerifyOtp}
+                                className="bg-[#2A694E] text-white px-3 py-1.5 rounded-lg font-bold hover:bg-[#1E4D39] text-xs transition-colors cursor-pointer shrink-0"
+                              >
+                                Xác thực
+                              </button>
+                            </div>
                           </div>
                         </div>
                       )}
@@ -1144,7 +1192,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                                 Trẻ em dưới 10 tuổi (theo ngày nhận phòng)
                               </strong>
                               <span>
-                                Miễn tải ảnh giấy tờ CCCD và không tính vào sức chứa phòng. Chỉ cần nhập Họ tên và Ngày sinh của bé.
+                                Miễn nhập số CCCD và không tính vào sức chứa phòng. Chỉ cần nhập Họ tên và Ngày sinh của bé.
                               </span>
                             </div>
                             <span className="text-xs font-semibold text-[#2A694E] bg-[#EDF5F1] px-2.5 py-1 rounded-md shrink-0 whitespace-nowrap">
@@ -1161,86 +1209,12 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                                 Trẻ em từ 10 đến 15 tuổi (theo ngày nhận phòng)
                               </strong>
                               <span>
-                                Bắt buộc tải ảnh mặt trước CCCD/Hộ chiếu của bé; được <strong>miễn tính 1 khách</strong> vào sức chứa phòng.
+                                Bắt buộc nhập số CCCD/Hộ chiếu của bé; được <strong>miễn tính 1 khách</strong> vào sức chứa phòng.
                               </span>
                             </div>
                             <span className="text-[11px] font-semibold bg-white text-[#2452A6] border border-[#B6D0F8] px-2.5 py-1 rounded-md shrink-0 whitespace-nowrap">
                               Cần CCCD • Miễn sức chứa
                             </span>
-                          </div>
-                        )}
-
-                        {/* CHỈ TẢI 1 ẢNH MẶT TRƯỚC, KHÔNG CÓ MẶT SAU, KHÔNG CHỤP CAMERA (Yêu cầu 5) */}
-                        {isAdultOrRequiredDoc && (
-                          <div className="mb-4">
-                            <span className="text-xs font-bold text-[#1A1615] block mb-2">
-                              Tải ảnh mặt trước {slot.id_type === 'cccd' ? 'CCCD' : 'Hộ chiếu'}{' '}
-                              <span className="text-red-500">*</span>
-                            </span>
-
-                            {slot.doc_front_path ? (
-                              <div className="flex items-center gap-4 p-3 bg-[#F8F6F0] rounded-xl border border-[#E2DDD5]">
-                                <img
-                                  src={slot.doc_front_path}
-                                  alt="Mặt trước giấy tờ"
-                                  className="h-20 w-32 object-cover rounded-lg border border-[#D0C8BC]"
-                                />
-                                <div className="space-y-1.5 text-xs">
-                                  <div className="font-medium text-[#1A1615]">
-                                    Đã tải lên ảnh mặt trước thành công
-                                  </div>
-                                  <div className="flex items-center gap-3">
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        setPreviewImage({
-                                          title: `Ảnh mặt trước của thành viên ${index + 1}`,
-                                          url: slot.doc_front_path!,
-                                        })
-                                      }
-                                      className="text-[#9E472A] font-semibold hover:underline cursor-pointer"
-                                    >
-                                      Xem ảnh phóng to
-                                    </button>
-                                    <span className="text-[#D0C8BC]">•</span>
-                                    <label className="text-[#9E472A] font-semibold hover:underline cursor-pointer">
-                                      Chọn tệp ảnh khác từ máy
-                                      <input
-                                        type="file"
-                                        accept="image/jpeg,image/png,image/webp"
-                                        className="hidden"
-                                        onChange={(e) =>
-                                          handleUploadFrontDoc(
-                                            slot.id,
-                                            e.target.files?.[0] || null
-                                          )
-                                        }
-                                      />
-                                    </label>
-                                  </div>
-                                </div>
-                              </div>
-                            ) : (
-                              <label className="flex flex-col items-center justify-center p-6 bg-[#F8F6F0] rounded-xl border border-dashed border-[#D0C8BC] hover:border-[#9E472A] cursor-pointer transition-colors text-center">
-                                <span className="text-xs font-bold text-[#9E472A] block">
-                                  Nhấn để chọn tệp ảnh từ thiết bị
-                                </span>
-                                <span className="text-[11px] text-[#736B63] block mt-1">
-                                  Hỗ trợ JPG, PNG, WEBP (tối đa 5MB) — Chỉ tải 1 ảnh mặt trước
-                                </span>
-                                <input
-                                  type="file"
-                                  accept="image/jpeg,image/png,image/webp"
-                                  className="hidden"
-                                  onChange={(e) =>
-                                    handleUploadFrontDoc(
-                                      slot.id,
-                                      e.target.files?.[0] || null
-                                    )
-                                  }
-                                />
-                              </label>
-                            )}
                           </div>
                         )}
 
@@ -1362,56 +1336,254 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
             )}
 
             {/* ========================================================= */}
-            {/* PHƯƠNG THỨC THANH TOÁN (KHÔNG GHI BƯỚC 5) */}
+            {/* PHƯƠNG THỨC THANH TOÁN */}
             {/* ========================================================= */}
             {currentStage === 'payment' && (
               <div className="space-y-6">
                 <div className="bg-white p-6 sm:p-8 rounded-2xl border border-[#E2DDD5] shadow-xs space-y-6">
                   <div className="border-b border-[#EBE6DE] pb-4">
-                    <h2 className="text-lg font-serif font-bold text-[#1A1615]">
+                    <h2 className="text-xl font-serif font-bold text-[#1A1615]">
                       Chọn phương thức thanh toán
                     </h2>
                     <p className="text-xs text-[#736B63] mt-1">
-                      Dùng số dư hoàn tiền hoặc thanh toán phần còn lại qua PayOS
+                      Thanh toán bằng số dư ví tài khoản hoặc quét mã VietQR qua PayOS
                     </p>
                   </div>
 
-                  {walletAvailable > 0 && <label className="flex gap-3 rounded-xl border border-[#D7B9A9] bg-[#F8F6F0] p-4 text-sm">
-                    <input type="checkbox" checked={useWallet} disabled={isProcessingPayment || existingPayment} onChange={e => setUseWallet(e.target.checked)} />
-                    <span><strong>Dùng số dư hoàn tiền</strong><br />Có thể dùng {Math.min(walletAvailable, finalTotalAmount).toLocaleString('vi-VN')}đ. Còn trả qua PayOS: {(finalTotalAmount - (useWallet ? Math.min(walletAvailable, finalTotalAmount) : 0)).toLocaleString('vi-VN')}đ.</span>
-                  </label>}
-                  {existingPayment && <p className="text-xs text-[#736B63]">Đơn đã có mã thanh toán đang chờ. Phần số dư được giữ cho mã này và không thể đổi đến khi mã hết hiệu lực.</p>}
+                  {/* PHƯƠNG THỨC 1: SỐ DƯ VÍ TÀI KHOẢN (ĐỒI BÔNG GÒN CREDITS) */}
+                  <div className={`rounded-2xl border-2 p-5 shadow-xs space-y-3 transition-colors ${
+                    walletAvailable > 0
+                      ? 'border-[#C4572E]/40 bg-[#FAF5EE]'
+                      : 'border-[#EAE5DD] bg-[#FAF8F5]'
+                  }`}>
+                    <div className="flex items-start justify-between gap-3">
+                      <label className={`flex items-start gap-3 select-none ${walletAvailable > 0 ? 'cursor-pointer' : 'cursor-not-allowed opacity-85'}`}>
+                        <input
+                          type="checkbox"
+                          checked={useWallet && walletAvailable > 0}
+                          disabled={isProcessingPayment || existingPayment || walletAvailable === 0}
+                          onChange={(e) => setUseWallet(e.target.checked)}
+                          className="mt-1 w-5 h-5 accent-[#C4572E] rounded cursor-pointer disabled:cursor-not-allowed"
+                        />
+                        <div>
+                          <span className="text-sm font-bold text-[#241C18] block">
+                            Thanh toán bằng số dư ví thành viên (Đồi Bông Gòn Credits)
+                          </span>
+                          <span className="text-xs text-[#71675E]">
+                            Số dư khả dụng: <strong className={walletAvailable > 0 ? 'text-[#C4572E]' : 'text-[#8C7A70]'}>{walletAvailable.toLocaleString('vi-VN')}đ</strong>
+                          </span>
+                        </div>
+                      </label>
+                      <span className={`text-xs font-bold px-2.5 py-1 rounded-full ${
+                        walletAvailable > 0
+                          ? 'bg-[#E8DACB] text-[#5C3D2E]'
+                          : 'bg-[#EDE8E1] text-[#71675E]'
+                      }`}>
+                        {walletAvailable > 0 ? 'Ví hoàn tiền' : 'Số dư: 0đ'}
+                      </span>
+                    </div>
 
-                  {useWallet && walletAvailable >= finalTotalAmount ? <p className="rounded-xl border border-[#D7B9A9] bg-[#FBF5EF] p-5 text-sm">Số dư đủ thanh toán toàn bộ đơn. Bạn không cần chuyển khoản qua PayOS.</p> : <div className="rounded-xl border border-[#D7B9A9] bg-[#FBF5EF] p-5 space-y-3">
-                    <div className="flex items-center justify-between gap-3"><h3 className="font-semibold">Chuyển khoản ngân hàng qua PayOS</h3><span className="text-xs text-[#9E472A]">VietQR</span></div>
-                    <p className="text-sm text-[#736B63]">Bạn sẽ được chuyển đến trang PayOS để quét mã QR hoặc mở ứng dụng ngân hàng. Mã thanh toán gắn với đúng đơn {draft.booking_code}.</p>
-                    <div className="border-t border-[#E2DDD5] pt-3 flex justify-between gap-3"><span>Còn trả qua PayOS</span><strong className="text-xl text-[#9E472A]">{(finalTotalAmount - (useWallet ? Math.min(walletAvailable, finalTotalAmount) : 0)).toLocaleString('vi-VN')}đ</strong></div>
-                    <p className="text-xs text-[#736B63]">Chỉ chuyển tiền theo mã QR trên PayOS. Hệ thống tự kiểm tra giao dịch trước khi xác nhận đơn.</p>
-                  </div>}
-                  {saveError && <p role="alert" className="text-sm text-red-700">{saveError}</p>}
-                  <p className="text-xs text-[#736B63]">Thông tin đã được lưu. Nếu chưa thanh toán, bạn có thể mở lại đơn tại Tra cứu trong thời gian giữ chỗ. Số tiền thanh toán được lấy từ đơn đã lưu trên máy chủ.</p>
-                  {/* Lưu đơn thực tế, không tự đánh dấu thanh toán thành công. */}
+                    {walletAvailable > 0 && useWallet && (
+                      <div className="pt-3 border-t border-[#E8DACB] flex flex-col gap-1 text-xs text-[#5C3D2E]">
+                        <div className="flex justify-between">
+                          <span>Khấu trừ từ số dư ví:</span>
+                          <strong className="text-[#C4572E]">-{Math.min(walletAvailable, finalTotalAmount).toLocaleString('vi-VN')}đ</strong>
+                        </div>
+                        {finalTotalAmount <= walletAvailable ? (
+                          <p className="text-[11px] text-[#2A694E] font-medium mt-1">
+                            ✓ Số dư ví đủ thanh toán 100% đơn đặt phòng này. Bạn không cần thanh toán thêm qua PayOS.
+                          </p>
+                        ) : (
+                          <p className="text-[11px] text-[#8C5D38] mt-1">
+                            Số dư ví sẽ được khấu trừ ({walletAvailable.toLocaleString('vi-VN')}đ), số tiền còn thiếu ({(finalTotalAmount - walletAvailable).toLocaleString('vi-VN')}đ) sẽ được thanh toán tiếp tục qua cổng PayOS.
+                          </p>
+                        )}
+                      </div>
+                    )}
+
+                    {walletAvailable === 0 && (
+                      <p className="text-[11px] text-[#8C7A70] italic pt-1 border-t border-[#EAE5DD]">
+                        💡 Số dư ví hiện tại là 0đ. Khi bạn có phát sinh hoàn tiền hoặc hủy phòng theo chính sách tích lũy, số dư sẽ tự động lưu vào ví để bạn thanh toán cho các lần đặt phòng kế tiếp.
+                      </p>
+                    )}
+                  </div>
+
+                  {/* PHƯƠNG THỨC 2: CHUYỂN KHOẢN NGÂN HÀNG QUA PAYOS */}
+                  <div className="space-y-4">
+                    <div className="p-5 sm:p-6 rounded-2xl border border-[#9E472A] bg-[#FCF8F5] ring-1 ring-[#9E472A] shadow-xs">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-3">
+                          <input
+                            type="radio"
+                            name="payment_method"
+                            checked={true}
+                            readOnly
+                            className="accent-[#9E472A] w-4 h-4 cursor-pointer"
+                          />
+                          <div>
+                            <span className="text-sm font-bold text-[#1A1615] block">
+                              Chuyển khoản ngân hàng qua PayOS (VietQR)
+                            </span>
+                            <span className="text-xs text-[#736B63]">
+                              {useWallet && finalTotalAmount <= walletAvailable
+                                ? 'Đơn hàng đã được thanh toán đủ 100% bằng số dư ví. Không cần chuyển khoản qua PayOS.'
+                                : `Bạn sẽ được chuyển đến trang PayOS để quét mã QR hoặc mở ứng dụng ngân hàng. Mã thanh toán gắn với đúng đơn #${draft.booking_code}.`}
+                            </span>
+                          </div>
+                        </div>
+                        <span className="text-xs font-mono font-bold text-[#9E472A] bg-white px-2.5 py-1 rounded-md border border-[#E2DDD5]">
+                          VietQR / PayOS
+                        </span>
+                      </div>
+
+                      <div className="mt-4 pt-4 border-t border-[#E8DFD1] flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                        <span className="text-[#736B63]">Số tiền thanh toán qua PayOS:</span>
+                        <strong className="text-lg font-bold font-serif text-[#9E472A]">
+                          {(finalTotalAmount - (useWallet ? Math.min(walletAvailable, finalTotalAmount) : 0)).toLocaleString('vi-VN')}đ
+                        </strong>
+                      </div>
+                      <p className="text-[11px] text-[#736B63] italic mt-2">
+                        💡 Hệ thống PayOS tự động xác thực giao dịch trong 3-5 giây và cấp mã mở cửa ngay lập tức.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl border border-[#E2DDD5] bg-[#FAF8F5] p-4 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-bold text-[#1A1615]">Mã giảm giá</span>
+                      {voucherInfo && (
+                        <span className="text-xs font-semibold text-[#2A694E]">
+                          Đã áp dụng {voucherInfo.code}
+                        </span>
+                      )}
+                    </div>
+                    {voucherInfo ? (
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="text-xs text-[#736B63]">
+                          {voucherInfo.title} · giảm <strong className="text-[#9E472A]">{voucherInfo.discount_amount.toLocaleString('vi-VN')}đ</strong>
+                        </span>
+                        <Button variant="ghost" size="sm" type="button" onClick={removeVoucher} disabled={voucherBusy}>
+                          Bỏ mã
+                        </Button>
+                      </div>
+                    ) : (
+                      <div className="flex flex-col sm:flex-row gap-2">
+                        <input
+                          type="text"
+                          value={voucherCode}
+                          onChange={(e) => { setVoucherCode(e.target.value.toUpperCase()); setVoucherError(null); }}
+                          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void applyVoucherCode(); } }}
+                          placeholder="Nhập mã, ví dụ WELCOME10"
+                          disabled={voucherBusy || isProcessingPayment}
+                          className="flex-1 min-w-0 rounded-xl border border-[#DCD6CC] bg-white px-3 py-2 text-sm text-[#1A1615] outline-none focus:border-[#9E472A] font-mono"
+                        />
+                        <Button variant="outline" size="sm" type="button" onClick={() => void applyVoucherCode()} disabled={voucherBusy || !voucherCode.trim()}>
+                          {voucherBusy ? 'Đang áp dụng…' : 'Áp dụng'}
+                        </Button>
+                      </div>
+                    )}
+                    {voucherError && (
+                      <p role="alert" className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg p-2">
+                        {voucherError}
+                      </p>
+                    )}
+                    {!voucherInfo && (
+                      <p className="text-[11px] text-[#8C7A70]">
+                        Mã hợp lệ sẽ được kiểm tra lại theo thời hạn, lượt dùng và giá trị đơn tối thiểu.
+                      </p>
+                    )}
+                  </div>
+
+                  {saveError && <p role="alert" className="text-sm text-red-700 bg-red-50 p-3 rounded-xl border border-red-200">{saveError}</p>}
+
+                  {/* NÚT THAO TÁC THANH TOÁN */}
                   <div className="pt-4 flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-between gap-3 border-t border-[#EBE6DE]">
                     <Button variant="ghost" type="button" onClick={() => setCurrentStage('guests')}>
                       ← Thông tin khách
                     </Button>
+
                     <Button
                       variant="primary"
                       type="button"
                       disabled={isProcessingPayment}
                       onClick={handleFinishPayment}
-                      className="font-semibold"
+                      className="font-bold py-3 px-8 shadow-md text-sm"
                     >
                       {isProcessingPayment ? (
                         <span className="flex items-center gap-2">
                           <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
-                          Đang mở PayOS…
+                          Đang xử lý thanh toán…
                         </span>
+                      ) : useWallet && finalTotalAmount <= walletAvailable ? (
+                        'Xác nhận thanh toán 100% bằng Ví Đồi Bông Gòn →'
+                      ) : useWallet && walletAvailable > 0 ? (
+                        `Dùng ví & Thanh toán ${(finalTotalAmount - walletAvailable).toLocaleString('vi-VN')}đ qua PayOS →`
                       ) : (
-                        useWallet && walletAvailable >= finalTotalAmount ? 'Thanh toán bằng số dư →' : 'Thanh toán qua PayOS →'
+                        'Thanh toán qua PayOS →'
                       )}
                     </Button>
                   </div>
+                </div>
+              </div>
+            )}
+
+            {/* ========================================================= */}
+            {/* GIAI ĐOẠN ĐẶT PHÒNG & KÍCH HOẠT MÃ PIN THÀNH CÔNG */}
+            {/* ========================================================= */}
+            {currentStage === 'confirmed' && (
+              <div className="bg-white p-6 sm:p-10 rounded-3xl border border-[#E2DDD5] shadow-lg text-center space-y-6 animate-in fade-in zoom-in-95 duration-300">
+                <div className="w-16 h-16 bg-emerald-100 text-emerald-700 rounded-full flex items-center justify-center mx-auto text-3xl font-bold shadow-xs">
+                  ✓
+                </div>
+
+                <div>
+                  <span className="inline-block px-3 py-1 bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-bold rounded-full mb-2">
+                    Thanh Toán &amp; Đặt Phòng Thành Công
+                  </span>
+                  <h1 className="text-2xl sm:text-3xl font-serif font-bold text-[#1A1615]">
+                    Đặt Phòng &amp; Kích Hoạt Mã PIN Thành Công!
+                  </h1>
+                  <p className="text-xs sm:text-sm text-[#736B63] mt-2">
+                    Mã đơn hàng: <strong className="font-mono text-[#9E472A]">#{draft.booking_code}</strong> • {draft.apartment_name}
+                  </p>
+                </div>
+
+                {/* HỘP HIỂN THỊ MÃ PIN SMART LOCK MỞ CỬA TTLOCK */}
+                <div className="bg-[#241812] text-white p-6 sm:p-8 rounded-2xl shadow-inner space-y-3 max-w-lg mx-auto">
+                  <span className="text-xs font-bold text-[#F4BE9B] uppercase tracking-widest block">
+                    MÃ PIN SMART LOCK MỞ CỬA CỦA BẠN (CÓ HIỆU LỰC TỪ 14:00)
+                  </span>
+                  <div className="flex items-center justify-center gap-2 sm:gap-3 text-3xl sm:text-4xl font-mono font-bold text-[#F4BE9B] tracking-widest my-3">
+                    {bookingPin.split('').map((digit: string, i: number) => (
+                      <span key={i} className="bg-white/10 px-3.5 py-2 rounded-xl">{digit}</span>
+                    ))}
+                  </div>
+                  <p className="text-xs text-white/80">
+                    Cách mở cửa: Chạm lòng bàn tay bật sáng bàn phím ➔ Nhập <strong className="text-white">{bookingPin}</strong> ➔ Nhấn phím <strong className="text-white">#</strong>
+                  </p>
+                </div>
+
+                <div className="bg-[#FAF8F5] p-4 rounded-xl border border-[#E8DFD1] text-xs text-[#5C534B] text-left space-y-1.5 max-w-lg mx-auto">
+                  <p>📩 Mã PIN và hướng dẫn nhận phòng đã được gửi tự động qua email <strong>{bookerEmail || 'của bạn'}</strong>.</p>
+                  <p>🕒 Nhận phòng: <strong>14:00 ngày {draft.check_in_date.split('-').reverse().join('/')}</strong> | Trả phòng: <strong>12:00 ngày {draft.check_out_date.split('-').reverse().join('/')}</strong></p>
+                  <p>📞 Hotline quản gia 24/7 giải đáp trực tiếp: <strong>0908.888.888</strong></p>
+                </div>
+
+                <div className="pt-4 flex flex-col sm:flex-row items-center justify-center gap-3">
+                  <Button
+                    variant="primary"
+                    type="button"
+                    onClick={onCompleteBooking || onGoBack}
+                    className="w-full sm:w-auto px-8 font-bold"
+                  >
+                    Về Trang Chủ
+                  </Button>
+                  <a
+                    href={`/tra-cuu/don/${draft.server_booking_id || ''}`}
+                    className="w-full sm:w-auto px-6 py-2.5 rounded-xl border border-[#D0C8BC] text-xs font-semibold text-[#1A1615] hover:bg-[#FAF8F5] transition-colors"
+                  >
+                    Xem chi tiết đơn tại Tra cứu →
+                  </a>
                 </div>
               </div>
             )}
@@ -1447,7 +1619,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                           {br.count} phòng • Sức chứa {br.max_occupancy} khách{br.has_extra_bed ? ' · Có nệm phụ' : ''}
                         </span>
                         <span className="text-[11px] text-[#9E472A] font-semibold block">
-                          {Math.round(br.price * br.count * draft.nights + (br.has_extra_bed ? 150000 * draft.nights : 0)).toLocaleString('vi-VN')}đ
+                          {Math.round(br.price * br.count * draft.nights + (br.has_extra_bed ? EXTRA_BED_PRICE_PER_NIGHT * draft.nights : 0)).toLocaleString('vi-VN')}đ
                         </span>
                       </div>
                     </div>
@@ -1481,62 +1653,82 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                 </div>
               </div>
 
-              {/* Chi tiết từng đêm */}
-              <div className="space-y-2 text-xs border-t border-[#EBE6DE] pt-3">
-                <span className="font-bold text-[#1A1615] text-[11px] uppercase block mb-1">
-                  Chi tiết giá ({draft.num_rooms} phòng):
-                </span>
-                {draft.price_breakdown.map((item, idx) => (
-                  <div key={idx} className="flex justify-between text-[#736B63]">
-                    <span>
-                      Đêm {idx + 1} ({item.date}):
+              {/* Chi tiết từng đêm theo form chuẩn */}
+              {(() => {
+                const nightsCount = Math.max(1, draft.nights || 1);
+                const nightlyRoomPrice = Math.round((draft.room_subtotal || draft.total_price) / nightsCount);
+                const dayNames = ['Chủ Nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
+                const nightsList = Array.from({ length: nightsCount }, (_, idx) => {
+                  const d = new Date(new Date(draft.check_in_date).getTime() + idx * 86400000);
+                  const dayName = isNaN(d.getTime()) ? `Đêm ${idx + 1}` : dayNames[d.getDay()];
+                  const dateFormatted = isNaN(d.getTime()) ? '' : `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
+                  return {
+                    label: `Đêm ${idx + 1} · ${dayName} ${dateFormatted}`.trim(),
+                    price: nightlyRoomPrice
+                  };
+                });
+                const roomTotalAllNights = nightlyRoomPrice * nightsCount;
+                const vatAmount = Math.round(finalTotalAmount * 10 / 110);
+
+                return (
+                  <div className="space-y-2.5 text-xs border-t border-[#EBE6DE] pt-4 font-mono">
+                    <span className="font-bold text-[#1A1615] text-[12px] block mb-2 font-sans">
+                      Chi tiết giá · {draft.num_rooms} phòng · {nightsCount} đêm
                     </span>
-                    <span>{Math.round(item.finalPricePerRoom * draft.num_rooms + (draft.extra_bed_fee || 0) / (draft.nights || 1)).toLocaleString('vi-VN')}đ</span>
+
+                    {/* Từng đêm */}
+                    {nightsList.map((night, idx) => (
+                      <div key={idx} className="flex justify-between text-[#443E38] py-0.5">
+                        <span>{night.label}</span>
+                        <span className="font-semibold text-[#1A1615]">{night.price.toLocaleString('vi-VN')}đ</span>
+                      </div>
+                    ))}
+
+                    {/* Tiền phòng tổng số đêm */}
+                    <div className="flex justify-between font-bold text-[#1A1615] pt-1 border-t border-stone-200">
+                      <span>Tiền phòng ({nightsCount} đêm)</span>
+                      <span>{roomTotalAllNights.toLocaleString('vi-VN')}đ</span>
+                    </div>
+
+                    {/* Voucher nếu có */}
+                    {draft.discount_amount > 0 && (
+                      <div className="flex justify-between text-[#9E472A] font-semibold">
+                        <span>Voucher ưu đãi</span>
+                        <span>−{draft.discount_amount.toLocaleString('vi-VN')}đ</span>
+                      </div>
+                    )}
+
+                    {/* Đường phân cách */}
+                    <div className="border-t border-dashed border-[#B8B0A2] my-2"></div>
+
+                    {/* Tổng thanh toán */}
+                    <div className="flex justify-between items-baseline text-sm font-bold text-[#1A1615] pt-1">
+                      <span className="font-sans text-base">Tổng thanh toán</span>
+                      <span className="text-xl font-serif text-[#9E472A]">
+                        {finalTotalAmount.toLocaleString('vi-VN')}đ
+                      </span>
+                    </div>
+
+                    {/* Dòng VAT */}
+                    <div className="flex justify-between text-[11px] text-[#736B63] italic">
+                      <span className="pl-2">Đã gồm VAT 10%</span>
+                      <span>{vatAmount.toLocaleString('vi-VN')}đ</span>
+                    </div>
+
+                    {(draft.paid_amount || 0) > 0 && (
+                      <div className="flex justify-between text-[#2A694E] font-semibold pt-1 border-t">
+                        <span>Đã nhận thanh toán</span>
+                        <span>{draft.paid_amount!.toLocaleString('vi-VN')}đ</span>
+                      </div>
+                    )}
                   </div>
-                ))}
-
-                {draft.discount_amount > 0 && <div className="flex justify-between text-[#9E472A]"><span>Ưu đãi đã áp dụng</span><span>-{draft.discount_amount.toLocaleString('vi-VN')}đ</span></div>}
-                {(draft.paid_amount || 0) > 0 && <div className="flex justify-between text-[#2A694E]"><span>Đã nhận thanh toán</span><span>{draft.paid_amount!.toLocaleString('vi-VN')}đ</span></div>}
-              </div>
-
-              {/* Tổng cộng */}
-              <div className="bg-[#F8F6F0] p-4 rounded-xl border border-[#D0C8BC] flex items-center justify-between">
-                <div>
-                  <span className="text-xs font-bold text-[#1A1615] block">Còn cần thanh toán:</span>
-                  <span className="text-[10px] text-[#736B63]">Đã bao gồm VAT & lựa chọn của bạn</span>
-                </div>
-                <span className="text-xl font-serif font-bold text-[#9E472A]">
-                  {finalTotalAmount.toLocaleString('vi-VN')}đ
-                </span>
-              </div>
+                );
+              })()}
 
             </div>
           </div>
         </div>
       </div>
-
-      {/* MODAL XEM TRƯỚC ẢNH PHÓNG TO */}
-      {previewImage && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-6 space-y-4 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-[#EBE6DE] pb-2">
-              <span className="font-bold text-sm text-[#1A1615]">{previewImage.title}</span>
-              <button
-                type="button"
-                onClick={() => setPreviewImage(null)}
-                className="text-gray-500 hover:text-black font-bold p-1 cursor-pointer"
-              >
-                ✕
-              </button>
-            </div>
-            <img
-              src={previewImage.url}
-              alt="Ảnh phóng to"
-              className="w-full max-h-96 object-contain rounded-lg"
-            />
-          </div>
-        </div>
-      )}
 
       {/* MODAL HẾT HẠN GIỮ CHỖ */}
       {holdExpiredModal && (

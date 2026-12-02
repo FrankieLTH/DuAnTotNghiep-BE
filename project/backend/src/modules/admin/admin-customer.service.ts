@@ -7,9 +7,12 @@ import {
 import { DataSource } from 'typeorm';
 import { AuditLogService } from './audit-log.service';
 import { StaffContext } from '../../common/config/permissions.config';
+import { bangkokDateString, isBangkokDateOnly } from '../../common/utils/bangkok-date';
 
-// Match account authentication: a non-empty password hash and verified email.
-const ACCOUNT_TYPE_SQL = `CASE WHEN c.password_hash IS NOT NULL AND c.password_hash <> '' AND c.email_verified_at IS NOT NULL THEN 'REGISTERED' ELSE 'GUEST_UNACTIVATED' END`;
+// Passwordless accounts are activated when the customer_created_at marker is set
+// and the email has been verified by OTP.
+const ACCOUNT_TYPE_SQL = `CASE WHEN c.account_created_at IS NOT NULL AND c.email_verified_at IS NOT NULL THEN 'REGISTERED' ELSE 'GUEST_UNACTIVATED' END`;
+const dateOnly = (value: any): string | null => value ? bangkokDateString(new Date(value)) : null;
 
 export interface CreateCustomerDto {
   full_name: string;
@@ -21,6 +24,9 @@ export interface UpdateCustomerDto {
   full_name?: string;
   email?: string;
   phone?: string;
+  date_of_birth?: string | null;
+  id_type?: 'cccd' | 'passport' | null;
+  id_number?: string | null;
 }
 
 @Injectable()
@@ -80,6 +86,9 @@ export class AdminCustomerService {
         c.full_name,
         c.email,
         c.phone,
+        c.date_of_birth,
+        c.id_type,
+        c.id_number,
         c.account_created_at,
         c.email_verified_at,
         ${ACCOUNT_TYPE_SQL} AS account_type,
@@ -104,6 +113,9 @@ export class AdminCustomerService {
         full_name: r.full_name,
         email: r.email,
         phone: r.phone,
+        date_of_birth: dateOnly(r.date_of_birth),
+        id_type: r.id_type || null,
+        id_number: r.id_number || null,
         account_type: r.account_type,
         account_created_at: r.account_created_at,
         email_verified_at: r.email_verified_at,
@@ -126,6 +138,7 @@ export class AdminCustomerService {
   async getCustomerById(customerId: number) {
     const [customer] = await this.dataSource.query(
       `SELECT c.customer_id AS id, c.full_name, c.email, c.phone, c.is_blocked, c.is_hidden,
+              c.date_of_birth, c.id_type, c.id_number,
               c.created_at, c.updated_at, c.account_created_at, c.email_verified_at,
               ${ACCOUNT_TYPE_SQL} AS account_type
        FROM CUSTOMER c WHERE c.customer_id = ?`,
@@ -137,6 +150,7 @@ export class AdminCustomerService {
 
     return {
       ...customer,
+      date_of_birth: dateOnly(customer.date_of_birth),
       is_blocked: Boolean(customer.is_blocked),
       is_hidden: Boolean(customer.is_hidden),
     };
@@ -190,14 +204,22 @@ export class AdminCustomerService {
    */
   async updateCustomer(customerId: number, dto: UpdateCustomerDto, actor: string) {
     const [customer] = await this.dataSource.query(
-      `SELECT * FROM CUSTOMER WHERE customer_id = ?`,
+      `SELECT customer_id AS id, full_name, email, phone, date_of_birth, id_type, id_number,
+              is_blocked, is_hidden, account_created_at, email_verified_at
+         FROM CUSTOMER WHERE customer_id = ?`,
       [customerId],
     );
     if (!customer) {
       throw new NotFoundException(`Không tìm thấy khách hàng #${customerId}`);
     }
 
-    const emailClean = dto.email ? dto.email.trim().toLowerCase() : customer.email;
+    const fullName = dto.full_name !== undefined ? String(dto.full_name).trim() : customer.full_name;
+    if (!fullName) throw new BadRequestException('Họ tên khách hàng là bắt buộc.');
+
+    const emailClean = dto.email ? String(dto.email).trim().toLowerCase() : customer.email;
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailClean)) {
+      throw new BadRequestException('Email khách hàng không đúng định dạng.');
+    }
 
     // Kiểm tra email trùng
     if (dto.email && emailClean !== customer.email) {
@@ -210,15 +232,50 @@ export class AdminCustomerService {
       }
     }
 
+    const phone = dto.phone !== undefined ? (String(dto.phone).trim() || null) : customer.phone;
+    if (phone && !/^(?:0|\+84)\d{9}$/.test(phone.replace(/[\s.-]/g, ''))) {
+      throw new BadRequestException('Số điện thoại phải bắt đầu bằng 0 hoặc +84 và có 10 chữ số.');
+    }
+
+    let dateOfBirth = customer.date_of_birth ? String(customer.date_of_birth).slice(0, 10) : null;
+    if (dto.date_of_birth !== undefined) {
+      dateOfBirth = dto.date_of_birth ? String(dto.date_of_birth).trim() : null;
+      if (dateOfBirth) {
+        if (!isBangkokDateOnly(dateOfBirth)) throw new BadRequestException('Ngày sinh không hợp lệ.');
+        if (dateOfBirth > bangkokDateString(new Date())) throw new BadRequestException('Ngày sinh không thể ở tương lai.');
+      }
+    }
+
+    let idType = customer.id_type || null;
+    let idNumber = customer.id_number || null;
+    if (dto.id_type !== undefined || dto.id_number !== undefined) {
+      idType = dto.id_type || null;
+      idNumber = dto.id_number ? String(dto.id_number).trim() : null;
+      if (!!idType !== !!idNumber) {
+        throw new BadRequestException('Vui lòng nhập đủ loại và số giấy tờ, hoặc để trống cả hai.');
+      }
+      if (idType === 'cccd' && idNumber && !/^(?:\d{9}|\d{12})$/.test(idNumber)) {
+        throw new BadRequestException('Số CCCD phải gồm 9 hoặc 12 chữ số.');
+      }
+      if (idType === 'passport' && idNumber && !/^[A-Za-z0-9]{6,15}$/.test(idNumber)) {
+        throw new BadRequestException('Số hộ chiếu phải gồm 6–15 chữ cái hoặc chữ số.');
+      }
+    }
+
     const updated = {
-      full_name: dto.full_name !== undefined ? dto.full_name.trim() : customer.full_name,
+      full_name: fullName,
       email: emailClean,
-      phone: dto.phone !== undefined ? dto.phone.trim() : customer.phone,
+      phone,
+      date_of_birth: dateOfBirth,
+      id_type: idType,
+      id_number: idNumber,
     };
 
     await this.dataSource.query(
-      `UPDATE CUSTOMER SET full_name = ?, email = ?, phone = ?, updated_at = NOW() WHERE customer_id = ?`,
-      [updated.full_name, updated.email, updated.phone, customerId],
+      `UPDATE CUSTOMER
+          SET full_name = ?, email = ?, phone = ?, date_of_birth = ?, id_type = ?, id_number = ?, updated_at = NOW()
+        WHERE customer_id = ?`,
+      [updated.full_name, updated.email, updated.phone, updated.date_of_birth, updated.id_type, updated.id_number, customerId],
     );
 
     await this.auditLogService.log({
@@ -235,7 +292,8 @@ export class AdminCustomerService {
 
   /**
    * 5. ẨN / HIỆN KHÁCH HÀNG (is_hidden)
-   * - Ẩn chỉ để gọn danh sách, không ảnh hưởng đơn đang chạy
+   * - Ẩn là lưu trữ mềm: không cho đăng nhập/tra cứu mới, nhưng giữ toàn bộ booking,
+   *   thanh toán và audit log. Không xóa cứng dữ liệu khách hàng.
    */
   async toggleHideCustomer(customerId: number, isHidden: boolean, actor: string) {
     const [customer] = await this.dataSource.query(
@@ -311,7 +369,10 @@ export class AdminCustomerService {
    */
   async getCustomerBookingHistory(customerId: number, staff: StaffContext) {
     const [customer] = await this.dataSource.query(
-      `SELECT customer_id AS id, full_name, email, phone FROM CUSTOMER WHERE customer_id = ?`,
+      `SELECT customer_id AS id, full_name, email, phone, date_of_birth, id_type, id_number,
+              is_blocked, is_hidden, account_created_at, email_verified_at,
+              ${ACCOUNT_TYPE_SQL} AS account_type
+         FROM CUSTOMER c WHERE c.customer_id = ?`,
       [customerId],
     );
     if (!customer) {
@@ -328,7 +389,7 @@ export class AdminCustomerService {
         b.booking_status,
         b.booked_start_time,
         b.booked_end_time,
-        b.total_amount,
+        b.total_price AS total_amount,
         b.created_at,
         GROUP_CONCAT(DISTINCT rt.name SEPARATOR ', ') AS room_type_names,
         GROUP_CONCAT(DISTINCT r.room_number SEPARATOR ', ') AS room_numbers
@@ -352,7 +413,7 @@ export class AdminCustomerService {
     const bookings = await this.dataSource.query(sql, params);
 
     return {
-      customer,
+      customer: { ...customer, date_of_birth: dateOnly(customer.date_of_birth) },
       bookings: bookings.map((b: any) => ({
         id: b.id,
         booking_code: b.booking_code,

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   TableContainer,
   TableHeader,
@@ -11,6 +11,7 @@ import {
 } from '../AdminUI';
 import { IconSearch, IconAudit, IconFilter } from '../AdminIcons';
 import { AdminUser } from '../AdminLayout';
+import { adminBackofficeService } from '../../../services/adminBackofficeService';
 
 export interface AuditLogItem {
   id: number;
@@ -27,13 +28,11 @@ export interface AuditLogItem {
 
 interface AuditLogsScreenProps {
   currentUser: AdminUser;
-  logs: AuditLogItem[];
   onShowToast: (msg: string, type?: 'success' | 'error' | 'warning' | 'info') => void;
 }
 
 export const AuditLogsScreen: React.FC<AuditLogsScreenProps> = ({
   currentUser,
-  logs,
   onShowToast,
 }) => {
   // If user is not admin, show Unauthorized view
@@ -55,10 +54,25 @@ export const AuditLogsScreen: React.FC<AuditLogsScreenProps> = ({
   const [filterActor, setFilterActor] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [currentPage, setCurrentPage] = useState<number>(1);
+  const [serverLogs, setServerLogs] = useState<AuditLogItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const pageSize = 10;
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    adminBackofficeService.listAuditLogs()
+      .then((rows) => { if (active) setServerLogs(rows); })
+      .catch((error) => { if (active) setLoadError(error?.response?.data?.message || 'Không tải được nhật ký thao tác.'); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, []);
+  const sourceLogs = serverLogs;
+  const actionOptions = Array.from(new Set(sourceLogs.map((item) => item.actionCode))).filter(Boolean);
+  const actorOptions = Array.from(new Set(sourceLogs.map((item) => item.actorName))).filter(Boolean);
 
   // Filter logs
-  const filteredLogs = logs.filter((log) => {
+  const filteredLogs = sourceLogs.filter((log) => {
     if (filterAction !== 'all' && log.actionCode !== filterAction) return false;
     if (filterActor !== 'all' && !log.actorName.includes(filterActor)) return false;
     if (searchQuery.trim()) {
@@ -92,12 +106,7 @@ export const AuditLogsScreen: React.FC<AuditLogsScreenProps> = ({
             className="h-9 px-3 bg-[#FAF9F7] text-xs font-medium text-[#1C1917] border border-[#DDD7CE] rounded-[6px] focus:outline-none focus:ring-1 focus:ring-[#B4532A]"
           >
             <option value="all">Tất cả hành động</option>
-            <option value="XEM_MA_PIN">Xem mã PIN</option>
-            <option value="HUY_BOOKING">Hủy booking</option>
-            <option value="DUYET_HOAN_TIEN">Duyệt hoàn tiền</option>
-            <option value="THU_HOI_MA_PIN">Thu hồi mã PIN</option>
-            <option value="KHOA_TAI_KHOAN">Khóa tài khoản</option>
-            <option value="BAO_TRI_PHONG">Bảo trì phòng</option>
+            {actionOptions.map((action) => <option key={action} value={action}>{action.replace(/_/g, ' ')}</option>)}
           </select>
 
           {/* Actor Filter */}
@@ -110,9 +119,7 @@ export const AuditLogsScreen: React.FC<AuditLogsScreenProps> = ({
             className="h-9 px-3 bg-[#FAF9F7] text-xs font-medium text-[#1C1917] border border-[#DDD7CE] rounded-[6px] focus:outline-none focus:ring-1 focus:ring-[#B4532A]"
           >
             <option value="all">Tất cả người thực hiện</option>
-            <option value="Admin">Admin</option>
-            <option value="Hương Giang">Quản lý CN1</option>
-            <option value="Văn Bảo">Quản lý CN2</option>
+            {actorOptions.map((actor) => <option key={actor} value={actor}>{actor}</option>)}
           </select>
 
           {/* Search Input */}
@@ -137,6 +144,12 @@ export const AuditLogsScreen: React.FC<AuditLogsScreenProps> = ({
           Tổng cộng <span className="font-semibold text-[#1C1917]">{filteredLogs.length}</span> lượt ghi nhật ký
         </div>
       </div>
+
+      {(loading || loadError) && (
+        <p className={`text-xs ${loadError ? 'text-red-600' : 'text-[#78716C]'}`} role="status">
+          {loadError || 'Đang tải nhật ký thao tác…'}
+        </p>
+      )}
 
       {/* Audit Table (Height 48px per row) */}
       <TableContainer>

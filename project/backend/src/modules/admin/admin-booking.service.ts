@@ -39,9 +39,10 @@ import { AuditLogService } from './audit-log.service';
 import { AutoRoomAssignmentService } from './auto-room-assignment.service';
 import { RealtimeSyncService } from './realtime-sync.service';
 import { BookingStateMachineService } from './booking-state-machine.service';
+import { PinDeliveryService } from '../locks/pin-delivery.service';
 
 export interface BookingFilterDto {
-  tab?: 'pending_payment' | 'confirmed' | 'expired' | 'cancelled';
+  tab?: 'all' | 'pending_payment' | 'confirmed' | 'checked_in' | 'checked_out' | 'expired' | 'cancelled';
   sub_status?: BookingStatus;
   apartment_id?: number;
   booking_type?: BookingType;
@@ -79,6 +80,7 @@ export class AdminBookingService {
     private readonly autoRoomAssignmentService: AutoRoomAssignmentService,
     private readonly realtimeSyncService: RealtimeSyncService,
     private readonly stateMachineService: BookingStateMachineService,
+    private readonly pinDelivery: PinDeliveryService,
   ) {}
 
   /**
@@ -121,21 +123,29 @@ export class AdminBookingService {
     let whereClause = '1=1';
     const params: any[] = [];
 
-    // Tab filter
-    const tab = filters.tab || 'pending_payment';
-    if (tab === 'pending_payment') {
+    // Tab filter.
+    // "Tất cả" chỉ gồm đơn thành công / đang lưu trú / hoàn tất.
+    // Đơn hủy và đơn hết hạn chỉ hiển thị trong tab "Đã hủy".
+    const tab = filters.tab || 'all';
+    if (tab === 'all') {
+      whereClause += ` AND b.booking_status IN ('confirmed', 'checked_in', 'checked_out')`;
+    } else if (tab === 'pending_payment') {
       whereClause += ` AND b.booking_status = 'pending_payment'`;
     } else if (tab === 'confirmed') {
       if (filters.sub_status) {
         whereClause += ` AND b.booking_status = ?`;
         params.push(filters.sub_status);
       } else {
-        whereClause += ` AND b.booking_status IN ('confirmed', 'checked_in', 'checked_out')`;
+        whereClause += ` AND b.booking_status = 'confirmed'`;
       }
+    } else if (tab === 'checked_in') {
+      whereClause += ` AND b.booking_status = 'checked_in'`;
+    } else if (tab === 'checked_out') {
+      whereClause += ` AND b.booking_status = 'checked_out'`;
     } else if (tab === 'expired') {
       whereClause += ` AND b.booking_status = 'expired'`;
     } else if (tab === 'cancelled') {
-      whereClause += ` AND b.booking_status = 'cancelled'`;
+      whereClause += ` AND b.booking_status IN ('cancelled', 'expired')`;
     }
 
     // Branch filter
@@ -455,7 +465,7 @@ export class AdminBookingService {
     const lockPins = await this.dataSource.query(
       `SELECT lp.*, l.cloud_lock_id, l.lock_name
        FROM lock_pin lp
-       LEFT JOIN \`lock\` l ON lp.lock_id = l.id
+       LEFT JOIN locks l ON lp.lock_id = l.id
        WHERE lp.booking_id = ?`,
       [bookingId]
     );
@@ -618,8 +628,14 @@ export class AdminBookingService {
       check_out: string;
       adults: number;
       children: number;
+      num_rooms?: number;
       booking_type: BookingType;
-      customer: { full_name: string; email: string; phone: string };
+      customer?: { full_name: string; email: string; phone: string };
+      // Form tại quầy gửi phẳng các trường khách; giữ tương thích cả hai dạng.
+      guest_name?: string;
+      guest_phone?: string;
+      guest_email?: string;
+      room_ids?: number[];
       stay_reason?: string;
       note?: string;
     },
@@ -628,29 +644,55 @@ export class AdminBookingService {
     this.checkPermission(staff, Permission.CREATE_MANUAL_BOOKING);
     this.enforceBranchAccess(staff, dto.apartment_id);
 
+    // Chuẩn hóa thông tin khách từ payload phẳng của form quầy.
+    const customerInput = dto.customer || {
+      full_name: dto.guest_name || '',
+      email: dto.guest_email || '',
+      phone: dto.guest_phone || '',
+    };
+    const providedEmail = String(customerInput.email || '').toLowerCase().trim();
+    if (providedEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(providedEmail)) {
+      throw new BadRequestException('Email khách hàng không hợp lệ.');
+    }
+    // Khách vãng lai tại quầy có thể không có email: tạo email nội bộ duy nhất
+    // để vẫn lưu được hồ sơ CUSTOMER mà không chặn thao tác tạo đơn.
+    const customerEmail = providedEmail
+      || `walkin-${Date.now()}-${Math.floor(1000 + Math.random() * 9000)}@no-email.local`;
+    const customerName = String(customerInput.full_name || '').trim() || customerEmail.split('@')[0];
+
+    // Không cho tạo đơn ngày trong quá khứ hoặc ở 0 đêm.
+    const checkInDay = dayjs(dto.check_in);
+    const checkOutDay = dayjs(dto.check_out);
+    if (!checkInDay.isValid() || !checkOutDay.isValid()) throw new BadRequestException('Ngày nhận/trả phòng không hợp lệ.');
+    if (checkInDay.format('YYYY-MM-DD') < getVietnamDateString()) throw new BadRequestException('Ngày check-in không được ở quá khứ.');
+    if (!checkOutDay.isAfter(checkInDay)) throw new BadRequestException('Ngày check-out phải sau ngày check-in ít nhất 1 đêm.');
+
+    const numRooms = Math.max(1, Math.min(10, Number(dto.num_rooms || 1)));
+
     // Kiểm tra phòng trống
     const available = await this.countAvailableRooms(dto.room_type_id, dto.check_in, dto.check_out);
-    if (available <= 0) {
-      throw new ConflictException('Loại phòng này hiện không còn phòng trống trong khung giờ đã chọn.');
+    if (available < numRooms) {
+      throw new ConflictException(`Loại phòng này chỉ còn ${available} phòng trống trong khung giờ đã chọn.`);
     }
 
     // Tìm hoặc tạo CUSTOMER (không lưu password)
     let [customer] = await this.dataSource.query(
-      `SELECT id, email, full_name FROM CUSTOMER WHERE email = ?`,
-      [dto.customer.email.toLowerCase().trim()]
+      `SELECT customer_id AS id, email, full_name FROM CUSTOMER WHERE email = ?`,
+      [customerEmail]
     );
 
     if (!customer) {
       const custInsert = await this.dataSource.query(
         `INSERT INTO CUSTOMER (full_name, email, phone, created_at, updated_at) VALUES (?, ?, ?, NOW(), NOW())`,
-        [dto.customer.full_name, dto.customer.email.toLowerCase().trim(), dto.customer.phone]
+        [customerName, customerEmail, customerInput.phone || null]
       );
-      customer = { id: custInsert.insertId, email: dto.customer.email, full_name: dto.customer.full_name };
+      customer = { id: custInsert.insertId, email: customerEmail, full_name: customerName };
     }
 
     // Tính giá
     const [roomType] = await this.dataSource.query(`SELECT base_price FROM room_types WHERE id = ?`, [dto.room_type_id]);
     const price = calculateBookingPrice(Number(roomType.base_price), dto.check_in, dto.check_out, dto.booking_type);
+    const totalPrice = Math.round(price.finalTotal * numRooms);
 
     const bookingCode = `BK-${Date.now().toString(36).toUpperCase()}-${Math.floor(1000 + Math.random() * 9000)}`;
     const holdExpiresAt = dayjs().add(HOLD_EXPIRATION_MINUTES, 'minute').toDate();
@@ -676,7 +718,7 @@ export class AdminBookingService {
         VerificationStatus.PENDING,
         BookingSource.ADMIN,
         staff.id,
-        price.finalTotal,
+        totalPrice,
         0,
         holdExpiresAt,
         dto.stay_reason || 'Đặt phòng qua quầy',
@@ -686,11 +728,13 @@ export class AdminBookingService {
 
     const bookingId = insertRes.insertId;
 
-    // Tạo Booking_rooms với room_id = NULL
-    await this.dataSource.query(
-      `INSERT INTO Booking_rooms (bookings_id, room_types_id, room_id, created_at) VALUES (?, ?, NULL, NOW())`,
-      [bookingId, dto.room_type_id]
-    );
+    // Tạo numRooms slot Booking_rooms với room_id = NULL (gán sau khi thu tiền).
+    for (let i = 0; i < numRooms; i++) {
+      await this.dataSource.query(
+        `INSERT INTO Booking_rooms (bookings_id, room_types_id, room_id, created_at) VALUES (?, ?, NULL, NOW())`,
+        [bookingId, dto.room_type_id]
+      );
+    }
 
     // Tạo các slot booking_guests rỗng
     const totalSlots = dto.adults + dto.children;
@@ -728,16 +772,18 @@ export class AdminBookingService {
 
     return {
       booking_id: bookingId,
+      id: bookingId,
       booking_code: bookingCode,
       hold_expires_at: holdExpiresAt,
-      total_price: price.finalTotal,
+      total_price: totalPrice,
+      num_rooms: numRooms,
     };
   }
 
   // Bước 3: Ghi nhận thanh toán tại quầy & Tự động gán phòng
   async recordCounterPayment(
     bookingId: number,
-    dto: { amount: number; payment_method: 'counter_cash' | 'counter_bank_transfer'; note?: string },
+    dto: { amount: number; payment_method: 'counter_cash' | 'counter_bank_transfer'; note?: string; room_ids?: number[] },
     staff: CurrentStaff
   ) {
     this.checkPermission(staff, Permission.RECORD_COUNTER_PAYMENT);
@@ -757,7 +803,10 @@ export class AdminBookingService {
       [bookingId, TransactionType.PAYMENT, dto.amount, dto.payment_method, dto.note || 'Thanh toán tại quầy', staff.id]
     );
 
-    // 2. Tự động gán phòng qua AutoRoomAssignmentService
+    // 2a. Ưu tiên các phòng cụ thể nhân viên đã chọn tại quầy.
+    if (dto.room_ids?.length) await this.assignSelectedRooms(bookingId, booking, dto.room_ids);
+
+    // 2b. Tự động gán phòng qua AutoRoomAssignmentService (chỉ cho slot còn trống).
     await this.autoRoomAssignmentService.assignRoomsOnPaymentSuccess(bookingId, staff.full_name);
 
     // 3. Xóa hạn hold_expires_at
@@ -775,6 +824,51 @@ export class AdminBookingService {
       status: BookingStatus.CONFIRMED,
       message: 'Ghi nhận thanh toán thành công và đã tự động gán phòng khả dụng.',
     };
+  }
+
+  /** Gán đúng các phòng cụ thể nhân viên chọn tại quầy vào từng slot Booking_rooms. */
+  private async assignSelectedRooms(bookingId: number, booking: any, roomIds: number[]) {
+    const lines = await this.dataSource.query(
+      `SELECT id, room_types_id FROM Booking_rooms WHERE bookings_id = ? ORDER BY id`,
+      [bookingId],
+    );
+    if (!lines.length) throw new BadRequestException('Đơn chưa có slot phòng để gán.');
+    if (lines.length !== roomIds.length) {
+      throw new BadRequestException(`Số phòng cụ thể (${roomIds.length}) không khớp số slot phòng của đơn (${lines.length}).`);
+    }
+
+    for (let i = 0; i < lines.length; i++) {
+      const roomId = Number(roomIds[i]);
+      if (!Number.isInteger(roomId) || roomId <= 0) throw new BadRequestException('Phòng cụ thể không hợp lệ.');
+      const [room] = await this.dataSource.query(
+        `SELECT room_id, apartment_id, room_type_id, room_number, status, is_hidden, deleted_at
+         FROM rooms WHERE room_id = ?`,
+        [roomId],
+      );
+      if (!room) throw new NotFoundException(`Không tìm thấy phòng #${roomId}.`);
+      if (Number(room.apartment_id) !== Number(booking.apartment_id)) {
+        throw new BadRequestException(`Phòng ${room.room_number} không thuộc chi nhánh của đơn.`);
+      }
+      if (Number(room.room_type_id) !== Number(lines[i].room_types_id)) {
+        throw new BadRequestException(`Phòng ${room.room_number} không đúng loại phòng của slot ${i + 1}.`);
+      }
+      if (Number(room.is_hidden) !== 0 || room.deleted_at) {
+        throw new BadRequestException(`Phòng ${room.room_number} đang bị ẩn hoặc đã xóa.`);
+      }
+      if (['maintenance', 'inactive'].includes(String(room.status))) {
+        throw new ConflictException(`Phòng ${room.room_number} đang bảo trì hoặc ngừng sử dụng.`);
+      }
+      const conflicts = await this.dataSource.query(
+        `SELECT 1 FROM Booking_rooms br JOIN BOOKINGS b ON b.id = br.bookings_id
+         WHERE br.room_id = ? AND b.id <> ?
+           AND b.booking_status NOT IN ('cancelled', 'expired', 'rejected')
+           AND b.booked_start_time < ? AND b.booked_end_time > ? LIMIT 1`,
+        [roomId, bookingId, booking.booked_end_time, booking.booked_start_time],
+      );
+      if (conflicts.length) throw new ConflictException(`Phòng ${room.room_number} đã có khách khác trong khoảng ngày của đơn.`);
+
+      await this.dataSource.query(`UPDATE Booking_rooms SET room_id = ? WHERE id = ?`, [roomId, lines[i].id]);
+    }
   }
 
   // Bước 4: Điền thông tin người ở
@@ -851,7 +945,7 @@ export class AdminBookingService {
           [bookingId]
         );
         if (assignedRoom) {
-          const [lock] = await this.dataSource.query(`SELECT id FROM lock WHERE room_id = ? AND deleted_at IS NULL LIMIT 1`, [assignedRoom.room_id]);
+          const [lock] = await this.dataSource.query(`SELECT id FROM locks WHERE room_id = ? AND deleted_at IS NULL LIMIT 1`, [assignedRoom.room_id]);
           if (lock) {
             const randomPin = Math.floor(100000 + Math.random() * 900000).toString();
             await this.dataSource.query(
@@ -873,6 +967,11 @@ export class AdminBookingService {
       new_value: { guests_count: guestsData.length, all_valid: allValid },
     });
 
+    if (allValid && booking.booking_status === BookingStatus.CONFIRMED) {
+      try { await this.pinDelivery.ensureAndSend(bookingId, staff.full_name); }
+      catch (error) { this.logger.warn(`PIN delivery after verification failed for booking ${bookingId}: ${(error as Error).message}`); }
+    }
+
     return { success: true, all_valid: allValid, verification_status: allValid ? 'passed' : 'pending' };
   }
 
@@ -881,6 +980,279 @@ export class AdminBookingService {
    * - pending_payment: cho sửa loại phòng, ngày, số khách (tính lại tiền, check lại phòng trống)
    * - confirmed / checked_in: chỉ sửa thông tin người ở, lock_email, ghi chú; CHẶN sửa ngày/loại phòng!
    */
+  async changeBookingRoom(
+    bookingId: number,
+    dto: { booking_room_id?: number; new_room_id: number; reason?: string },
+    staff: CurrentStaff,
+  ) {
+    this.checkPermission(staff, Permission.EDIT_BOOKING);
+    const [booking] = await this.dataSource.query(`SELECT * FROM BOOKINGS WHERE id = ?`, [bookingId]);
+    if (!booking) throw new NotFoundException(`Không tìm thấy đơn #${bookingId}`);
+    this.enforceBranchAccess(staff, booking.apartment_id);
+    if (!['pending_payment', 'confirmed', 'checked_in'].includes(booking.booking_status)) {
+      throw new BadRequestException('Đơn không cho phép đổi phòng ở trạng thái này.');
+    }
+    const lineSql = dto.booking_room_id
+      ? `SELECT * FROM Booking_rooms WHERE bookings_id = ? AND id = ? LIMIT 1`
+      : `SELECT * FROM Booking_rooms WHERE bookings_id = ? ORDER BY id LIMIT 1`;
+    const [line] = await this.dataSource.query(lineSql, dto.booking_room_id ? [bookingId, dto.booking_room_id] : [bookingId]);
+    if (!line) throw new BadRequestException('Đơn chưa có phòng để đổi.');
+    if (Number(line.room_id) === Number(dto.new_room_id)) return { success: true, message: 'Phòng không thay đổi.' };
+
+    await this.dataSource.transaction(async manager => {
+      await manager.query(`SELECT id FROM BOOKINGS WHERE id = ? FOR UPDATE`, [bookingId]);
+      const [room] = await manager.query(
+        `SELECT r.* FROM rooms r WHERE r.id = ? FOR UPDATE`,
+        [dto.new_room_id],
+      );
+      if (!room) throw new NotFoundException('Không tìm thấy phòng.');
+      if (Number(room.apartment_id) !== Number(booking.apartment_id)) throw new BadRequestException('Phòng không thuộc chi nhánh của đơn.');
+      if (Number(room.room_type_id) !== Number(line.room_types_id)) throw new BadRequestException('Phòng không đúng loại của đơn. Đổi loại phòng cần tạo yêu cầu đổi phòng để tính lại giá.');
+      if (Number(room.is_hidden) !== 0 || room.deleted_at) throw new BadRequestException('Phòng đang bị ẩn hoặc đã xóa.');
+      if (room.status !== 'available' || room.housekeeping !== 'clean') throw new ConflictException('Phòng không ở trạng thái sẵn sàng.');
+
+      const blocks = await manager.query(
+        `SELECT 1 FROM room_blocks WHERE room_id = ? AND from_at < ? AND (to_at IS NULL OR to_at > ?) LIMIT 1`,
+        [dto.new_room_id, booking.booked_end_time, booking.booked_start_time],
+      );
+      if (blocks.length) throw new ConflictException('Phòng đang bị chặn bảo trì trong khoảng ngày này.');
+
+      const conflicts = await manager.query(
+        `SELECT 1 FROM BOOKINGS b
+         WHERE b.id <> ?
+           AND (
+             b.room_id = ?
+             OR EXISTS (SELECT 1 FROM Booking_rooms br WHERE br.bookings_id = b.id AND br.room_id = ?)
+           )
+           AND (
+             b.booking_status IN ('confirmed', 'checked_in')
+             OR (b.booking_status IN ('draft', 'pending_payment') AND b.hold_expires_at > NOW())
+           )
+           AND b.booked_start_time < ? AND b.booked_end_time > ? LIMIT 1`,
+        [bookingId, dto.new_room_id, dto.new_room_id, booking.booked_end_time, booking.booked_start_time],
+      );
+      if (conflicts.length) throw new ConflictException('Phòng đã có khách khác trong khoảng ngày của đơn.');
+
+      await manager.query(`UPDATE Booking_rooms SET room_id = ? WHERE id = ?`, [dto.new_room_id, line.id]);
+    });
+
+    await this.auditLogService.log({
+      actor: staff.full_name,
+      action: 'CHANGE_BOOKING_ROOM',
+      entity_type: 'BOOKINGS',
+      entity_id: bookingId,
+      old_value: { room_id: line.room_id },
+      new_value: { room_id: dto.new_room_id, reason: dto.reason || null },
+    });
+    this.realtimeSyncService.emitPostCommit(REALTIME_EVENTS.BOOKING_UPDATED, bookingId, {
+      apartment_id: booking.apartment_id,
+      customer_id: booking.customer_id,
+    });
+    return { success: true, message: 'Đổi phòng thành công.' };
+  }
+
+  /**
+   * Sửa toàn bộ thông tin đơn tại một chỗ: chi nhánh, loại phòng, phòng cụ thể,
+   * ngày check-in/check-out và lý do. Không cho chọn ngày quá khứ, không cho
+   * giảm số đêm so với đơn gốc.
+   */
+  async editBookingDetails(bookingId: number, dto: any, staff: CurrentStaff) {
+    this.checkPermission(staff, Permission.EDIT_BOOKING);
+    const reason = String(dto?.reason || '').trim();
+    if (!reason) throw new BadRequestException('Vui lòng nhập lý do chỉnh sửa đơn.');
+
+    const [booking] = await this.dataSource.query(`SELECT * FROM BOOKINGS WHERE id = ?`, [bookingId]);
+    if (!booking) throw new NotFoundException(`Không tìm thấy đơn #${bookingId}`);
+    this.enforceBranchAccess(staff, booking.apartment_id);
+
+    const status = String(booking.booking_status);
+    if (!['pending_payment', 'confirmed', 'checked_in', 'checked_out'].includes(status)) {
+      throw new BadRequestException(`Không thể sửa đơn ở trạng thái '${status}'.`);
+    }
+    if ((dto.added_services?.length || 0) > 0) {
+      throw new BadRequestException('Chưa hỗ trợ thêm dịch vụ khi sửa đơn. Vui lòng tạo dịch vụ ở luồng riêng.');
+    }
+
+    const [line] = await this.dataSource.query(
+      `SELECT id, room_types_id, room_id, unit_price FROM Booking_rooms WHERE bookings_id = ? ORDER BY id LIMIT 1`,
+      [bookingId],
+    );
+    if (!line) throw new BadRequestException('Đơn chưa có phòng để chỉnh sửa.');
+
+    const newBranchId = Number(dto.new_branch_id ?? booking.apartment_id);
+    if (!Number.isInteger(newBranchId) || newBranchId <= 0) throw new BadRequestException('Chi nhánh không hợp lệ.');
+    this.enforceBranchAccess(staff, newBranchId);
+
+    const newRoomTypeId = Number(dto.new_room_type_id ?? line.room_types_id);
+    if (!Number.isInteger(newRoomTypeId) || newRoomTypeId <= 0) throw new BadRequestException('Loại phòng không hợp lệ.');
+
+    const requestedRoomId = dto.new_room_id;
+    const newRoomId = requestedRoomId === null || requestedRoomId === undefined || requestedRoomId === ''
+      ? null
+      : Number(requestedRoomId);
+    if (newRoomId !== null && (!Number.isInteger(newRoomId) || newRoomId <= 0)) {
+      throw new BadRequestException('Phòng cụ thể không hợp lệ.');
+    }
+
+    const parseDate = (value: any, fallback: string, time: string) => {
+      if (!value) return dayjs(fallback);
+      const raw = String(value);
+      return /^\d{4}-\d{2}-\d{2}$/.test(raw) ? dayjs(`${raw} ${time}`) : dayjs(raw);
+    };
+    const newCheckIn = parseDate(dto.new_check_in, booking.booked_start_time, '14:00:00');
+    const newCheckOut = parseDate(dto.new_check_out, booking.booked_end_time, '12:00:00');
+    if (!newCheckIn.isValid() || !newCheckOut.isValid()) throw new BadRequestException('Ngày nhận/trả phòng không hợp lệ.');
+    if (!newCheckOut.isAfter(newCheckIn)) throw new BadRequestException('Ngày check-out phải sau ngày check-in ít nhất 1 đêm.');
+
+    const nightsOf = (start: string, end: string) => Math.max(1, Math.ceil(dayjs(end).diff(dayjs(start), 'hour') / 24));
+    const oldNights = nightsOf(booking.booked_start_time, booking.booked_end_time);
+    const newNights = nightsOf(newCheckIn.format('YYYY-MM-DD HH:mm:ss'), newCheckOut.format('YYYY-MM-DD HH:mm:ss'));
+    if (newNights < oldNights) throw new BadRequestException('Không được giảm số đêm so với đơn gốc.');
+
+    const checkInDay = newCheckIn.format('YYYY-MM-DD');
+    const oldCheckInDay = dayjs(booking.booked_start_time).format('YYYY-MM-DD');
+    const checkInChanged = checkInDay !== oldCheckInDay;
+    if (status === 'checked_in' && checkInChanged) {
+      throw new BadRequestException('Khách đã nhận phòng, không thể đổi ngày check-in.');
+    }
+    // Đơn đã hoàn tất/đang ở được giữ nguyên ngày check-in cũ (trong quá khứ),
+    // nhưng nếu đổi sang ngày khác thì không được chọn ngày quá khứ.
+    if (checkInChanged && checkInDay < getVietnamDateString()) {
+      throw new BadRequestException('Ngày check-in không được ở quá khứ.');
+    }
+
+    const [roomType] = await this.dataSource.query(
+      `SELECT id, apartment_id, base_price FROM room_types WHERE id = ?`,
+      [newRoomTypeId],
+    );
+    if (!roomType) throw new BadRequestException('Loại phòng không tồn tại.');
+    if (Number(roomType.apartment_id) !== newBranchId) {
+      throw new BadRequestException('Loại phòng không thuộc chi nhánh đã chọn.');
+    }
+
+    let roomNumber: string | null = null;
+    let roomBranchId: number | null = null;
+    if (newRoomId !== null) {
+      const [room] = await this.dataSource.query(
+        `SELECT room_id, apartment_id, room_type_id, room_number, status, is_hidden, deleted_at
+         FROM rooms WHERE room_id = ?`,
+        [newRoomId],
+      );
+      if (!room) throw new NotFoundException(`Không tìm thấy phòng #${newRoomId}.`);
+      if (Number(room.apartment_id) !== newBranchId) throw new BadRequestException('Phòng không thuộc chi nhánh đã chọn.');
+      if (Number(room.room_type_id) !== newRoomTypeId) throw new BadRequestException('Phòng không đúng loại phòng đã chọn.');
+      if (Number(room.is_hidden) !== 0 || room.deleted_at) throw new BadRequestException('Phòng đang bị ẩn hoặc đã xóa.');
+      if (['maintenance', 'inactive'].includes(String(room.status))) {
+        throw new ConflictException(`Phòng ${room.room_number} đang bảo trì hoặc ngừng sử dụng.`);
+      }
+      const conflicts = await this.dataSource.query(
+        `SELECT 1 FROM Booking_rooms br JOIN BOOKINGS b ON b.id = br.bookings_id
+         WHERE br.room_id = ? AND b.id <> ?
+           AND b.booking_status NOT IN ('cancelled', 'expired', 'rejected')
+           AND b.booked_start_time < ? AND b.booked_end_time > ? LIMIT 1`,
+        [newRoomId, bookingId, newCheckOut.format('YYYY-MM-DD HH:mm:ss'), newCheckIn.format('YYYY-MM-DD HH:mm:ss')],
+      );
+      if (conflicts.length) throw new ConflictException(`Phòng ${room.room_number} đã có khách khác trong khoảng ngày của đơn.`);
+      const blocks = await this.dataSource.query(
+        `SELECT 1 FROM room_blocks WHERE room_id = ? AND from_at < ? AND (to_at IS NULL OR to_at > ?) LIMIT 1`,
+        [newRoomId, newCheckOut.format('YYYY-MM-DD HH:mm:ss'), newCheckIn.format('YYYY-MM-DD HH:mm:ss')],
+      );
+      if (blocks.length) throw new ConflictException(`Phòng ${room.room_number} đang bị chặn bảo trì trong khoảng ngày này.`);
+      roomNumber = room.room_number;
+      roomBranchId = Number(room.apartment_id);
+    }
+
+    const [oldRoomType] = await this.dataSource.query(
+      `SELECT base_price FROM room_types WHERE id = ?`,
+      [line.room_types_id],
+    );
+    const oldBasePrice = Number(oldRoomType?.base_price ?? line.unit_price ?? 0);
+    const newBasePrice = Number(roomType.base_price);
+    const roomDelta = newNights * newBasePrice - oldNights * oldBasePrice;
+    const newTotalPrice = Math.max(0, Number(booking.total_price || 0) + roomDelta);
+    const chargeNow = !dto.is_free && String(dto.fee_option || '') === 'pay_now' && roomDelta > 0;
+
+    await this.dataSource.transaction(async manager => {
+      await manager.query(`SELECT id FROM BOOKINGS WHERE id = ? FOR UPDATE`, [bookingId]);
+
+      await manager.query(
+        `UPDATE BOOKINGS
+         SET apartment_id = ?, booked_start_time = ?, booked_end_time = ?, total_price = ?, updated_at = NOW()
+         WHERE id = ?`,
+        [
+          newBranchId,
+          newCheckIn.format('YYYY-MM-DD HH:mm:ss'),
+          newCheckOut.format('YYYY-MM-DD HH:mm:ss'),
+          newTotalPrice,
+          bookingId,
+        ],
+      );
+
+      await manager.query(
+        `UPDATE Booking_rooms
+         SET room_types_id = ?, room_id = ?, unit_price = ?, pricing_snapshot = NULL
+         WHERE id = ?`,
+        [newRoomTypeId, newRoomId, newBasePrice, line.id],
+      );
+
+      if (chargeNow) {
+        await manager.query(
+          `INSERT INTO TRANSACTION (booking_id, type, amount, payment_method, note, created_by, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, NOW())`,
+          [bookingId, TransactionType.PAYMENT, roomDelta, 'counter_cash', `Thu chênh lệch khi sửa đơn: ${reason}`, staff.id],
+        );
+      }
+    });
+
+    await this.auditLogService.log({
+      actor: staff.full_name,
+      action: 'EDIT_BOOKING_DETAILS',
+      entity_type: 'BOOKINGS',
+      entity_id: bookingId,
+      old_value: {
+        apartment_id: booking.apartment_id,
+        booked_start_time: booking.booked_start_time,
+        booked_end_time: booking.booked_end_time,
+        room_type_id: line.room_types_id,
+        room_id: line.room_id,
+        total_price: Number(booking.total_price || 0),
+      },
+      new_value: {
+        apartment_id: newBranchId,
+        booked_start_time: newCheckIn.format('YYYY-MM-DD HH:mm:ss'),
+        booked_end_time: newCheckOut.format('YYYY-MM-DD HH:mm:ss'),
+        room_type_id: newRoomTypeId,
+        room_id: newRoomId,
+        room_number: roomNumber,
+        room_branch_id: roomBranchId,
+        total_price: newTotalPrice,
+        extra_charge: chargeNow ? roomDelta : 0,
+        reason,
+      },
+    });
+
+    this.realtimeSyncService.emitPostCommit(REALTIME_EVENTS.BOOKING_UPDATED, bookingId, {
+      apartment_id: newBranchId,
+      customer_id: booking.customer_id,
+    });
+    this.realtimeSyncService.emitPostCommit(REALTIME_EVENTS.AVAILABILITY_CHANGED, newBranchId, {
+      apartment_id: newBranchId,
+    });
+
+    return {
+      success: true,
+      message: 'Đã cập nhật đơn đặt phòng.',
+      booking_id: bookingId,
+      new_check_in: newCheckIn.format('YYYY-MM-DD HH:mm:ss'),
+      new_check_out: newCheckOut.format('YYYY-MM-DD HH:mm:ss'),
+      new_nights: newNights,
+      new_room_id: newRoomId,
+      new_room_number: roomNumber,
+      total_price: newTotalPrice,
+      extra_charge: chargeNow ? roomDelta : 0,
+    };
+  }
+
   async editBooking(
     bookingId: number,
     dto: {
@@ -1141,23 +1513,30 @@ export class AdminBookingService {
          AND hold_expires_at <= NOW()`
     );
 
-    let expiredCount = 0;
+    const reason = 'Hết hạn giữ chỗ 30 phút mà chưa thanh toán';
+    let cancelledCount = 0;
     for (const b of overdueBookings) {
       try {
-        await this.stateMachineService.transitionStatus(b.id, BookingStatus.EXPIRED, 'cron_job_auto_expire', {
-          actionReason: 'Hết hạn giữ chỗ 30 phút mà chưa thanh toán',
+        await this.stateMachineService.transitionStatus(b.id, BookingStatus.CANCELLED, 'cron_job_auto_expire', {
+          actionReason: reason,
         });
-        expiredCount++;
+        await this.dataSource.query(
+          `UPDATE BOOKINGS SET cancel_reason = ?, cancelled_at = NOW(), cancelled_by = NULL,
+                  hold_expires_at = NULL, updated_at = NOW()
+            WHERE id = ? AND booking_status = 'cancelled'`,
+          [reason, b.id],
+        );
+        cancelledCount++;
       } catch (err: any) {
-        this.logger.error(`Lỗi khi expire đơn #${b.id}: ${err.message}`);
+        this.logger.error(`Lỗi khi hủy đơn quá hạn #${b.id}: ${err.message}`);
       }
     }
 
-    if (expiredCount > 0) {
-      this.logger.log(`Cron job quét hoàn tất: Đã chuyển ${expiredCount} đơn giữ chỗ quá hạn sang 'expired'.`);
+    if (cancelledCount > 0) {
+      this.logger.log(`Cron job quét hoàn tất: Đã chuyển ${cancelledCount} đơn giữ chỗ quá hạn sang 'cancelled'.`);
     }
 
-    return { expired_count: expiredCount };
+    return { cancelled_count: cancelledCount, expired_count: 0 };
   }
 
   /**
@@ -1307,12 +1686,12 @@ export class AdminBookingService {
   ): Promise<number> {
     const excludeFilter = excludeBookingId ? `AND b.id != ${excludeBookingId}` : '';
 
-    // Tổng số phòng có sẵn và có gắn khóa hoạt động
+    // Tổng số phòng có sẵn. Không bắt buộc phòng phải gắn khóa điện tử:
+    // phòng chưa gắn khóa vẫn có thể đặt và nhận phòng thủ công.
     const [totalRes] = await this.dataSource.query(
       `SELECT COUNT(DISTINCT r.room_id) AS total
        FROM ROOMS r
-       JOIN \`lock\` l ON l.room_id = r.room_id
-       WHERE r.room_type_id = ? AND r.status = 'available' AND r.is_hidden = 0 AND l.deleted_at IS NULL`,
+       WHERE r.room_type_id = ? AND r.status = 'available' AND r.is_hidden = 0 AND r.deleted_at IS NULL`,
       [roomTypeId]
     );
     const totalRooms = Number(totalRes?.total || 0);

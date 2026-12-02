@@ -1,40 +1,14 @@
-import { IsEmail, IsIn, IsInt, IsOptional, IsString, Length, Matches, Max, MaxLength, Min, ValidateIf, IsByteLength, IsArray, ArrayMinSize, ArrayMaxSize, ValidateNested, IsBoolean, Equals } from 'class-validator';
+﻿import { IsEmail, IsIn, IsInt, IsOptional, IsString, Length, Matches, Max, MaxLength, Min, ValidateIf, IsArray, ArrayMinSize, ArrayMaxSize, ValidateNested, IsBoolean } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
 
 export class RequestOtpDto {
   @Transform(({ value }) => typeof value === 'string' ? value.trim().toLowerCase() : value)
   @IsEmail() @MaxLength(254) email: string;
-  @IsIn(['lookup', 'booking']) purpose: 'lookup' | 'booking';
+  @IsIn(['lookup', 'booking', 'account']) purpose: 'lookup' | 'booking' | 'account';
 }
 
-export class CustomerEmailDto {
-  @Transform(({ value }) => typeof value === 'string' ? value.trim().toLowerCase() : value)
-  @IsEmail() @MaxLength(254) email: string;
-}
-export class CustomerLoginDto extends CustomerEmailDto {
-  @IsString() @Length(1, 72) @IsByteLength(1, 72) password: string;
-}
-export class RegisterCustomerDto extends CustomerEmailDto {
-  @Transform(({ value }) => typeof value === 'string' ? value.trim() : value)
-  @IsString() @Length(1, 150) full_name: string;
-  @IsOptional() @IsString() @Matches(/^(?:|(?:0|\+84)\d{9})$/) phone?: string;
-  @IsString() @Length(8, 72) @IsByteLength(8, 72) password: string;
-}
-export class CustomerEmailTokenDto extends CustomerEmailDto {
-  @IsString() @Matches(/^[A-Za-z0-9_-]{43}$/) token: string;
-}
-export class CustomerRegistrationCodeDto extends CustomerEmailDto {
-  @IsString() @Matches(/^\d{6}$/) code: string;
-}
-export class ResetCustomerPasswordCodeDto extends CustomerRegistrationCodeDto {
-  @IsString() @Length(8, 72) @IsByteLength(8, 72) password: string;
-}
-export class ResetCustomerPasswordDto extends CustomerEmailTokenDto {
-  @IsString() @Length(8, 72) @IsByteLength(8, 72) password: string;
-}
-export class ChangeCustomerPasswordDto {
-  @IsString() @Length(1, 72) @IsByteLength(1, 72) current_password: string;
-  @IsString() @Length(8, 72) @IsByteLength(8, 72) password: string;
+export class ActivateAccountDto {
+  @IsInt() @Min(1) booking_id: number;
 }
 
 export class UpdateCustomerProfileDto {
@@ -42,6 +16,17 @@ export class UpdateCustomerProfileDto {
   @IsString() @Length(1, 150) full_name: string;
   @Transform(({ value }) => typeof value === 'string' ? value.replace(/[\s.-]/g, '') : value)
   @IsString() @Matches(/^(?:|(?:0|\+84)\d{9})$/) phone: string;
+  @IsOptional()
+  @Transform(({ value }) => typeof value === 'string' ? value.trim() : value)
+  @Matches(/^(?:|\d{4}-\d{2}-\d{2})$/, { message: 'NgÃ y sinh pháº£i cÃ³ dáº¡ng YYYY-MM-DD.' })
+  date_of_birth?: string | null;
+  @IsOptional()
+  @IsIn(['cccd', 'passport'])
+  id_type?: 'cccd' | 'passport' | null;
+  @IsOptional()
+  @Transform(({ value }) => typeof value === 'string' ? value.trim() : value)
+  @IsString() @MaxLength(50)
+  id_number?: string | null;
 }
 
 export class CustomerBookingRequestDto {
@@ -126,3 +111,15 @@ export class SaveGuestDraftDto {
   @ValidateNested({ each: true }) @Type(() => CheckoutGuestDraftDto)
   guests: CheckoutGuestDraftDto[];
 }
+
+export class VoucherPreviewDto {
+  @Transform(({ value }) => typeof value === 'string' ? value.trim().toUpperCase() : value)
+  @IsString() @Length(1, 50) code: string;
+  @IsInt() @Min(0) order_value: number;
+}
+
+export class ApplyVoucherDto {
+  @Transform(({ value }) => typeof value === 'string' ? value.trim().toUpperCase() : value)
+  @IsString() @Length(1, 50) code: string;
+}
+

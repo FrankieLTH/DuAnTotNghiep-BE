@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { SEED_APARTMENTS, getApartments, ApartmentItem, SearchParams } from '../../services/dataService';
+import { bangkokDateString, addDaysBangkok } from '../../utils/bangkokDate';
 
 interface SearchBookingBarProps {
   initialParams?: Partial<SearchParams>;
@@ -15,20 +16,8 @@ export const SearchBookingBar: React.FC<SearchBookingBarProps> = ({
   const [apartments,setApartments]=useState<ApartmentItem[]>(SEED_APARTMENTS);
   useEffect(()=>{let active=true;getApartments().then(rows=>{if(active&&rows.length){setApartments(rows);setBranchId(current=>rows.some(a=>a.id===current)?current:rows[0].id);}}).catch(()=>{});return()=>{active=false;};},[]);
 
-  // Format YYYY-MM-DD safely
-  const formatDateStr = (d: Date) => {
-    const year = d.getFullYear();
-    const month = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    return `${year}-${month}-${day}`;
-  };
-
-  const today = new Date();
-  const todayStr = formatDateStr(today);
-
-  const tomorrow = new Date();
-  tomorrow.setDate(tomorrow.getDate() + 2);
-  const defaultCheckOutStr = formatDateStr(tomorrow);
+  const todayStr = bangkokDateString();
+  const defaultCheckOutStr = addDaysBangkok(2);
 
   // States
   const [branchId, setBranchId] = useState<number>(
@@ -122,6 +111,11 @@ export const SearchBookingBar: React.FC<SearchBookingBarProps> = ({
 
     if (branchId === undefined || branchId === null) {
       setValidationError('Vui lòng chọn chi nhánh homestay.');
+      return;
+    }
+
+    if (checkIn < todayStr) {
+      setValidationError('Ngày nhận phòng không được ở quá khứ. Vui lòng chọn lại ngày.');
       return;
     }
 
@@ -290,8 +284,12 @@ export const SearchBookingBar: React.FC<SearchBookingBarProps> = ({
           </label>
           <input
             type="date"
+            min={todayStr}
             value={checkIn}
+            onInvalid={(e) => e.currentTarget.setCustomValidity('Ngày nhận phòng không thể là ngày đã qua. Vui lòng chọn từ hôm nay trở đi.')}
+            onInput={(e) => e.currentTarget.setCustomValidity('')}
             onChange={(e) => {
+              e.currentTarget.setCustomValidity('');
               setCheckIn(e.target.value);
               setValidationError(null);
             }}
@@ -313,8 +311,12 @@ export const SearchBookingBar: React.FC<SearchBookingBarProps> = ({
           </div>
           <input
             type="date"
+            min={checkIn || todayStr}
             value={checkOut}
+            onInvalid={(e) => e.currentTarget.setCustomValidity('Ngày trả phòng cần sau ngày nhận phòng. Vui lòng chọn lại.')}
+            onInput={(e) => e.currentTarget.setCustomValidity('')}
             onChange={(e) => {
+              e.currentTarget.setCustomValidity('');
               setCheckOut(e.target.value);
               setValidationError(null);
             }}

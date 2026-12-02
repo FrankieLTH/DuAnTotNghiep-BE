@@ -277,12 +277,16 @@ export function buildBatchPlan(groups: BatchRoomGroup[], common: BatchCommonConf
 // ============================================================================
 
 export function computeRoomDisplayStatus(
-  room: { housekeeping: 'clean' | 'dirty' },
+  room: { housekeeping: 'clean' | 'dirty'; status?: string | null },
   activeBlocks: RoomBlock[],
   hasCheckedInBooking: boolean,
   now: Date = new Date(),
 ): RoomDisplayStatus {
-  // 1. Bảo trì: có room_block đang hiệu lực
+  // Trạng thái vận hành là nguồn sự thật cao nhất.
+  if (room.status === 'maintenance' || room.status === 'inactive') return 'Bảo trì';
+  if (room.status === 'occupied' || hasCheckedInBooking) return 'Đang lưu trú';
+  if (room.status === 'cleaning' || room.housekeeping === 'dirty') return 'Cần dọn dẹp';
+
   const isBlocked = activeBlocks.some(block => {
     const from = new Date(block.from_at);
     const to = block.to_at ? new Date(block.to_at) : null;
@@ -290,16 +294,8 @@ export function computeRoomDisplayStatus(
   });
   if (isBlocked) return 'Bảo trì';
 
-  // 2. Đang lưu trú: có booking checked_in gắn vào phòng
-  if (hasCheckedInBooking) return 'Đang lưu trú';
-
-  // 3. Cần dọn dẹp
-  if (room.housekeeping === 'dirty') return 'Cần dọn dẹp';
-
-  // 4. Sẵn sàng
   return 'Sẵn sàng';
 }
-
 // ============================================================================
 // 7. aggregateRoomTypeFeatures – tổng hợp đặc điểm theo loại phòng (phía khách)
 //    all: mọi phòng hoạt động của loại đều có feature

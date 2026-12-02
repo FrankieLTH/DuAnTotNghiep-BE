@@ -30,7 +30,7 @@ export const BulkAssignModal: React.FC<BulkAssignModalProps> = ({
   onSuccess,
   onShowToast,
 }) => {
-  const [selectedGroupId, setSelectedGroupId] = useState<number | string | null>(null);
+  const [selectedGroupId, setSelectedGroupId] = useState<number | null>(null);
   const [addFeatureIds, setAddFeatureIds] = useState<number[]>([]);
   const [removeFeatureIds, setRemoveFeatureIds] = useState<number[]>([]);
   const [submitting, setSubmitting] = useState(false);
@@ -113,7 +113,23 @@ export const BulkAssignModal: React.FC<BulkAssignModalProps> = ({
             <label className="block text-xs font-medium text-[#44403C]">
               Chọn Nhóm phòng vị trí:
             </label>
-            <input list="bulk-room-group-names" value={selectedGroupId || ''} onChange={e=>setSelectedGroupId(e.target.value||null)} placeholder="Nhập nhóm; để trống để gỡ nhóm" maxLength={100} className="w-full border rounded px-3 py-2 text-xs" /><datalist id="bulk-room-group-names">{roomGroups.map(g=><option key={g.id} value={g.name}/>)}</datalist>
+            <select
+              value={selectedGroupId || 0}
+              onChange={(e) => {
+                const val = Number(e.target.value);
+                setSelectedGroupId(val > 0 ? val : null);
+              }}
+              className="w-full border border-[#E5E0D8] rounded-[6px] px-3 py-2 text-xs text-[#1C1917] bg-white focus:outline-none focus:ring-1 focus:ring-[#B4532A]"
+            >
+              <option value={0}>-- Gỡ khỏi mọi nhóm vị trí (Không phân nhóm) --</option>
+              {roomGroups
+                .filter((g) => g.is_active)
+                .map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.name}
+                  </option>
+                ))}
+            </select>
           </div>
         )}
 
@@ -141,7 +157,7 @@ export const BulkAssignModal: React.FC<BulkAssignModalProps> = ({
                         }`}
                       >
                         {isSelected ? '✓ ' : '+ '}
-                        {f.name}{Number(f.extra_price_per_night||0)>0?` (+${Number(f.extra_price_per_night).toLocaleString('vi-VN')}đ/đêm)`:''}
+                        {f.name}
                       </button>
                     );
                   })}
@@ -169,7 +185,7 @@ export const BulkAssignModal: React.FC<BulkAssignModalProps> = ({
                         }`}
                       >
                         {isSelected ? '✓ ' : '- '}
-                        {f.name}{Number(f.extra_price_per_night||0)>0?` (+${Number(f.extra_price_per_night).toLocaleString('vi-VN')}đ/đêm)`:''}
+                        {f.name}
                       </button>
                     );
                   })}

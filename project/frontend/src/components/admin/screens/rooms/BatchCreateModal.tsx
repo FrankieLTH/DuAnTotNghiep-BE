@@ -36,7 +36,7 @@ interface BatchCreateModalProps {
 interface GroupCardState {
   id: string;
   label: string;
-  roomGroupId: number | string | null;
+  roomGroupId: number | null;
   roomTypeId: number;
   roomNumbersText: string;
   featureIds: number[];
@@ -314,7 +314,7 @@ export const BatchCreateModal: React.FC<BatchCreateModalProps> = ({
   };
   const getRoomGroupName = (groupId?: number | string | null) => {
     if (!groupId) return '—';
-    return roomGroups.find((rg) => rg.id === groupId)?.name || `#${groupId}`;
+    return roomGroups.find((rg) => rg.id === Number(groupId))?.name || `#${groupId}`;
   };
   const getFeatureName = (featId: number) => {
     return roomFeatures.find((f) => f.id === featId)?.name || `#${featId}`;
@@ -466,7 +466,7 @@ export const BatchCreateModal: React.FC<BatchCreateModalProps> = ({
                             }`}
                           >
                             {isSelected ? '✓ ' : '+ '}
-                            {f.name}{Number(f.extra_price_per_night||0)>0?` (+${Number(f.extra_price_per_night).toLocaleString('vi-VN')}đ/đêm)`:''}
+                            {f.name}
                           </button>
                         );
                       })
@@ -549,7 +549,27 @@ export const BatchCreateModal: React.FC<BatchCreateModalProps> = ({
                           <label className="block text-xs font-medium text-[#44403C] mb-1">
                             Nhóm phòng vị trí (nội bộ, khách không thấy)
                           </label>
-                          <input list="batch-room-group-names" value={group.roomGroupId || ''} onChange={e=>handleUpdateGroup(group.id,'roomGroupId',e.target.value||null)} placeholder="Nhập tên nhóm vị trí" maxLength={100} className="w-full border rounded px-2 py-1.5 text-xs" /><datalist id="batch-room-group-names">{roomGroups.map(g=><option key={g.id} value={g.name}/>)}</datalist>
+                          <select
+                            className="w-full border border-[#E5E0D8] rounded-[6px] px-3 py-1.5 text-xs text-[#1C1917] bg-white focus:outline-none focus:ring-1 focus:ring-[#B4532A]"
+                            value={group.roomGroupId || 0}
+                            onChange={(e) => {
+                              const val = Number(e.target.value);
+                              handleUpdateGroup(
+                                group.id,
+                                'roomGroupId',
+                                val > 0 ? val : null
+                              );
+                            }}
+                          >
+                            <option value={0}>-- Không phân nhóm vị trí --</option>
+                            {roomGroups
+                              .filter((rg) => rg.is_active)
+                              .map((rg) => (
+                                <option key={rg.id} value={rg.id}>
+                                  {rg.name}
+                                </option>
+                              ))}
+                          </select>
                         </div>
                       )}
                     </div>
@@ -627,7 +647,7 @@ export const BatchCreateModal: React.FC<BatchCreateModalProps> = ({
                                 }`}
                               >
                                 {isSelected ? '✓ ' : '+ '}
-                                {f.name}{Number(f.extra_price_per_night||0)>0?` (+${Number(f.extra_price_per_night).toLocaleString('vi-VN')}đ/đêm)`:''}
+                                {f.name}
                               </button>
                             );
                           })}

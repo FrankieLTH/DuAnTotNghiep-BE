@@ -5,8 +5,6 @@ import {
   NotFoundException,
   ForbiddenException,
 } from '@nestjs/common';
-import { Room, RoomType, RoomFeature } from '../../entities/room.entity';
-import { Booking, BookingRoom, AuditLog } from '../../entities/booking.entity';
 import { DataSource } from 'typeorm';
 import { AuditLogService } from './audit-log.service';
 import { StaffContext } from '../../common/config/permissions.config';
@@ -19,7 +17,6 @@ import {
 
 export interface CreateRoomTypeDto {
   name: string;
-  parent_id?: number;
   apartment_id: number;
   base_price: number;
   max_occupancy: number;
@@ -48,7 +45,7 @@ export interface CreateRoomDto {
   room_type_id: number;
   room_number: string;
   floor?: number;
-  room_group_id?: number | string | null;
+  room_group_id?: number | null;
   note?: string;
   status?: 'available' | 'maintenance';
   initial_block_reason?: string;  // bắt buộc nếu status = 'maintenance'
@@ -62,7 +59,7 @@ export interface UpdateRoomDto {
   room_type_id?: number;
   room_number?: string;
   floor?: number;
-  room_group_id?: number | string | null;
+  room_group_id?: number | null;
   note?: string;
   housekeeping?: 'clean' | 'dirty';
   status?: 'available' | 'maintenance';
@@ -73,8 +70,7 @@ export interface UpdateRoomDto {
 
 export interface BatchGroupItem {
   label: string;
-  parentRoomTypeId?: number;
-  roomGroupId?: number | string | null;
+  roomGroupId?: number | null;
   roomTypeId: number;
   featureIds?: number[];
   note?: string;
@@ -97,7 +93,6 @@ export interface BatchCreateRoomsDto {
 export interface NewBatchCreateRoomsDto {
   apartment_id: number;
   default_status?: 'available' | 'maintenance';
-  initial_block_reason?: string;
   common_feature_ids?: number[];
   groups: BatchGroupItem[];
   dry_run?: boolean;
@@ -118,7 +113,7 @@ export interface BulkFeatureDto {
 
 export interface BulkGroupDto {
   room_ids: number[];
-  room_group_id: number | string | null;
+  room_group_id: number | null;
 }
 
 export interface CreateRoomGroupDto {
@@ -128,7 +123,6 @@ export interface CreateRoomGroupDto {
 export interface CreateRoomFeatureDto {
   name: string;
   category: 'view' | 'sunlight' | 'comfort' | 'amenity';
-  extra_price_per_night?: number;
 }
 
 @Injectable()
@@ -152,26 +146,48 @@ export class AdminRoomService {
   async getRoomTypes(apartmentId?: number, staff?: StaffContext) {
     const targetAptId =
       staff?.role === 'manager' ? staff.apartmentId || 1 : apartmentId;
-    const params: any[] = targetAptId ? [targetAptId] : [];
-    const aptFilter = targetAptId ? ' AND rt.apartment_id = ?' : '';
-    const parents = await this.dataSource.query(
-      `SELECT rt.id, rt.name, rt.apartment_id, a.name AS apartment_name, rt.base_price, rt.max_occupancy, rt.description, rt.bed_config, rt.area, rt.is_active, rt.created_at,
-        (SELECT COUNT(*) FROM ROOMS r JOIN room_types c ON c.id = r.room_type_id WHERE c.parent_id = rt.id AND r.deleted_at IS NULL) AS total_rooms,
-        (SELECT COUNT(*) FROM ROOMS r JOIN room_types c ON c.id = r.room_type_id WHERE c.parent_id = rt.id AND r.deleted_at IS NULL AND r.is_hidden = 0) AS active_rooms
-       FROM room_types rt LEFT JOIN APARTMENT a ON a.id = rt.apartment_id
-       WHERE rt.parent_id IS NULL${aptFilter} ORDER BY rt.apartment_id ASC, rt.id ASC`,
-      params,
-    );
-    const children = await this.dataSource.query(
-      `SELECT c.id, c.parent_id, c.name, c.base_price, c.max_occupancy, c.bed_config, c.is_active,
-        (SELECT COUNT(*) FROM ROOMS r WHERE r.room_type_id = c.id AND r.deleted_at IS NULL) AS total_rooms
-       FROM room_types c WHERE c.parent_id IS NOT NULL${targetAptId ? ' AND c.apartment_id = ?' : ''} ORDER BY c.base_price ASC, c.id ASC`,
-      params,
-    );
-    for (const row of parents) {
-      const images = await this.dataSource.query(`SELECT id, image_url FROM ROOM_IMAGES WHERE room_types_id = ?`, [row.id]);
+
+    let sql = `
+      SELECT 
+        rt.id,
+        rt.name,
+        rt.apartment_id,
+        a.name AS apartment_name,
+        rt.base_price,
+        rt.max_occupancy,
+        rt.description,
+        rt.bed_config,
+        rt.area,
+        rt.is_active,
+        rt.created_at,
+        COUNT(r.room_id) AS total_rooms,
+        SUM(CASE WHEN r.is_hidden = 0 THEN 1 ELSE 0 END) AS active_rooms
+      FROM room_types rt
+      LEFT JOIN APARTMENT a ON a.id = rt.apartment_id
+      LEFT JOIN ROOMS r ON r.room_type_id = rt.id
+    `;
+    const params: any[] = [];
+
+    if (targetAptId) {
+      sql += ` WHERE rt.apartment_id = ?`;
+      params.push(targetAptId);
+    }
+
+    sql += ` GROUP BY rt.id ORDER BY rt.apartment_id ASC, rt.id ASC`;
+
+    const rows = await this.dataSource.query(sql, params);
+
+    // Lấy kèm ảnh và tiện ích cho từng loại phòng
+    for (const row of rows) {
+      const images = await this.dataSource.query(
+        `SELECT id, image_url FROM ROOM_IMAGES WHERE room_types_id = ?`,
+        [row.id],
+      );
       const amenities = await this.dataSource.query(
-        `SELECT am.id, am.name, am.category FROM ROOM_AMENITIES ra JOIN amenities am ON am.id = ra.amenity_id WHERE ra.room_types_id = ?`,
+        `SELECT am.id, am.name, am.category
+         FROM ROOM_AMENITIES ra
+         JOIN amenities am ON am.id = ra.amenity_id
+         WHERE ra.room_types_id = ?`,
         [row.id],
       );
       row.images = images.map((img: any) => img.image_url);
@@ -179,14 +195,12 @@ export class AdminRoomService {
       row.total_rooms = Number(row.total_rooms || 0);
       row.active_rooms = Number(row.active_rooms || 0);
       row.is_active = Boolean(row.is_active);
-      row.variants = children
-        .filter((c: any) => Number(c.parent_id) === Number(row.id))
-        .map((c: any) => ({ ...c, base_price: Number(c.base_price), total_rooms: Number(c.total_rooms || 0), is_active: Boolean(c.is_active) }));
     }
-    return parents;
+
+    return rows;
   }
+
   /**
-   * 2. CHI TIẾT LOẠI PHÒNG  /**
    * 2. CHI TIẾT LOẠI PHÒNG
    */
   async getRoomTypeById(id: number, staff?: StaffContext) {
@@ -242,32 +256,18 @@ export class AdminRoomService {
       throw new BadRequestException(`Không tìm thấy chi nhánh #${dto.apartment_id}`);
     }
 
-    let inherit: any = null;
-    if (dto.parent_id) {
-      const [par] = await this.dataSource.query(`SELECT * FROM room_types WHERE id = ?`, [dto.parent_id]);
-      if (!par) throw new BadRequestException(`Không tìm thấy loại phòng cha #${dto.parent_id}`);
-      if (par.parent_id) throw new BadRequestException('Variants must be attached directly to a room type.');
-      if (Number(par.apartment_id) !== Number(dto.apartment_id)) throw new BadRequestException('Variant and parent room type must belong to the same branch.');
-      inherit = par;
-    }
-    if (dto.parent_id && Number(dto.base_price) <= 0) throw new BadRequestException('Variant price must be greater than zero.');
-    const [duplicate] = dto.parent_id
-      ? await this.dataSource.query('SELECT id FROM room_types WHERE parent_id = ? AND LOWER(name) = LOWER(?) LIMIT 1', [dto.parent_id, dto.name.trim()])
-      : await this.dataSource.query('SELECT id FROM room_types WHERE apartment_id = ? AND parent_id IS NULL AND LOWER(name) = LOWER(?) LIMIT 1', [dto.apartment_id, dto.name.trim()]);
-    if (duplicate) throw new BadRequestException('Room type or variant name already exists.');
     const res = await this.dataSource.query(
-      `INSERT INTO room_types (name, base_price, max_occupancy, apartment_id, description, bed_config, area, is_active, parent_id, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())`,
+      `INSERT INTO room_types (name, base_price, max_occupancy, apartment_id, description, bed_config, area, is_active, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW())`,
       [
         dto.name.trim(),
         Number(dto.base_price || 0),
-        Number(dto.max_occupancy || inherit?.max_occupancy || 2),
+        Number(dto.max_occupancy || 2),
         dto.apartment_id,
-        dto.description || inherit?.description || '',
-        dto.bed_config || inherit?.bed_config || '1 giường đôi',
-        Number(dto.area || inherit?.area || 28),
+        dto.description || '',
+        dto.bed_config || '1 giường đôi',
+        Number(dto.area || 28),
         dto.is_active !== false ? 1 : 0,
-        dto.parent_id || null,
       ],
     );
 
@@ -326,7 +326,7 @@ export class AdminRoomService {
     };
 
     await this.dataSource.query(
-      `UPDATE room_types
+      `UPDATE room_types 
        SET name = ?, base_price = ?, max_occupancy = ?, description = ?, bed_config = ?, area = ?, is_active = ?
        WHERE id = ?`,
       [
@@ -342,14 +342,6 @@ export class AdminRoomService {
     );
 
     // Cập nhật lại ảnh nếu truyền
-    // Variants own only their name and price; descriptive room data is inherited from their parent.
-    if (!rt.parent_id) {
-      await this.dataSource.query(
-        `UPDATE room_types SET max_occupancy = ?, description = ?, bed_config = ?, area = ? WHERE parent_id = ?`,
-        [updated.max_occupancy, updated.description, updated.bed_config, updated.area, id],
-      );
-    }
-
     if (dto.image_urls) {
       await this.dataSource.query(`DELETE FROM ROOM_IMAGES WHERE room_types_id = ?`, [id]);
       for (const url of dto.image_urls) {
@@ -397,10 +389,8 @@ export class AdminRoomService {
 
     // Kiểm tra các phòng đang hoạt động thuộc loại phòng này
     const activeRooms = await this.dataSource.query(
-      rt.parent_id
-        ? `SELECT room_id, room_number, apartment_id FROM ROOMS WHERE room_type_id = ? AND is_hidden = 0`
-        : `SELECT r.room_id, r.room_number, r.apartment_id FROM ROOMS r JOIN room_types v ON v.id = r.room_type_id WHERE v.parent_id = ? AND r.is_hidden = 0`,
-      [rt.parent_id || id],
+      `SELECT room_id, room_number, apartment_id FROM ROOMS WHERE room_type_id = ? AND is_hidden = 0`,
+      [id],
     );
 
     if (activeRooms && activeRooms.length > 0) {
@@ -428,44 +418,10 @@ export class AdminRoomService {
   }
 
   async deleteRoomType(id: number, actor: string) {
-    const [rt] = await this.dataSource.query(`SELECT * FROM room_types WHERE id = ?`, [id]);
-    if (!rt) throw new NotFoundException(`Không tìm thấy loại phòng #${id}`);
-    if (!rt.parent_id) {
-      const children = await this.dataSource.query(`SELECT id FROM room_types WHERE parent_id = ?`, [id]);
-      const ids = [id, ...children.map((child: any) => Number(child.id))];
-      const placeholders = ids.map(() => '?').join(',');
-      const rooms = await this.dataSource.query(`SELECT room_number FROM ROOMS WHERE room_type_id IN (${placeholders}) AND deleted_at IS NULL`, ids);
-      if (rooms.length) throw new BadRequestException(`Cannot delete this room type while it has ${rooms.length} physical rooms.`);
-      const [booked] = await this.dataSource.query(`SELECT COUNT(*) AS c FROM Booking_rooms WHERE room_types_id IN (${placeholders})`, ids);
-      const [legacy] = await this.dataSource.query(`SELECT COUNT(*) AS c FROM BOOKINGS WHERE room_type_id IN (${placeholders})`, ids);
-      if (Number(booked.c) + Number(legacy.c) > 0) throw new BadRequestException('Cannot delete a room type referenced by bookings; hide it to preserve history.');
-      await this.dataSource.query(`DELETE FROM ROOM_IMAGES WHERE room_types_id IN (${placeholders})`, ids);
-      await this.dataSource.query(`DELETE FROM ROOM_AMENITIES WHERE room_types_id IN (${placeholders})`, ids);
-      if (children.length) await this.dataSource.query(`DELETE FROM room_types WHERE id IN (${children.map(() => '?').join(',')})`, children.map((child: any) => Number(child.id)));
-      await this.dataSource.query(`DELETE FROM room_types WHERE id = ?`, [id]);
-      await this.auditLogService.log({ actor, action: 'DELETE_ROOM_TYPE', entity_type: 'room_types', entity_id: id, old_value: { name: rt.name }, new_value: null });
-      return { success: true, message: 'Room type and its unused variants were deleted.' };
-    }
-    const rooms = await this.dataSource.query(`SELECT room_id, room_number FROM ROOMS WHERE room_type_id = ? AND deleted_at IS NULL`, [id]);
-    if (rooms.length) {
-      throw new BadRequestException(`Không thể xóa biến thể "${rt.name}": còn ${rooms.length} phòng (${rooms.map((r: any) => r.room_number).join(', ')}) thuộc biến thể này. Hãy chuyển phòng sang biến thể khác hoặc xóa phòng trước.`);
-    }
-    const [booked] = await this.dataSource.query(`SELECT COUNT(*) AS c FROM Booking_rooms WHERE room_types_id = ?`, [id]);
-    const [legacy] = await this.dataSource.query(`SELECT COUNT(*) AS c FROM BOOKINGS WHERE room_type_id = ?`, [id]);
-    if (Number(booked.c) + Number(legacy.c) > 0) {
-      throw new BadRequestException(`Không thể xóa biến thể "${rt.name}": đã có đơn đặt phòng tham chiếu. Hãy ẩn (ngừng bán) thay vì xóa để giữ lịch sử.`);
-    }
-    await this.dataSource.query(`DELETE FROM room_types WHERE id = ?`, [id]);
-    await this.auditLogService.log({
-      actor,
-      action: 'DELETE_ROOM_TYPE',
-      entity_type: 'room_types',
-      entity_id: id,
-      old_value: { name: rt.name, base_price: rt.base_price },
-      new_value: null,
-    });
-    return { success: true, message: `Đã xóa biến thể "${rt.name}".` };
-  }  // ==========================================================================
+    return this.hideRoomType(id, actor);
+  }
+
+  // ==========================================================================
   // B. QUẢN LÝ PHÒNG CỤ THỂ (ROOMS)
   // ==========================================================================
 
@@ -474,49 +430,281 @@ export class AdminRoomService {
    * - Manager: Bắt buộc lọc theo apartmentId của mình.
    * - Trả về trạng thái khóa thông minh đi kèm.
    */
-  async getRooms(filter: { apartment_id?: number; room_type_id?: number; status?: string; is_hidden?: boolean }, staff: StaffContext) {
-    const qb = this.dataSource.getRepository(Room).createQueryBuilder('r').leftJoinAndSelect('r.apartment','a').leftJoinAndSelect('r.room_type','rt').leftJoinAndSelect('rt.parent','rtp').where('r.deleted_at IS NULL');
-    const apt = staff.role === 'manager' ? staff.apartmentId || 1 : filter.apartment_id;
-    if (apt) qb.andWhere('r.apartment_id=:apt',{apt});
-    if (filter.room_type_id) qb.andWhere('r.room_type_id=:type',{type:filter.room_type_id});
-    if (filter.status) qb.andWhere('r.status=:status',{status:filter.status});
-    if (filter.is_hidden !== undefined) qb.andWhere('r.is_hidden=:hidden',{hidden:filter.is_hidden});
-    const rooms = await qb.orderBy('r.apartment_id').addOrderBy('r.floor').addOrderBy('r.room_number').getMany();
-    const catalog = await this.getRoomFeatures();
-    const locks = await this.dataSource.query('SELECT * FROM `lock` WHERE deleted_at IS NULL');
-    const occupied = await this.dataSource.query("SELECT DISTINCT br.room_id FROM Booking_rooms br JOIN BOOKINGS b ON b.id=br.bookings_id WHERE b.booking_status='checked_in' UNION SELECT room_id FROM BOOKINGS WHERE booking_status='checked_in' AND room_id IS NOT NULL");
-    return rooms.map(r => {
-      const features = catalog.filter(f => this.jsonArray(r.feature_ids).includes(f.id));
-      const active = this.jsonArray(r.blocked_periods).filter(b => new Date(b.from_at) <= new Date() && (!b.to_at || new Date(b.to_at) > new Date()));
-      const display_status = computeRoomDisplayStatus({housekeeping:r.housekeeping},active.length ? active : r.status === 'maintenance' ? [{id:0,room_id:r.id,from_at:new Date(),to_at:null,reason:'maintenance'}] : [], occupied.some(x=>x.room_id===r.id));
-      const lock = locks.find(l=>l.room_id===r.id);
-      return { ...r, room_id:r.id, apartment_name:r.apartment?.name, room_type_parent_id:r.room_type?.parent?.id||null, room_type_parent_name:r.room_type?.parent?.name||r.room_type?.name, room_type_name:r.room_type?.parent?.name||r.room_type?.name, variant_name:r.room_type?.name, room_group_id:r.room_group_name || null, features, feature_ids:[], feature_surcharge_per_night:0, base_price:Number(r.room_type?.base_price||0), effective_price_per_night:Number(r.room_type?.base_price||0), display_status, is_ready_for_booking:display_status==='Sẵn sàng' && !r.is_hidden, lock:lock?{id:lock.id,lock_name:lock.lock_name,cloud_lock_id:lock.cloud_lock_id,lock_status:lock.lock_status,battery_level:lock.battery_level,last_sync_at:lock.last_sync_at}:null };
+  async getRooms(
+    filter: {
+      apartment_id?: number;
+      room_type_id?: number;
+      status?: string;
+      is_hidden?: boolean;
+    },
+    staff: StaffContext,
+  ) {
+    const targetAptId =
+      staff.role === 'manager' ? staff.apartmentId || 1 : filter.apartment_id;
+
+    let sql = `
+      SELECT 
+        r.room_id,
+        r.room_number,
+        r.floor,
+        r.room_group_id,
+        rg.name AS room_group_name,
+        r.note,
+        r.housekeeping,
+        r.apartment_id,
+        a.name AS apartment_name,
+        r.room_type_id,
+        rt.name AS room_type_name,
+        r.status,
+        r.special_features,
+        r.is_hidden,
+        r.last_maintenance_date,
+        r.created_at,
+        r.updated_at,
+        l.id AS lock_id,
+        l.cloud_lock_id,
+        l.lock_name,
+        l.lock_status,
+        l.battery_level,
+        l.last_sync_at,
+        (SELECT GROUP_CONCAT(rfm.feature_id) FROM room_feature_map rfm WHERE rfm.room_id = r.room_id) AS feature_ids_str,
+        (SELECT COUNT(*) FROM room_blocks rb WHERE rb.room_id = r.room_id AND rb.from_at <= NOW() AND (rb.to_at IS NULL OR rb.to_at >= NOW())) AS active_blocks_count,
+        (SELECT COUNT(*) FROM Booking_rooms br JOIN BOOKINGS b ON b.id = br.bookings_id WHERE br.room_id = r.room_id AND b.booking_status = 'checked_in') AS has_checked_in_booking,
+        CASE 
+          WHEN r.status = 'available' AND r.is_hidden = 0 AND l.id IS NOT NULL THEN 1 
+          ELSE 0 
+        END AS is_ready_for_booking
+      FROM ROOMS r
+      LEFT JOIN APARTMENT a ON a.id = r.apartment_id
+      LEFT JOIN room_types rt ON rt.id = r.room_type_id
+      LEFT JOIN room_groups rg ON rg.id = r.room_group_id
+      LEFT JOIN locks l ON l.room_id = r.room_id AND l.deleted_at IS NULL
+      WHERE r.deleted_at IS NULL
+    `;
+    const params: any[] = [];
+
+    if (targetAptId) {
+      sql += ` AND r.apartment_id = ?`;
+      params.push(targetAptId);
+    }
+
+    if (filter.room_type_id) {
+      sql += ` AND r.room_type_id = ?`;
+      params.push(filter.room_type_id);
+    }
+
+    if (filter.status) {
+      sql += ` AND r.status = ?`;
+      params.push(filter.status);
+    }
+
+    if (filter.is_hidden !== undefined) {
+      sql += ` AND r.is_hidden = ?`;
+      params.push(filter.is_hidden ? 1 : 0);
+    }
+
+    sql += ` ORDER BY r.apartment_id ASC, r.floor ASC, r.room_number ASC`;
+
+    const rows = await this.dataSource.query(sql, params);
+
+    return rows.map((r: any) => {
+      const activeBlocks = Number(r.active_blocks_count) > 0 ? [{ id: 1, room_id: r.room_id, from_at: new Date(), to_at: null, reason: 'active' }] : [];
+      const hasCheckedIn = Number(r.has_checked_in_booking) > 0;
+      const displayStatus = computeRoomDisplayStatus(
+        { housekeeping: r.housekeeping, status: r.status },
+        activeBlocks,
+        hasCheckedIn,
+      );
+
+      const featureIds = r.feature_ids_str
+        ? r.feature_ids_str.split(',').map((id: string) => Number(id.trim())).filter((n: number) => !isNaN(n))
+        : [];
+
+      return {
+        room_id: r.room_id,
+        room_number: r.room_number,
+        floor: r.floor ?? 0,
+        room_group_id: r.room_group_id || null,
+        room_group_name: r.room_group_name || null,
+        note: r.note || '',
+        housekeeping: r.housekeeping || 'clean',
+        apartment_id: r.apartment_id,
+        apartment_name: r.apartment_name,
+        room_type_id: r.room_type_id,
+        room_type_name: r.room_type_name,
+        status: r.status,
+        display_status: displayStatus,
+        feature_ids: featureIds,
+        is_hidden: Boolean(r.is_hidden),
+        last_maintenance_date: r.last_maintenance_date,
+        created_at: r.created_at,
+        updated_at: r.updated_at,
+        is_ready_for_booking: Boolean(r.is_ready_for_booking),
+        lock: r.lock_id
+          ? {
+              id: r.lock_id,
+              cloud_lock_id: r.cloud_lock_id,
+              lock_name: r.lock_name,
+              lock_status: r.lock_status,
+              battery_level: r.battery_level,
+              last_sync_at: r.last_sync_at,
+            }
+          : null,
+      };
     });
   }
 
+  /**
+   * 2. LẤY CHI TIẾT 1 PHÒNG
+   */
   async getRoomById(roomId: number, staff: StaffContext) {
-    const rows = await this.getRooms({},staff); const room=rows.find(r=>r.room_id===roomId);
-    if(!room) throw new NotFoundException('Không tìm thấy phòng trong chi nhánh được phép.'); return room;
+    const [room] = await this.dataSource.query(
+      `SELECT r.*, a.name AS apartment_name, rt.name AS room_type_name,
+              l.id AS lock_id, l.lock_name, l.lock_status, l.battery_level, l.last_sync_at
+       FROM ROOMS r
+       LEFT JOIN APARTMENT a ON a.id = r.apartment_id
+       LEFT JOIN room_types rt ON rt.id = r.room_type_id
+       LEFT JOIN locks l ON l.room_id = r.room_id AND l.deleted_at IS NULL
+       WHERE r.room_id = ?`,
+      [roomId],
+    );
+
+    if (!room) {
+      throw new NotFoundException(`Không tìm thấy phòng #${roomId}`);
+    }
+
+    if (staff.role === 'manager' && staff.apartmentId !== room.apartment_id) {
+      throw new ForbiddenException('Bạn chỉ có quyền xem phòng thuộc chi nhánh của mình.');
+    }
+
+    return room;
   }
 
+  /**
+   * 3. THÊM MỚI PHÒNG (CHỈ ADMIN)
+   * - Quy tắc: ROOMS.apartment_id phải bằng room_types.apartment_id.
+   * - UNIQUE (apartment_id, room_number).
+   * - Có bước chọn khóa từ danh sách khóa chưa gắn (lock.room_id IS NULL).
+   */
   async createRoom(dto: CreateRoomDto, actor: string) {
-    const number=normalizeRoomNumber(String(dto.room_number||''));const floor=dto.floor??suggestFloor(number)??0;
-    if(!number||number.length>50||!Number.isInteger(floor)||floor<0||floor>200||!['available','maintenance'].includes(dto.status||'available'))throw new BadRequestException('Số phòng, tầng hoặc trạng thái không hợp lệ.');
-    if(dto.status==='maintenance'&&!dto.initial_block_reason?.trim())throw new BadRequestException('Cần nhập lý do bảo trì khi tạo phòng.');
-    const group=this.groupName(dto.room_group_id);
-    try{return await this.dataSource.transaction(async m=>{
-      const type=await m.getRepository(RoomType).findOne({where:{id:dto.room_type_id,is_active:true},lock:{mode:'pessimistic_write'}});
-      if(!type||type.apartment_id!==dto.apartment_id)throw new BadRequestException('Loại phòng phải thuộc đúng chi nhánh.');
-      const ids=await this.validateFeatureIds(dto.feature_ids||[],m);
-      if(dto.lock_id){const [lock]=await m.query('SELECT * FROM `lock` WHERE id=? FOR UPDATE',[dto.lock_id]);if(!lock||lock.deleted_at||lock.room_id)throw new BadRequestException('Khóa không khả dụng.');}
-      const blocks=dto.status==='maintenance'?[{id:1,room_id:0,from_at:new Date().toISOString(),to_at:null,reason:dto.initial_block_reason.trim().slice(0,500),created_by:actor,created_at:new Date().toISOString()}]:[];
-      const row=await m.getRepository(Room).save(m.getRepository(Room).create({apartment_id:dto.apartment_id,room_type_id:dto.room_type_id,room_number:number,floor,room_group_name:group,note:dto.note?.slice(0,2000)||null,special_features:dto.special_features?.trim().slice(0,500)||null,housekeeping:'clean',status:'available',feature_ids:ids,blocked_periods:blocks,is_hidden:false}));
-      if(blocks.length){blocks[0].room_id=row.id;await m.getRepository(Room).update(row.id,{blocked_periods:blocks});}
-      if(dto.lock_id)await m.query('UPDATE `lock` SET room_id=? WHERE id=?',[row.id,dto.lock_id]);
-      await this.roomAudit(m,actor,'CREATE_ROOM',row.id,null,row);return {success:true,room_id:row.id,message:'Tạo phòng mới thành công.'};
-    });}catch(e){if(e?.code==='ER_DUP_ENTRY')throw new BadRequestException('Số phòng đã tồn tại trong chi nhánh.');throw e;}
+    if (!dto.room_number || !dto.room_number.trim()) {
+      throw new BadRequestException('Số phòng (room_number) là bắt buộc.');
+    }
+    if (!dto.apartment_id || !dto.room_type_id) {
+      throw new BadRequestException('Chi nhánh và Loại phòng là bắt buộc.');
+    }
+
+    const normalizedRoomNumber = normalizeRoomNumber(dto.room_number);
+    const floor = dto.floor !== undefined ? Number(dto.floor) : (suggestFloor(normalizedRoomNumber) ?? 0);
+
+    // Kiểm tra loại phòng có thuộc đúng chi nhánh hay không
+    const [roomType] = await this.dataSource.query(
+      `SELECT id, name, apartment_id FROM room_types WHERE id = ?`,
+      [dto.room_type_id],
+    );
+    if (!roomType) {
+      throw new BadRequestException(`Không tìm thấy loại phòng #${dto.room_type_id}`);
+    }
+
+    if (Number(roomType.apartment_id) !== Number(dto.apartment_id)) {
+      throw new BadRequestException(
+        `Loại phòng "${roomType.name}" không thuộc chi nhánh #${dto.apartment_id}. Mỗi chi nhánh chỉ được chọn loại phòng riêng của chi nhánh đó.`,
+      );
+    }
+
+    // Kiểm tra nhóm phòng nếu có
+    if (dto.room_group_id) {
+      const [rg] = await this.dataSource.query(
+        `SELECT id, name, is_active FROM room_groups WHERE id = ?`,
+        [dto.room_group_id],
+      );
+      if (!rg || !rg.is_active) {
+        throw new BadRequestException(`Nhóm phòng #${dto.room_group_id} không tồn tại hoặc đã bị vô hiệu hóa.`);
+      }
+    }
+
+    // Nếu trạng thái ban đầu là bảo trì, bắt buộc có lý do
+    if (dto.status === 'maintenance' && (!dto.initial_block_reason || !dto.initial_block_reason.trim())) {
+      throw new BadRequestException('Bắt buộc nhập lý do bảo trì (initial_block_reason) khi chọn trạng thái ban đầu là Bảo trì.');
+    }
+
+    // Kiểm tra UNIQUE (apartment_id, room_number)
+    const [duplicate] = await this.dataSource.query(
+      `SELECT room_id FROM ROOMS WHERE apartment_id = ? AND LOWER(room_number) = LOWER(?) AND deleted_at IS NULL`,
+      [dto.apartment_id, normalizedRoomNumber],
+    );
+    if (duplicate) {
+      throw new BadRequestException(
+        `Số phòng "${normalizedRoomNumber}" đã tồn tại tại chi nhánh này. Vui lòng chọn số phòng khác.`,
+      );
+    }
+
+    // Thêm mới phòng
+    const res = await this.dataSource.query(
+      `INSERT INTO ROOMS (apartment_id, room_type_id, room_number, floor, room_group_id, note, housekeeping, status, special_features, is_hidden, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, 'clean', ?, ?, 0, NOW(), NOW())`,
+      [
+        dto.apartment_id,
+        dto.room_type_id,
+        normalizedRoomNumber,
+        floor,
+        dto.room_group_id || null,
+        dto.note?.trim() || null,
+        dto.status || 'available',
+        dto.special_features?.trim() || null,
+      ],
+    );
+    const newRoomId = res.insertId;
+
+    // Lưu đặc điểm phòng vào room_feature_map
+    if (dto.feature_ids && dto.feature_ids.length > 0) {
+      for (const featId of dto.feature_ids) {
+        await this.dataSource.query(
+          `INSERT IGNORE INTO room_feature_map (room_id, feature_id) VALUES (?, ?)`,
+          [newRoomId, featId],
+        );
+      }
+    }
+
+    // Nếu là bảo trì ban đầu, tạo room_blocks mở
+    if (dto.status === 'maintenance') {
+      await this.dataSource.query(
+        `INSERT INTO room_blocks (room_id, from_at, to_at, reason, created_by, created_at)
+         VALUES (?, NOW(), NULL, ?, ?, NOW())`,
+        [newRoomId, dto.initial_block_reason.trim(), actor],
+      );
+    }
+
+    // Gán khóa nếu có chọn
+    if (dto.lock_id) {
+      const [lockItem] = await this.dataSource.query(
+        `SELECT id, room_id, deleted_at FROM locks WHERE id = ?`,
+        [dto.lock_id],
+      );
+      if (!lockItem || lockItem.deleted_at !== null) {
+        throw new BadRequestException(`Khóa #${dto.lock_id} không tồn tại hoặc đã bị xóa.`);
+      }
+      if (lockItem.room_id !== null) {
+        throw new BadRequestException(`Khóa #${dto.lock_id} đang được gắn cho phòng khác.`);
+      }
+
+      await this.dataSource.query(`UPDATE locks SET room_id = ? WHERE id = ?`, [newRoomId, dto.lock_id]);
+    }
+
+    await this.auditLogService.log({
+      actor,
+      action: 'CREATE_ROOM',
+      entity_type: 'ROOMS',
+      entity_id: newRoomId,
+      new_value: { room_id: newRoomId, ...dto, room_number: normalizedRoomNumber, floor },
+    });
+
+    return { success: true, room_id: newRoomId, message: 'Tạo phòng mới thành công.' };
   }
 
+  /**
+   * 3.1 TẠO NHIỀU PHÒNG CÙNG LÚC (BATCH CREATE)
+   */
   async batchCreateRooms(dto: BatchCreateRoomsDto, actor: string) {
     if (!dto.apartment_id || !dto.room_type_id) {
       throw new BadRequestException('Chi nhánh và Loại phòng là bắt buộc.');
@@ -619,32 +807,215 @@ export class AdminRoomService {
    * 4. CẬP NHẬT PHÒNG (CHỈ ADMIN)
    */
   async updateRoom(roomId: number, dto: UpdateRoomDto, actor: string) {
-    const initial=await this.dataSource.getRepository(Room).findOneBy({id:roomId});
-    if(!initial) throw new NotFoundException('Không tìm thấy phòng.');
-    await this.dataSource.transaction(async m=>{
-      const typeIds=[...new Set([initial.room_type_id,dto.room_type_id||initial.room_type_id])].sort((a,b)=>a-b);
-      for(const id of typeIds) await m.getRepository(RoomType).findOne({where:{id},lock:{mode:'pessimistic_write'}});
-      const room=await m.getRepository(Room).findOne({where:{id:roomId},lock:{mode:'pessimistic_write'}});
-      if(!room || room.deleted_at) throw new NotFoundException('Không tìm thấy phòng.');
-      const type=await m.getRepository(RoomType).findOneBy({id:dto.room_type_id||room.room_type_id});
-      if(!type || type.apartment_id!==(dto.apartment_id||room.apartment_id)) throw new BadRequestException('Loại phòng phải thuộc đúng chi nhánh.');
-      if(type.id!==room.room_type_id || type.apartment_id!==room.apartment_id){
-        const [active]=await m.query("SELECT br.id FROM Booking_rooms br JOIN BOOKINGS b ON b.id=br.bookings_id WHERE br.room_id=? AND (b.booking_status IN ('confirmed','checked_in') OR (b.booking_status IN ('draft','pending_payment') AND b.hold_expires_at>NOW())) AND b.booked_end_time>NOW() LIMIT 1",[roomId]);
-        if(active) throw new BadRequestException('Phòng đang có đơn hiệu lực, chưa thể đổi loại phòng/chi nhánh.');
+    const [room] = await this.dataSource.query(`SELECT * FROM ROOMS WHERE room_id = ?`, [roomId]);
+    if (!room) {
+      throw new NotFoundException(`Không tìm thấy phòng #${roomId}`);
+    }
+
+    const targetAptId = dto.apartment_id || room.apartment_id;
+    const targetTypeId = dto.room_type_id || room.room_type_id;
+
+    // Chặn đổi loại phòng hoặc chi nhánh nếu còn booking tương lai hoặc đang lưu trú
+    const isChangingBranch = dto.apartment_id && Number(dto.apartment_id) !== Number(room.apartment_id);
+    const isChangingType = dto.room_type_id && Number(dto.room_type_id) !== Number(room.room_type_id);
+    if (isChangingBranch || isChangingType) {
+      const activeBookings = await this.dataSource.query(
+        `SELECT b.id, b.booking_code
+         FROM Booking_rooms br
+         JOIN BOOKINGS b ON b.id = br.bookings_id
+         WHERE br.room_id = ?
+           AND (b.booking_status = 'checked_in' OR (b.booking_status = 'confirmed' AND b.booked_end_time > NOW()))`,
+        [roomId],
+      );
+      if (activeBookings && activeBookings.length > 0) {
+        const codes = activeBookings.map((b: any) => b.booking_code).join(', ');
+        throw new BadRequestException(
+          `Không thể thay đổi chi nhánh hoặc loại phòng vì phòng đang có đơn đặt hiệu lực hoặc đang lưu trú (${codes}).`,
+        );
       }
-      const featureIds=dto.feature_ids!==undefined?await this.validateFeatureIds(dto.feature_ids,m,this.jsonArray(room.feature_ids)):this.jsonArray(room.feature_ids);
-      const next={...room,room_type_id:type.id,apartment_id:type.apartment_id,room_number:dto.room_number!==undefined?normalizeRoomNumber(dto.room_number):room.room_number,floor:dto.floor??room.floor,room_group_name:dto.room_group_id!==undefined?this.groupName(dto.room_group_id):room.room_group_name,note:dto.note!==undefined?String(dto.note).slice(0,2000):room.note,special_features:dto.special_features!==undefined?String(dto.special_features||'').trim().slice(0,500):room.special_features,feature_ids:featureIds,housekeeping:dto.housekeeping||room.housekeeping,status:dto.status||room.status};
-      if(!next.room_number || !Number.isInteger(next.floor) || next.floor<0 || next.floor>200 || !['clean','dirty'].includes(next.housekeeping) || !['available','occupied','cleaning','maintenance'].includes(next.status)) throw new BadRequestException('Thông tin phòng không hợp lệ.');
-      await m.getRepository(Room).save(next as any);
-      if(dto.lock_id!==undefined) {
-        if(dto.lock_id!==null){const [lock]=await m.query('SELECT * FROM `lock` WHERE id=? FOR UPDATE',[dto.lock_id]);if(!lock||lock.deleted_at||lock.room_id&&lock.room_id!==roomId)throw new BadRequestException('Khóa không khả dụng.');}
-        await m.query('UPDATE `lock` SET room_id=NULL WHERE room_id=?',[roomId]);if(dto.lock_id)await m.query('UPDATE `lock` SET room_id=? WHERE id=?',[roomId,dto.lock_id]);
+    }
+
+    // Kiểm tra loại phòng có khớp chi nhánh
+    if (dto.room_type_id || dto.apartment_id) {
+      const [roomType] = await this.dataSource.query(
+        `SELECT id, name, apartment_id FROM room_types WHERE id = ?`,
+        [targetTypeId],
+      );
+      if (!roomType) {
+        throw new BadRequestException(`Không tìm thấy loại phòng #${targetTypeId}`);
       }
-      await this.roomAudit(m,actor,'UPDATE_ROOM',roomId,room,next);
+      if (Number(roomType.apartment_id) !== Number(targetAptId)) {
+        throw new BadRequestException(
+          `Loại phòng "${roomType.name}" không thuộc chi nhánh #${targetAptId}.`,
+        );
+      }
+    }
+
+    // Kiểm tra nhóm phòng nếu có truyền
+    if (dto.room_group_id !== undefined && dto.room_group_id !== null) {
+      const [rg] = await this.dataSource.query(
+        `SELECT id, is_active FROM room_groups WHERE id = ?`,
+        [dto.room_group_id],
+      );
+      if (!rg || !rg.is_active) {
+        throw new BadRequestException(`Nhóm phòng #${dto.room_group_id} không tồn tại hoặc đã bị vô hiệu hóa.`);
+      }
+    }
+
+    let finalRoomNumber = room.room_number;
+    if (dto.room_number) {
+      finalRoomNumber = normalizeRoomNumber(dto.room_number);
+      const [duplicate] = await this.dataSource.query(
+        `SELECT room_id FROM ROOMS WHERE apartment_id = ? AND LOWER(room_number) = LOWER(?) AND room_id != ? AND deleted_at IS NULL`,
+        [targetAptId, finalRoomNumber, roomId],
+      );
+      if (duplicate) {
+        throw new BadRequestException(`Số phòng "${finalRoomNumber}" đã được sử dụng tại chi nhánh này.`);
+      }
+    }
+
+    const finalFloor = dto.floor !== undefined
+      ? Number(dto.floor)
+      : (dto.room_number ? (suggestFloor(finalRoomNumber) ?? room.floor) : room.floor);
+
+    const updated = {
+      apartment_id: targetAptId,
+      room_type_id: targetTypeId,
+      room_number: finalRoomNumber,
+      floor: finalFloor,
+      room_group_id: dto.room_group_id !== undefined ? dto.room_group_id : room.room_group_id,
+      note: dto.note !== undefined ? (dto.note?.trim() || null) : room.note,
+      housekeeping: dto.housekeeping !== undefined ? dto.housekeeping : (room.housekeeping || 'clean'),
+      status: dto.status !== undefined ? dto.status : room.status,
+      special_features: dto.special_features !== undefined ? (dto.special_features?.trim() || null) : room.special_features,
+    };
+
+    await this.dataSource.query(
+      `UPDATE ROOMS 
+       SET apartment_id = ?, room_type_id = ?, room_number = ?, floor = ?, room_group_id = ?, note = ?, housekeeping = ?, status = ?, special_features = ?, updated_at = NOW() 
+       WHERE room_id = ?`,
+      [
+        updated.apartment_id,
+        updated.room_type_id,
+        updated.room_number,
+        updated.floor,
+        updated.room_group_id,
+        updated.note,
+        updated.housekeeping,
+        updated.status,
+        updated.special_features,
+        roomId,
+      ],
+    );
+
+    // Cập nhật features nếu có
+    if (dto.feature_ids !== undefined) {
+      await this.dataSource.query(`DELETE FROM room_feature_map WHERE room_id = ?`, [roomId]);
+      if (Array.isArray(dto.feature_ids) && dto.feature_ids.length > 0) {
+        for (const featId of dto.feature_ids) {
+          await this.dataSource.query(
+            `INSERT IGNORE INTO room_feature_map (room_id, feature_id) VALUES (?, ?)`,
+            [roomId, featId],
+          );
+        }
+      }
+    }
+
+    // Gán/đổi khóa nếu có truyền lock_id
+    if (dto.lock_id !== undefined) {
+      await this.assignLock(roomId, dto.lock_id, actor);
+    }
+
+    await this.auditLogService.log({
+      actor,
+      action: 'UPDATE_ROOM',
+      entity_type: 'ROOMS',
+      entity_id: roomId,
+      old_value: room,
+      new_value: updated,
     });
-    return {success:true,message:'Đã lưu thông tin, đặc điểm và phụ thu phòng.'};
+
+    return { success: true, message: 'Cập nhật thông tin phòng thành công.' };
   }
 
+  /**
+   * 4.1 ĐỔI TRẠNG THÁI HOUSEKEEPING (CHỈ ĐỔI SẠCH / CẦN DỌN)
+   * - Cả Admin và Manager (của chi nhánh) đều được phép.
+   */
+  async updateHousekeeping(roomId: number, housekeeping: 'clean' | 'dirty', staff: StaffContext) {
+    const [room] = await this.dataSource.query(`SELECT * FROM ROOMS WHERE room_id = ? AND deleted_at IS NULL`, [roomId]);
+    if (!room) {
+      throw new NotFoundException(`Không tìm thấy phòng #${roomId}`);
+    }
+
+    if (staff.role === 'manager' && Number(staff.apartmentId) !== Number(room.apartment_id)) {
+      throw new ForbiddenException('Bạn chỉ có quyền quản lý buồng phòng thuộc chi nhánh của mình.');
+    }
+
+    await this.dataSource.query(
+      `UPDATE ROOMS SET housekeeping = ?, updated_at = NOW() WHERE room_id = ?`,
+      [housekeeping, roomId],
+    );
+
+    await this.auditLogService.log({
+      actor: staff.actor,
+      action: 'UPDATE_HOUSEKEEPING',
+      entity_type: 'ROOMS',
+      entity_id: roomId,
+      old_value: { housekeeping: room.housekeeping },
+      new_value: { housekeeping },
+    });
+
+    return {
+      success: true,
+      message: `Đã cập nhật tình trạng dọn dẹp phòng ${room.room_number} sang "${housekeeping === 'clean' ? 'Sạch' : 'Cần dọn'}".`,
+    };
+  }
+
+  /**
+   * 4.2 XÓA MỀM PHÒNG (CHỈ ADMIN)
+   * - Không cho phép xóa nếu phòng từng có booking.
+   */
+  async softDeleteRoom(roomId: number, actor: string) {
+    const [room] = await this.dataSource.query(`SELECT * FROM ROOMS WHERE room_id = ? AND deleted_at IS NULL`, [roomId]);
+    if (!room) {
+      throw new NotFoundException(`Không tìm thấy phòng #${roomId}`);
+    }
+
+    // Kiểm tra xem phòng từng có booking nào chưa
+    const [bookingCount] = await this.dataSource.query(
+      `SELECT COUNT(*) AS cnt FROM Booking_rooms WHERE room_id = ?`,
+      [roomId],
+    );
+
+    if (bookingCount && Number(bookingCount.cnt) > 0) {
+      throw new BadRequestException(
+        `Không thể xóa phòng ${room.room_number} vì phòng này đã từng có lịch sử đặt phòng (${bookingCount.cnt} lượt). Vui lòng sử dụng tính năng ẩn phòng thay thế.`,
+      );
+    }
+
+    await this.dataSource.query(
+      `UPDATE ROOMS SET deleted_at = NOW(), updated_at = NOW() WHERE room_id = ?`,
+      [roomId],
+    );
+
+    await this.auditLogService.log({
+      actor,
+      action: 'SOFT_DELETE_ROOM',
+      entity_type: 'ROOMS',
+      entity_id: roomId,
+      old_value: { deleted_at: null },
+      new_value: { deleted_at: new Date() },
+    });
+
+    return { success: true, message: `Đã xóa phòng ${room.room_number} thành công.` };
+  }
+
+  /**
+   * 5. ĐỔI TRẠNG THÁI PHÒNG (available / maintenance)
+   * - Cả Admin và Manager (thuộc chi nhánh mình) đều được gọi.
+   * - Cảnh báo nếu phòng đang gắn với đơn tương lai.
+   */
   async updateRoomStatus(
     roomId: number,
     status: 'available' | 'occupied' | 'cleaning' | 'maintenance',
@@ -742,24 +1113,21 @@ export class AdminRoomService {
       throw new NotFoundException(`Không tìm thấy phòng #${roomId}`);
     }
 
-    // Kiểm tra đơn tương lai
+    // Kiểm tra đơn tương lai hoặc đang lưu trú
     const futureBookings = await this.dataSource.query(
       `SELECT b.id, b.booking_code, b.booked_start_time, b.booked_end_time
        FROM Booking_rooms br
        JOIN BOOKINGS b ON b.id = br.bookings_id
        WHERE br.room_id = ?
-         AND b.booked_end_time > NOW()
-         AND b.booking_status IN ('confirmed', 'checked_in')`,
+         AND (b.booking_status = 'checked_in' OR (b.booking_status = 'confirmed' AND b.booked_end_time > NOW()))`,
       [roomId],
     );
 
-    let warning = null;
     if (futureBookings && futureBookings.length > 0) {
-      warning = {
-        has_warning: true,
-        message: `Phòng ${room.room_number} đang có ${futureBookings.length} đơn tương lai có hiệu lực.`,
-        affected_bookings: futureBookings,
-      };
+      const codes = futureBookings.map((b: any) => b.booking_code).join(', ');
+      throw new BadRequestException(
+        `Không thể ẩn phòng ${room.room_number} vì còn ${futureBookings.length} đơn đặt phòng đang có hiệu lực hoặc đang lưu trú (${codes}).`,
+      );
     }
 
     await this.dataSource.query(`UPDATE ROOMS SET is_hidden = 1, updated_at = NOW() WHERE room_id = ?`, [
@@ -775,7 +1143,7 @@ export class AdminRoomService {
       new_value: { is_hidden: 1 },
     });
 
-    return { success: true, message: `Đã tạm ẩn phòng ${room.room_number}.`, warning };
+    return { success: true, message: `Đã tạm ẩn phòng ${room.room_number}.` };
   }
 
   /**
@@ -813,7 +1181,7 @@ export class AdminRoomService {
   async getAvailableLocks() {
     return await this.dataSource.query(`
       SELECT id, cloud_lock_id, lock_name, lock_type, lock_status, battery_level, last_sync_at
-      FROM lock
+      FROM locks
       WHERE room_id IS NULL AND deleted_at IS NULL
       ORDER BY id ASC
     `);
@@ -832,7 +1200,7 @@ export class AdminRoomService {
 
     // Lấy khóa hiện tại đang gắn với phòng (nếu có)
     const [currentLock] = await this.dataSource.query(
-      `SELECT id, lock_name FROM lock WHERE room_id = ? AND deleted_at IS NULL`,
+      `SELECT id, lock_name FROM locks WHERE room_id = ? AND deleted_at IS NULL`,
       [roomId],
     );
 
@@ -854,7 +1222,7 @@ export class AdminRoomService {
 
     // GÁN KHÓA MỚI
     const [targetLock] = await this.dataSource.query(
-      `SELECT id, room_id, deleted_at, lock_name FROM lock WHERE id = ?`,
+      `SELECT id, room_id, deleted_at, lock_name FROM locks WHERE id = ?`,
       [lockId],
     );
     if (!targetLock || targetLock.deleted_at !== null) {
@@ -896,105 +1264,695 @@ export class AdminRoomService {
       message: `Đã gán khóa "${targetLock.lock_name || lockId}" cho phòng ${room.room_number}.`,
     };
   }
-  private jsonArray(value: any): any[] { if(typeof value==='string'){try{value=JSON.parse(value);}catch{return [];}} return Array.isArray(value)?value:[]; }
-  private async floorCapacityErrors(apartmentId: number, plan: any[], manager: any = this.dataSource): Promise<any[]> {
-    const existing = await manager.query('SELECT room_number, floor FROM ROOMS WHERE apartment_id = ? AND deleted_at IS NULL', [apartmentId]);
-    const counts = new Map<number, number>();
-    for (const room of existing) {
-      const floor = Number(room.floor) > 0 ? Number(room.floor) : suggestFloor(String(room.room_number || '')) ?? 0;
-      counts.set(floor, (counts.get(floor) || 0) + 1);
+
+  // ==========================================================================
+  // D. QUẢN LÝ NHÓM PHÒNG (ROOM GROUPS - CHỈ ADMIN)
+  // ==========================================================================
+
+  async getRoomGroups(onlyActive = false) {
+    let sql = `SELECT id, name, is_active, created_at FROM room_groups`;
+    if (onlyActive) {
+      sql += ` WHERE is_active = 1`;
     }
-    const requested = new Map<number, number>();
-    for (const item of plan) {
-      const floor = Number(item.floor ?? suggestFloor(String(item.roomNumber || '')) ?? 0);
-      requested.set(floor, (requested.get(floor) || 0) + 1);
+    sql += ` ORDER BY id ASC`;
+    const rows = await this.dataSource.query(sql);
+    return rows.map((r: any) => ({
+      id: r.id,
+      name: r.name,
+      is_active: Boolean(r.is_active),
+      created_at: r.created_at,
+    }));
+  }
+
+  async createRoomGroup(dto: CreateRoomGroupDto, actor: string) {
+    if (!dto.name || !dto.name.trim()) {
+      throw new BadRequestException('Tên nhóm phòng không được để trống.');
     }
-    return [...requested.entries()]
-      .filter(([floor, count]) => (counts.get(floor) || 0) + count > 20)
-      .map(([floor]) => ({ group: `Floor ${floor}`, roomNumber: '-', code: 'FLOOR_LIMIT', message: 'A floor can contain at most 20 rooms.' }));
-  }
-  private groupName(value: any): string | null { if(value===null||value===undefined||value==='')return null; if(typeof value!=='string'||value.trim().length>100)throw new BadRequestException('Nhóm phòng là tên tối đa 100 ký tự.'); return value.trim()||null; }
-  private async validateFeatureIds(value:any,manager:any=this.dataSource.manager,existing:number[]=[]):Promise<number[]> {
-    if(!Array.isArray(value)||value.length>50||value.some(id=>!Number.isInteger(id)||id<1))throw new BadRequestException('Danh sách đặc điểm không hợp lệ.');
-    const ids=[...new Set<number>(value)];if(!ids.length)return [];
-    throw new BadRequestException('Đặc điểm có giá riêng phải được tạo thành biến thể loại phòng.');
-    return [];
-  }
-  private async roomAudit(m:any,actor:string,action:string,id:number,oldValue:any,newValue:any){await m.getRepository(AuditLog).save({actor,action,entity_type:'ROOMS',entity_id:id,old_value:oldValue?JSON.stringify(oldValue):null,new_value:newValue?JSON.stringify(newValue):null});}
+    const trimmedName = dto.name.trim();
 
-  async getRoomGroups(onlyActive=false){const rows=await this.dataSource.query("SELECT DISTINCT room_group_name AS name FROM ROOMS WHERE deleted_at IS NULL AND room_group_name IS NOT NULL AND room_group_name<>'' ORDER BY room_group_name");return rows.map(r=>({id:r.name,name:r.name,is_active:true}));}
-  async createRoomGroup(dto:CreateRoomGroupDto,actor:string){throw new BadRequestException('Nhập tên nhóm trực tiếp khi tạo hoặc sửa phòng.');}
-  async updateRoomGroup(id:number,name:string,actor:string){throw new BadRequestException('Sửa tên nhóm trên phòng hoặc dùng gán nhóm hàng loạt.');}
-  async toggleRoomGroup(id:number,actor:string){throw new BadRequestException('Nhóm là thuộc tính của phòng; dùng gán nhóm hàng loạt để thay đổi.');}
+    const [existing] = await this.dataSource.query(
+      `SELECT id FROM room_groups WHERE LOWER(name) = LOWER(?)`,
+      [trimmedName],
+    );
+    if (existing) {
+      throw new BadRequestException(`Nhóm phòng "${trimmedName}" đã tồn tại.`);
+    }
 
-  async getRoomFeatures(onlyActive=false):Promise<RoomFeature[]>{return [];}
-  async createAmenity(nameInput:string,categoryInput:string,actor:string){
-    const name=String(nameInput||'').trim();
-    const category=String(categoryInput||'Tiện nghi').trim();
-    if(!name||name.length>100||!category||category.length>100)throw new BadRequestException('Tên hoặc nhóm tiện ích không hợp lệ.');
-    const [existing]=await this.dataSource.query('SELECT id FROM amenities WHERE LOWER(name)=LOWER(?) LIMIT 1',[name]);
-    if(existing)throw new BadRequestException('Tiện ích đã có trong danh mục.');
-    const result=await this.dataSource.query('INSERT INTO amenities (name,category) VALUES (?,?)',[name,category]);
-    await this.auditLogService.log({actor,action:'CREATE_AMENITY',entity_type:'amenities',entity_id:result.insertId,new_value:{name,category}});
-    return {id:result.insertId,name,category};
-  }
-  private featureInput(dto:any,current?:RoomFeature){const name=String(dto.name??current?.name??'').trim();const category=dto.category??current?.category;const price=dto.extra_price_per_night??Number(current?.extra_price_per_night||0);if(!name||name.length>100||!['view','sunlight','comfort','amenity'].includes(category)||typeof price!=='number'||!Number.isSafeInteger(price)||price<0||price>100000000)throw new BadRequestException('Tên, danh mục hoặc phụ thu mỗi đêm không hợp lệ. Phụ thu phải là số nguyên từ 0 đến 100.000.000đ.');return {name,category,extra_price_per_night:price};}
-  async createRoomFeature(dto:CreateRoomFeatureDto,actor:string){throw new BadRequestException('Hãy tạo biến thể loại phòng với giá trọn gói.');}
-  async updateRoomFeature(id:number,dto:Partial<CreateRoomFeatureDto>,actor:string){throw new BadRequestException('Hãy chỉnh giá của biến thể loại phòng.');}
-  async toggleRoomFeature(id:number,actor:string){throw new BadRequestException('Danh mục đặc điểm đã được thay bằng biến thể loại phòng.');}
+    const res = await this.dataSource.query(
+      `INSERT INTO room_groups (name, is_active, created_at) VALUES (?, 1, NOW())`,
+      [trimmedName],
+    );
+    const newId = res.insertId;
 
-  async updateHousekeeping(roomId:number,housekeeping:'clean'|'dirty',staff:StaffContext){if(!['clean','dirty'].includes(housekeeping))throw new BadRequestException('Trạng thái dọn dẹp không hợp lệ.');await this.getRoomById(roomId,staff);await this.dataSource.getRepository(Room).update(roomId,{housekeeping});return {success:true,message:'Đã cập nhật dọn dẹp.'};}
-  async softDeleteRoom(roomId:number,actor:string){const [active]=await this.dataSource.query("SELECT br.id FROM Booking_rooms br JOIN BOOKINGS b ON b.id=br.bookings_id WHERE br.room_id=? AND (b.booking_status IN ('confirmed','checked_in') OR (b.booking_status IN ('draft','pending_payment') AND b.hold_expires_at>NOW())) AND b.booked_end_time>NOW() LIMIT 1",[roomId]);if(active)throw new BadRequestException('Phòng đang có đơn hiệu lực, chưa thể xóa.');await this.dataSource.getRepository(Room).update(roomId,{deleted_at:new Date(),is_hidden:true});return {success:true,message:'Đã lưu trữ phòng.'};}
-  async getRoomBlocks(roomId:number){const room=await this.dataSource.getRepository(Room).findOneBy({id:roomId});if(!room||room.deleted_at)throw new NotFoundException('Không tìm thấy phòng.');return this.jsonArray(room.blocked_periods).sort((a,b)=>new Date(b.from_at).getTime()-new Date(a.from_at).getTime());}
-  async createRoomBlock(roomId:number,dto:CreateRoomBlockDto,actor:string){
-    const initial=await this.dataSource.getRepository(Room).findOneBy({id:roomId});if(!initial)throw new NotFoundException('Không tìm thấy phòng.');
-    const start=new Date(dto.from_at),end=dto.to_at?new Date(dto.to_at):null;
-    if(!Number.isFinite(start.getTime())||end&&(!Number.isFinite(end.getTime())||end<=start)||!dto.reason?.trim()||dto.reason.length>500)throw new BadRequestException('Thời gian hoặc lý do chặn phòng không hợp lệ.');
-    return this.dataSource.transaction(async m=>{
-      await m.getRepository(RoomType).findOne({where:{id:initial.room_type_id},lock:{mode:'pessimistic_write'}});
-      const room=await m.getRepository(Room).findOne({where:{id:roomId},lock:{mode:'pessimistic_write'}});if(!room||room.deleted_at)throw new NotFoundException('Không tìm thấy phòng.');
-      const conflicts=await m.query("SELECT DISTINCT b.id,b.booking_code,b.booked_start_time,b.booked_end_time FROM BOOKINGS b LEFT JOIN Booking_rooms br ON br.bookings_id=b.id WHERE (br.room_id=? OR b.room_id=? OR (br.room_id IS NULL AND br.room_types_id=?)) AND (b.booking_status IN ('confirmed','checked_in') OR (b.booking_status IN ('draft','pending_payment') AND b.hold_expires_at>NOW())) AND b.booked_end_time>? AND (? IS NULL OR b.booked_start_time<?)",[roomId,roomId,room.room_type_id,start,end,end]);
-      if(conflicts.length&&!dto.confirm)return {success:false,conflict:true,affected_bookings:conflicts,message:'Lịch chặn trùng đơn đang có hiệu lực. Hãy kiểm tra trước khi xác nhận.'};
-      const blocks=this.jsonArray(room.blocked_periods);if(blocks.length>=500)throw new BadRequestException('Phòng đã có nhiều lịch chặn; cần kiểm tra và dọn lịch cũ.');
-      const id=blocks.reduce((max,b)=>Math.max(max,Number(b.id)||0),0)+1;const block={id,room_id:roomId,from_at:start.toISOString(),to_at:end?.toISOString()||null,reason:dto.reason.trim(),created_by:actor,created_at:new Date().toISOString()};
-      room.blocked_periods=[...blocks,block];await m.getRepository(Room).save(room);await this.roomAudit(m,actor,'CREATE_ROOM_BLOCK',roomId,null,block);return {success:true,block_id:id,message:'Đã lưu lịch chặn/bảo trì phòng.'};
+    await this.auditLogService.log({
+      actor,
+      action: 'CREATE_ROOM_GROUP',
+      entity_type: 'room_groups',
+      entity_id: newId,
+      new_value: { id: newId, name: trimmedName, is_active: 1 },
     });
+
+    return { success: true, id: newId, message: `Đã tạo nhóm phòng "${trimmedName}".` };
   }
-  async deleteRoomBlock(roomId:number,blockId:number,actor:string){return this.dataSource.transaction(async m=>{const room=await m.getRepository(Room).findOne({where:{id:roomId},lock:{mode:'pessimistic_write'}});if(!room)throw new NotFoundException('Không tìm thấy phòng.');const blocks=this.jsonArray(room.blocked_periods),block=blocks.find(b=>b.id===blockId);if(!block)throw new NotFoundException('Không tìm thấy lịch chặn.');room.blocked_periods=blocks.filter(b=>b.id!==blockId);await m.getRepository(Room).save(room);await this.roomAudit(m,actor,'DELETE_ROOM_BLOCK',roomId,block,null);return {success:true,message:'Đã gỡ lịch chặn phòng.'};});}
 
-  private async bulkRooms(ids:number[],action:(m:any,r:Room)=>Promise<void>){if(!Array.isArray(ids)||!ids.length||ids.length>100||ids.some(id=>!Number.isInteger(id)||id<1))throw new BadRequestException('Chọn từ 1 đến 100 phòng hợp lệ.');const unique=[...new Set(ids)];return this.dataSource.transaction(async m=>{const rows=await m.getRepository(Room).findByIds(unique);if(rows.length!==unique.length||rows.some(r=>r.deleted_at))throw new BadRequestException('Có phòng không còn khả dụng.');for(const id of [...new Set(rows.map(r=>r.room_type_id))].sort((a,b)=>a-b))await m.getRepository(RoomType).findOne({where:{id},lock:{mode:'pessimistic_write'}});for(const id of unique.sort((a,b)=>a-b)){const room=await m.getRepository(Room).findOne({where:{id},lock:{mode:'pessimistic_write'}});await action(m,room);}return {success:true,count:unique.length,message:`Đã cập nhật ${unique.length} phòng.`};});}
-  async bulkAssignFeatures(dto:BulkFeatureDto,actor:string){const add=await this.validateFeatureIds(dto.add_feature_ids||[]);const remove=await this.validateFeatureIds(dto.remove_feature_ids||[],this.dataSource.manager,dto.remove_feature_ids||[]);return this.bulkRooms(dto.room_ids,async(m,r)=>{const old=this.jsonArray(r.feature_ids);r.feature_ids=[...new Set([...old,...add])].filter(id=>!remove.includes(id));await m.getRepository(Room).save(r);await this.roomAudit(m,actor,'BULK_ASSIGN_FEATURES',r.id,old,r.feature_ids);});}
-  async bulkAssignGroup(dto:BulkGroupDto,actor:string){const name=this.groupName(dto.room_group_id);return this.bulkRooms(dto.room_ids,async(m,r)=>{const old=r.room_group_name;r.room_group_name=name;await m.getRepository(Room).save(r);await this.roomAudit(m,actor,'BULK_ASSIGN_GROUP',r.id,{name:old},{name});});}
+  async updateRoomGroup(id: number, name: string, actor: string) {
+    if (!name || !name.trim()) {
+      throw new BadRequestException('Tên nhóm phòng không được để trống.');
+    }
+    const trimmedName = name.trim();
 
-  async newBatchCreateRooms(dto:NewBatchCreateRoomsDto,actor:string){
-    if(!Array.isArray(dto.groups)||!dto.groups.length||dto.groups.length>100||!Number.isInteger(dto.apartment_id)||dto.apartment_id<1||!['available','maintenance'].includes(dto.default_status||'available'))throw new BadRequestException('Cấu hình tạo phòng không hợp lệ.');
-    if(dto.default_status==='maintenance'&&!dto.initial_block_reason?.trim())throw new BadRequestException('Cần nhập lý do bảo trì ban đầu.');
-    const result=buildBatchPlan(dto.groups.map(g=>({...g,featureIds:g.featureIds||[],roomGroupId:g.roomGroupId as any})),{defaultStatus:dto.default_status||'available',commonFeatureIds:dto.common_feature_ids||[]});
-    const errors=result.errors.map(message=>({group:'Cấu hình',roomNumber:'-',code:'SYNTAX',message}));
-    for (const group of dto.groups) {
-      if (!group.parentRoomTypeId) continue; // Legacy clients may omit the parent; the child ID remains authoritative.
-      const [variant] = await this.dataSource.query('SELECT id, parent_id, apartment_id FROM room_types WHERE id = ?', [group.roomTypeId]);
-      if (!variant || Number(variant.parent_id) !== Number(group.parentRoomTypeId) || Number(variant.apartment_id) !== Number(dto.apartment_id)) {
-        errors.push({ group: group.label, roomNumber: '-', code: 'ROOM_VARIANT', message: 'Biến thể đã chọn không thuộc loại phòng hoặc chi nhánh đã chọn.' });
+    const [current] = await this.dataSource.query(`SELECT * FROM room_groups WHERE id = ?`, [id]);
+    if (!current) {
+      throw new NotFoundException(`Không tìm thấy nhóm phòng #${id}`);
+    }
+
+    const [duplicate] = await this.dataSource.query(
+      `SELECT id FROM room_groups WHERE LOWER(name) = LOWER(?) AND id != ?`,
+      [trimmedName, id],
+    );
+    if (duplicate) {
+      throw new BadRequestException(`Nhóm phòng "${trimmedName}" đã tồn tại.`);
+    }
+
+    await this.dataSource.query(`UPDATE room_groups SET name = ? WHERE id = ?`, [trimmedName, id]);
+
+    await this.auditLogService.log({
+      actor,
+      action: 'UPDATE_ROOM_GROUP',
+      entity_type: 'room_groups',
+      entity_id: id,
+      old_value: current,
+      new_value: { ...current, name: trimmedName },
+    });
+
+    return { success: true, message: `Đã cập nhật tên nhóm phòng thành "${trimmedName}".` };
+  }
+
+  async toggleRoomGroup(id: number, actor: string) {
+    const [current] = await this.dataSource.query(`SELECT * FROM room_groups WHERE id = ?`, [id]);
+    if (!current) {
+      throw new NotFoundException(`Không tìm thấy nhóm phòng #${id}`);
+    }
+
+    const nextState = current.is_active ? 0 : 1;
+    await this.dataSource.query(`UPDATE room_groups SET is_active = ? WHERE id = ?`, [nextState, id]);
+
+    await this.auditLogService.log({
+      actor,
+      action: 'TOGGLE_ROOM_GROUP',
+      entity_type: 'room_groups',
+      entity_id: id,
+      old_value: { is_active: current.is_active },
+      new_value: { is_active: nextState },
+    });
+
+    return {
+      success: true,
+      is_active: Boolean(nextState),
+      message: `Đã ${nextState ? 'kích hoạt' : 'vô hiệu hóa'} nhóm phòng "${current.name}".`,
+    };
+  }
+
+  // ==========================================================================
+  // E. QUẢN LÝ ĐẶC ĐIỂM PHÒNG (ROOM FEATURES - CHỈ ADMIN)
+  // ==========================================================================
+
+  async getRoomFeatures(onlyActive = false) {
+    let sql = `SELECT id, name, category, is_active, created_at FROM room_features`;
+    if (onlyActive) {
+      sql += ` WHERE is_active = 1`;
+    }
+    sql += ` ORDER BY category ASC, id ASC`;
+    const rows = await this.dataSource.query(sql);
+    return rows.map((r: any) => ({
+      id: r.id,
+      name: r.name,
+      category: r.category,
+      is_active: Boolean(r.is_active),
+      created_at: r.created_at,
+    }));
+  }
+
+  async createRoomFeature(dto: CreateRoomFeatureDto, actor: string) {
+    if (!dto.name || !dto.name.trim()) {
+      throw new BadRequestException('Tên đặc điểm không được để trống.');
+    }
+    const trimmedName = dto.name.trim();
+
+    const validCategories = ['view', 'sunlight', 'comfort', 'amenity'];
+    if (!validCategories.includes(dto.category)) {
+      throw new BadRequestException(`Danh mục đặc điểm không hợp lệ. Phải thuộc: ${validCategories.join(', ')}`);
+    }
+
+    const [existing] = await this.dataSource.query(
+      `SELECT id FROM room_features WHERE LOWER(name) = LOWER(?)`,
+      [trimmedName],
+    );
+    if (existing) {
+      throw new BadRequestException(`Đặc điểm "${trimmedName}" đã tồn tại.`);
+    }
+
+    const res = await this.dataSource.query(
+      `INSERT INTO room_features (name, category, is_active, created_at) VALUES (?, ?, 1, NOW())`,
+      [trimmedName, dto.category],
+    );
+    const newId = res.insertId;
+
+    await this.auditLogService.log({
+      actor,
+      action: 'CREATE_ROOM_FEATURE',
+      entity_type: 'room_features',
+      entity_id: newId,
+      new_value: { id: newId, name: trimmedName, category: dto.category, is_active: 1 },
+    });
+
+    return { success: true, id: newId, message: `Đã tạo đặc điểm "${trimmedName}".` };
+  }
+
+  async updateRoomFeature(id: number, dto: Partial<CreateRoomFeatureDto>, actor: string) {
+    const [current] = await this.dataSource.query(`SELECT * FROM room_features WHERE id = ?`, [id]);
+    if (!current) {
+      throw new NotFoundException(`Không tìm thấy đặc điểm #${id}`);
+    }
+
+    let finalName = current.name;
+    if (dto.name && dto.name.trim()) {
+      finalName = dto.name.trim();
+      const [duplicate] = await this.dataSource.query(
+        `SELECT id FROM room_features WHERE LOWER(name) = LOWER(?) AND id != ?`,
+        [finalName, id],
+      );
+      if (duplicate) {
+        throw new BadRequestException(`Đặc điểm "${finalName}" đã tồn tại.`);
       }
     }
-    for(const num of result.duplicatesWithinBatch)errors.push({group:'Nhiều nhóm',roomNumber:num,code:'DUPLICATE_IN_BATCH',message:'Số phòng bị trùng giữa các nhóm.'});
-    errors.push(...await this.floorCapacityErrors(dto.apartment_id, result.plan));
-    if(!result.plan.length||result.plan.length>100)errors.push({group:'Cấu hình',roomNumber:'-',code:'LIMIT',message:'Mỗi lần tạo từ 1 đến 100 phòng.'});
-    for(const item of result.plan){this.groupName(item.roomGroupId);try{await this.validateFeatureIds(item.featureIds);}catch(e){errors.push({group:item.label,roomNumber:item.roomNumber,code:'FEATURE',message:e.message});}const type=await this.dataSource.getRepository(RoomType).findOneBy({id:item.roomTypeId});if(!type||!type.is_active||type.apartment_id!==dto.apartment_id)errors.push({group:item.label,roomNumber:item.roomNumber,code:'ROOM_TYPE',message:'Loại phòng không thuộc chi nhánh hoặc đã ngừng hoạt động.'});const [dup]=await this.dataSource.query('SELECT room_id FROM ROOMS WHERE apartment_id=? AND room_number=?',[dto.apartment_id,item.roomNumber]);if(dup)errors.push({group:item.label,roomNumber:item.roomNumber,code:'DUPLICATE',message:'Số phòng đã tồn tại.'});}
-    if(dto.dry_run)return {success:!errors.length,plan:result.plan,errors,room_ids:[],createdCount:0};
-    if(errors.length)throw new BadRequestException({message:'Danh sách tạo phòng còn lỗi.',errors});
-    const ids=await this.dataSource.transaction(async m=>{
-      // Serialize room creation within one branch so concurrent requests cannot exceed the floor cap.
-      await m.query('SELECT id FROM APARTMENT WHERE id = ? FOR UPDATE', [dto.apartment_id]);
-      for(const id of [...new Set(result.plan.map(i=>i.roomTypeId))].sort((a,b)=>a-b))await m.getRepository(RoomType).findOne({where:{id},lock:{mode:'pessimistic_write'}});
-      const capacityErrors = await this.floorCapacityErrors(dto.apartment_id, result.plan, m);
-      if (capacityErrors.length) throw new BadRequestException({ message: 'A floor can contain at most 20 rooms.', errors: capacityErrors });
-      const created:number[]=[];
-      for(const item of result.plan){await this.validateFeatureIds(item.featureIds,m);const room=await m.getRepository(Room).save(m.getRepository(Room).create({apartment_id:dto.apartment_id,room_type_id:item.roomTypeId,room_number:item.roomNumber,floor:item.floor??0,room_group_name:this.groupName(item.roomGroupId),note:item.note||null,housekeeping:'clean',feature_ids:item.featureIds,blocked_periods:dto.default_status==='maintenance'?[{id:1,room_id:0,from_at:new Date().toISOString(),to_at:null,reason:dto.initial_block_reason!.trim().slice(0,500),created_by:actor,created_at:new Date().toISOString()}]:[],status:'available',is_hidden:false}));created.push(room.id);await this.roomAudit(m,actor,'CREATE_ROOM',room.id,null,room);}
-      return created;
+
+    let finalCategory = current.category;
+    if (dto.category) {
+      const validCategories = ['view', 'sunlight', 'comfort', 'amenity'];
+      if (!validCategories.includes(dto.category)) {
+        throw new BadRequestException(`Danh mục đặc điểm không hợp lệ.`);
+      }
+      finalCategory = dto.category;
+    }
+
+    await this.dataSource.query(
+      `UPDATE room_features SET name = ?, category = ? WHERE id = ?`,
+      [finalName, finalCategory, id],
+    );
+
+    await this.auditLogService.log({
+      actor,
+      action: 'UPDATE_ROOM_FEATURE',
+      entity_type: 'room_features',
+      entity_id: id,
+      old_value: current,
+      new_value: { ...current, name: finalName, category: finalCategory },
     });
-    return {success:true,plan:result.plan,errors:[],room_ids:ids,createdCount:ids.length,message:`Đã tạo ${ids.length} phòng.`};
+
+    return { success: true, message: `Đã cập nhật đặc điểm thành "${finalName}".` };
   }
 
+  async toggleRoomFeature(id: number, actor: string) {
+    const [current] = await this.dataSource.query(`SELECT * FROM room_features WHERE id = ?`, [id]);
+    if (!current) {
+      throw new NotFoundException(`Không tìm thấy đặc điểm #${id}`);
+    }
+
+    const nextState = current.is_active ? 0 : 1;
+    await this.dataSource.query(`UPDATE room_features SET is_active = ? WHERE id = ?`, [nextState, id]);
+
+    await this.auditLogService.log({
+      actor,
+      action: 'TOGGLE_ROOM_FEATURE',
+      entity_type: 'room_features',
+      entity_id: id,
+      old_value: { is_active: current.is_active },
+      new_value: { is_active: nextState },
+    });
+
+    return {
+      success: true,
+      is_active: Boolean(nextState),
+      message: `Đã ${nextState ? 'kích hoạt' : 'vô hiệu hóa'} đặc điểm "${current.name}".`,
+    };
+  }
+
+  // ==========================================================================
+  // F. QUẢN LÝ LỊCH BẢO TRÌ PHÒNG (ROOM BLOCKS)
+  // ==========================================================================
+
+  async getRoomBlocks(roomId: number) {
+    const rows = await this.dataSource.query(
+      `SELECT id, room_id, from_at, to_at, reason, created_by, created_at 
+       FROM room_blocks 
+       WHERE room_id = ? 
+       ORDER BY from_at DESC`,
+      [roomId],
+    );
+    return rows.map((r: any) => ({
+      id: r.id,
+      room_id: r.room_id,
+      from_at: r.from_at,
+      to_at: r.to_at,
+      reason: r.reason,
+      created_by: r.created_by,
+      created_at: r.created_at,
+    }));
+  }
+
+  async createRoomBlock(roomId: number, dto: CreateRoomBlockDto, actor: string) {
+    const [room] = await this.dataSource.query(`SELECT * FROM ROOMS WHERE room_id = ? AND deleted_at IS NULL`, [roomId]);
+    if (!room) {
+      throw new NotFoundException(`Không tìm thấy phòng #${roomId}`);
+    }
+
+    if (!dto.reason || !dto.reason.trim()) {
+      throw new BadRequestException('Lý do bảo trì là bắt buộc.');
+    }
+
+    const fromAt = new Date(dto.from_at);
+    if (isNaN(fromAt.getTime())) {
+      throw new BadRequestException('Thời gian bắt đầu bảo trì không hợp lệ.');
+    }
+    const toAt = dto.to_at ? new Date(dto.to_at) : null;
+    if (toAt && isNaN(toAt.getTime())) {
+      throw new BadRequestException('Thời gian kết thúc bảo trì không hợp lệ.');
+    }
+    if (toAt && toAt <= fromAt) {
+      throw new BadRequestException('Thời gian kết thúc phải sau thời gian bắt đầu.');
+    }
+
+    // Kiểm tra đơn đặt phòng trùng khoảng bảo trì
+    const conflictSql = `
+      SELECT b.id, b.booking_code, b.booked_start_time, b.booked_end_time, b.booking_status
+      FROM Booking_rooms br
+      JOIN BOOKINGS b ON b.id = br.bookings_id
+      WHERE br.room_id = ?
+        AND b.booking_status IN ('confirmed', 'checked_in')
+        AND (
+          (? < b.booked_end_time) AND (? IS NULL OR ? > b.booked_start_time)
+        )
+    `;
+    const conflictBookings = await this.dataSource.query(conflictSql, [roomId, fromAt, toAt, toAt]);
+
+    if (conflictBookings && conflictBookings.length > 0 && !dto.confirm) {
+      return {
+        success: false,
+        conflict: true,
+        affected_bookings: conflictBookings,
+        message: `Khoảng thời gian bảo trì trùng với ${conflictBookings.length} đơn đặt phòng hiệu lực. Vui lòng xác nhận để tiếp tục đặt bảo trì.`,
+      };
+    }
+
+    const res = await this.dataSource.query(
+      `INSERT INTO room_blocks (room_id, from_at, to_at, reason, created_by, created_at)
+       VALUES (?, ?, ?, ?, ?, NOW())`,
+      [roomId, fromAt, toAt, dto.reason.trim(), actor],
+    );
+    const newBlockId = res.insertId;
+
+    // Cập nhật trạng thái phòng thành maintenance nếu block có hiệu lực ngay bây giờ
+    const now = new Date();
+    if (fromAt <= now && (!toAt || toAt >= now)) {
+      await this.dataSource.query(
+        `UPDATE ROOMS SET status = 'maintenance', updated_at = NOW() WHERE room_id = ?`,
+        [roomId],
+      );
+    }
+
+    await this.auditLogService.log({
+      actor,
+      action: 'CREATE_ROOM_BLOCK',
+      entity_type: 'room_blocks',
+      entity_id: newBlockId,
+      new_value: { id: newBlockId, room_id: roomId, from_at: fromAt, to_at: toAt, reason: dto.reason.trim() },
+    });
+
+    return {
+      success: true,
+      block_id: newBlockId,
+      message: `Đã tạo lịch bảo trì cho phòng ${room.room_number}.`,
+    };
+  }
+
+  async deleteRoomBlock(roomId: number, blockId: number, actor: string) {
+    const [block] = await this.dataSource.query(
+      `SELECT * FROM room_blocks WHERE id = ? AND room_id = ?`,
+      [blockId, roomId],
+    );
+    if (!block) {
+      throw new NotFoundException(`Không tìm thấy lịch bảo trì #${blockId} của phòng #${roomId}`);
+    }
+
+    await this.dataSource.query(`DELETE FROM room_blocks WHERE id = ?`, [blockId]);
+
+    // Kiểm tra xem phòng còn lịch bảo trì đang active nào khác không
+    const [activeBlock] = await this.dataSource.query(
+      `SELECT id FROM room_blocks WHERE room_id = ? AND from_at <= NOW() AND (to_at IS NULL OR to_at >= NOW()) LIMIT 1`,
+      [roomId],
+    );
+
+    if (!activeBlock) {
+      // Nếu không còn block active nào, cập nhật status về available nếu đang là maintenance
+      await this.dataSource.query(
+        `UPDATE ROOMS SET status = 'available', updated_at = NOW() WHERE room_id = ? AND status = 'maintenance'`,
+        [roomId],
+      );
+    }
+
+    await this.auditLogService.log({
+      actor,
+      action: 'DELETE_ROOM_BLOCK',
+      entity_type: 'room_blocks',
+      entity_id: blockId,
+      old_value: block,
+      new_value: null,
+    });
+
+    return { success: true, message: 'Đã gỡ lịch bảo trì phòng thành công.' };
+  }
+
+  // ==========================================================================
+  // G. GÁN HÀNG LOẠT (BULK OPERATIONS - CHỈ ADMIN)
+  // ==========================================================================
+
+  async bulkAssignFeatures(dto: BulkFeatureDto, actor: string) {
+    if (!dto.room_ids || !Array.isArray(dto.room_ids) || dto.room_ids.length === 0) {
+      throw new BadRequestException('Danh sách phòng (room_ids) không được để trống.');
+    }
+
+    const rooms = await this.dataSource.query(
+      `SELECT room_id FROM ROOMS WHERE room_id IN (?) AND deleted_at IS NULL`,
+      [dto.room_ids],
+    );
+    const validRoomIds = rooms.map((r: any) => r.room_id);
+
+    // Gán thêm đặc điểm
+    if (dto.add_feature_ids && dto.add_feature_ids.length > 0) {
+      for (const roomId of validRoomIds) {
+        for (const featId of dto.add_feature_ids) {
+          await this.dataSource.query(
+            `INSERT IGNORE INTO room_feature_map (room_id, feature_id) VALUES (?, ?)`,
+            [roomId, featId],
+          );
+        }
+      }
+    }
+
+    // Gỡ bớt đặc điểm
+    if (dto.remove_feature_ids && dto.remove_feature_ids.length > 0) {
+      for (const roomId of validRoomIds) {
+        await this.dataSource.query(
+          `DELETE FROM room_feature_map WHERE room_id = ? AND feature_id IN (?)`,
+          [roomId, dto.remove_feature_ids],
+        );
+      }
+    }
+
+    await this.auditLogService.log({
+      actor,
+      action: 'BULK_ASSIGN_FEATURES',
+      entity_type: 'ROOMS',
+      entity_id: 0,
+      new_value: dto,
+    });
+
+    return {
+      success: true,
+      count: validRoomIds.length,
+      message: `Đã cập nhật đặc điểm cho ${validRoomIds.length} phòng.`,
+    };
+  }
+
+  async bulkAssignGroup(dto: BulkGroupDto, actor: string) {
+    if (!dto.room_ids || !Array.isArray(dto.room_ids) || dto.room_ids.length === 0) {
+      throw new BadRequestException('Danh sách phòng (room_ids) không được để trống.');
+    }
+
+    if (dto.room_group_id !== null && dto.room_group_id !== undefined) {
+      const [rg] = await this.dataSource.query(
+        `SELECT id FROM room_groups WHERE id = ? AND is_active = 1`,
+        [dto.room_group_id],
+      );
+      if (!rg) {
+        throw new BadRequestException(`Nhóm phòng #${dto.room_group_id} không tồn tại hoặc đã bị vô hiệu hóa.`);
+      }
+    }
+
+    await this.dataSource.query(
+      `UPDATE ROOMS SET room_group_id = ?, updated_at = NOW() WHERE room_id IN (?) AND deleted_at IS NULL`,
+      [dto.room_group_id || null, dto.room_ids],
+    );
+
+    await this.auditLogService.log({
+      actor,
+      action: 'BULK_ASSIGN_GROUP',
+      entity_type: 'ROOMS',
+      entity_id: 0,
+      new_value: dto,
+    });
+
+    return {
+      success: true,
+      count: dto.room_ids.length,
+      message: `Đã gán nhóm phòng cho ${dto.room_ids.length} phòng.`,
+    };
+  }
+
+  // ==========================================================================
+  // H. TẠO NHIỀU PHÒNG NÂNG CẤP (BATCH CREATE V2 - MULTI-GROUP & FEATURES)
+  // ==========================================================================
+
+  async newBatchCreateRooms(dto: NewBatchCreateRoomsDto, actor: string) {
+    if (!dto.apartment_id) {
+      throw new BadRequestException('Chi nhánh (apartment_id) là bắt buộc.');
+    }
+    if (!dto.groups || !Array.isArray(dto.groups) || dto.groups.length === 0) {
+      throw new BadRequestException('Cần ít nhất một nhóm phòng trong danh sách tạo.');
+    }
+
+    // 1. Kiểm tra chi nhánh
+    const [apartment] = await this.dataSource.query(`SELECT id, name FROM APARTMENT WHERE id = ?`, [
+      dto.apartment_id,
+    ]);
+    if (!apartment) {
+      throw new BadRequestException(`Chi nhánh #${dto.apartment_id} không tồn tại.`);
+    }
+
+    // 2. Chuyển đổi dữ liệu sang format của buildBatchPlan
+    const batchGroups = dto.groups.map((g) => ({
+      label: g.label || 'Nhóm',
+      roomGroupId: g.roomGroupId || null,
+      roomTypeId: g.roomTypeId,
+      featureIds: g.featureIds || [],
+      note: g.note || '',
+      roomNumbers: g.roomNumbers || [],
+    }));
+
+    const commonConfig = {
+      defaultStatus: dto.default_status || 'available',
+      commonFeatureIds: dto.common_feature_ids || [],
+    };
+
+    const planResult = buildBatchPlan(batchGroups, commonConfig);
+
+    const errors: Array<{ group: string; roomNumber: string; code: string; message: string }> = [];
+
+    // Thêm các lỗi từ parser/planner
+    for (const pe of planResult.errors) {
+      errors.push({
+        group: 'Cấu hình',
+        roomNumber: '-',
+        code: 'SYNTAX',
+        message: pe,
+      });
+    }
+
+    // Báo lỗi trùng giữa các nhóm
+    for (const dup of planResult.duplicatesWithinBatch) {
+      errors.push({
+        group: 'Nhiều nhóm',
+        roomNumber: dup,
+        code: 'DUPLICATE_IN_BATCH',
+        message: `Số phòng ${dup} bị xuất hiện trùng lặp giữa các nhóm trong đợt tạo này.`,
+      });
+    }
+
+    // Kiểm tra giới hạn tối đa 100 phòng
+    if (planResult.plan.length > 100) {
+      errors.push({
+        group: 'Toàn đợt',
+        roomNumber: '-',
+        code: 'LIMIT_EXCEEDED',
+        message: `Tổng số phòng tạo một lần (${planResult.plan.length}) vượt quá giới hạn tối đa cho phép (100 phòng).`,
+      });
+    }
+
+    // 3. Kiểm tra các loại phòng và nhóm phòng trong DB
+    const roomTypeIds = Array.from(new Set(batchGroups.map((g) => g.roomTypeId)));
+    for (const rtId of roomTypeIds) {
+      const [rt] = await this.dataSource.query(
+        `SELECT id, name, apartment_id, is_active FROM room_types WHERE id = ?`,
+        [rtId],
+      );
+      if (!rt) {
+        errors.push({
+          group: 'Loại phòng',
+          roomNumber: '-',
+          code: 'INVALID_ROOM_TYPE',
+          message: `Không tìm thấy loại phòng #${rtId}.`,
+        });
+      } else if (Number(rt.apartment_id) !== Number(dto.apartment_id)) {
+        errors.push({
+          group: 'Loại phòng',
+          roomNumber: '-',
+          code: 'INVALID_ROOM_TYPE',
+          message: `Loại phòng "${rt.name}" không thuộc chi nhánh #${dto.apartment_id}.`,
+        });
+      }
+    }
+
+    // Kiểm tra các nhóm phòng
+    const roomGroupIds = Array.from(
+      new Set(batchGroups.map((g) => g.roomGroupId).filter((id): id is number => id !== null && id !== undefined)),
+    );
+    for (const rgId of roomGroupIds) {
+      const [rg] = await this.dataSource.query(
+        `SELECT id, name, is_active FROM room_groups WHERE id = ?`,
+        [rgId],
+      );
+      if (!rg || !rg.is_active) {
+        errors.push({
+          group: 'Nhóm phòng',
+          roomNumber: '-',
+          code: 'INVALID_FEATURE',
+          message: `Nhóm phòng #${rgId} không tồn tại hoặc đã bị vô hiệu hóa.`,
+        });
+      }
+    }
+
+    // 4. Kiểm tra trùng với các phòng đã có trong DB
+    const existingRooms = await this.dataSource.query(
+      `SELECT room_number FROM ROOMS WHERE apartment_id = ? AND deleted_at IS NULL`,
+      [dto.apartment_id],
+    );
+    const existingNumbers = new Set(existingRooms.map((r: any) => normalizeRoomNumber(r.room_number)));
+
+    for (const r of planResult.plan) {
+      if (existingNumbers.has(r.roomNumber)) {
+        errors.push({
+          group: r.label,
+          roomNumber: r.roomNumber,
+          code: 'DUPLICATE_EXISTING',
+          message: `Số phòng ${r.roomNumber} đã tồn tại tại chi nhánh này.`,
+        });
+      }
+    }
+
+    // NẾU LÀ DRY RUN
+    if (dto.dry_run) {
+      return {
+        success: errors.length === 0,
+        totalPlanned: planResult.plan.length,
+        errors,
+        plan: planResult.plan,
+      };
+    }
+
+    // Nếu không phải dry-run và có lỗi -> ném ngoại lệ
+    if (errors.length > 0) {
+      throw new BadRequestException({
+        message: 'Dữ liệu tạo nhiều phòng không hợp lệ. Vui lòng kiểm tra lại danh sách lỗi.',
+        errors,
+      });
+    }
+
+    // 5. THỰC HIỆN LƯU VÀO DATABASE BẰNG 1 TRANSACTION
+    const queryRunner = this.dataSource.createQueryRunner();
+    await queryRunner.connect();
+    await queryRunner.startTransaction();
+
+    try {
+      const createdRooms: string[] = [];
+      const itemStatus = dto.default_status || 'available';
+
+      for (const item of planResult.plan) {
+        // Double-check race condition
+        const [dupCheck] = await queryRunner.query(
+          `SELECT room_id FROM ROOMS WHERE apartment_id = ? AND room_number = ? AND deleted_at IS NULL FOR UPDATE`,
+          [dto.apartment_id, item.roomNumber],
+        );
+        if (dupCheck) {
+          throw new BadRequestException(
+            `Xung đột đồng thời: Số phòng ${item.roomNumber} vừa được tạo bởi người khác. Vui lòng thử lại.`,
+          );
+        }
+
+        const insertRes = await queryRunner.query(
+          `INSERT INTO ROOMS (apartment_id, room_type_id, room_number, floor, room_group_id, note, housekeeping, status, is_hidden, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, 'clean', ?, 0, NOW(), NOW())`,
+          [
+            dto.apartment_id,
+            item.roomTypeId,
+            item.roomNumber,
+            item.floor ?? 0,
+            item.roomGroupId || null,
+            item.note?.trim() || null,
+            itemStatus,
+          ],
+        );
+        const newRoomId = insertRes.insertId;
+
+        // Lưu features
+        if (item.featureIds && item.featureIds.length > 0) {
+          for (const featId of item.featureIds) {
+            await queryRunner.query(
+              `INSERT IGNORE INTO room_feature_map (room_id, feature_id) VALUES (?, ?)`,
+              [newRoomId, featId],
+            );
+          }
+        }
+
+        // Tạo room_block nếu trạng thái là maintenance
+        if (itemStatus === 'maintenance') {
+          await queryRunner.query(
+            `INSERT INTO room_blocks (room_id, from_at, to_at, reason, created_by, created_at)
+             VALUES (?, NOW(), NULL, 'Khởi tạo bảo trì khi tạo hàng loạt', ?, NOW())`,
+            [newRoomId, actor],
+          );
+        }
+
+        createdRooms.push(item.roomNumber);
+      }
+
+      await queryRunner.commitTransaction();
+
+      // Ghi 1 dòng audit log cho cả đợt
+      await this.auditLogService.log({
+        actor,
+        action: 'BATCH_CREATE_ROOMS_V2',
+        entity_type: 'ROOMS',
+        entity_id: dto.apartment_id,
+        new_value: {
+          apartment_id: dto.apartment_id,
+          total_created: createdRooms.length,
+          groups_count: dto.groups.length,
+          created_rooms: createdRooms,
+        },
+      });
+
+      return {
+        success: true,
+        createdCount: createdRooms.length,
+        createdRooms,
+        message: `Đã tạo thành công ${createdRooms.length} phòng mới cho chi nhánh "${apartment.name}".`,
+      };
+    } catch (err) {
+      await queryRunner.rollbackTransaction();
+      throw err;
+    } finally {
+      await queryRunner.release();
+    }
+  }
 }

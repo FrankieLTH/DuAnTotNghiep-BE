@@ -1,6 +1,16 @@
 $ErrorActionPreference = 'Stop'
 Push-Location $PSScriptRoot
 try {
+    if (-not (Test-Path -LiteralPath '.env')) {
+        Copy-Item -LiteralPath '.env.example' -Destination '.env'
+        Write-Host 'Created .env from .env.example. Update SMTP/PayOS values when needed.'
+    }
+
+    $backendEnv = Join-Path $PSScriptRoot 'project/backend/.env'
+    if (-not (Test-Path -LiteralPath $backendEnv)) {
+        Copy-Item -LiteralPath 'project/backend/.env.example' -Destination $backendEnv
+        Write-Host 'Created project/backend/.env from .env.example.'
+    }
     # Build directly to support Windows workspace paths containing spaces/diacritics.
     docker build -t duanmoi-backend -f project/backend/Dockerfile project
     if ($LASTEXITCODE -ne 0) { throw 'Backend image build failed.' }

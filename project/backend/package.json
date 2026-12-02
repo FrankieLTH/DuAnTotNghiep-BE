@@ -14,9 +14,13 @@
     "start:prod": "node dist/main",
     "lint": "eslint \"{src,apps,libs,test}/**/*.ts\" --fix",
     "test": "jest",
-    "test:admin": "ts-node -r tsconfig-paths/register src/modules/admin/test-admin-operations.ts",
-    "test:customer": "npm run build && node test/customer-accounts.cjs",
+    "test:admin": "node test/admin-backoffice.cjs",
+    "test:account": "npm run build && node test/account.cjs",
     "db:customer-management": "node src/migrations/customer-management.cjs",
+    "db:setup": "ts-node -r tsconfig-paths/register scripts/setup-duanmoi.ts",
+    "db:spare-rooms": "node scripts/add-spare-rooms.cjs",
+    "db:seed-vouchers": "node scripts/seed-vouchers.cjs",
+    "db:seed-completed-paid": "node scripts/seed-completed-paid-bookings.cjs",
     "db:migrate": "ts-node -r tsconfig-paths/register src/migrations/db-cli.ts migrate",
     "db:seed": "ts-node -r tsconfig-paths/register src/migrations/db-cli.ts seed",
     "db:reset": "ts-node -r tsconfig-paths/register src/migrations/db-cli.ts reset",
@@ -26,7 +30,11 @@
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
     "test:e2e": "jest --config ./test/jest-e2e.json",
     "test:payments": "npm run build && node test/payos-integration.cjs",
-    "test:room-features": "npm run build && node test/room-features-integration.cjs"
+    "test:room-features": "npm run build && node test/room-features-integration.cjs",
+    "test:room-change": "node test/room-change.cjs",
+    "test:review": "node test/review-feedback.cjs && node test/room-change.cjs",
+    "test:voucher": "node test/voucher.cjs",
+    "test:admin-customers": "node test/admin-customers.cjs"
   },
   "dependencies": {
     "@nestjs-modules/mailer": "^1.11.2",

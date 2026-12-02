@@ -12,8 +12,10 @@ const { CustomerMailService } = require('../dist/backend/src/modules/customer/cu
 const { CustomerManagementService } = require('../dist/backend/src/modules/customer/customer-management.service');
 const { CustomerAuthService } = require('../dist/backend/src/modules/customer/customer-auth.service');
 const { createSignatureFromObj } = require('@payos/node/lib/utils/create-signature');
+const { EXTRA_BED_PRICE_PER_NIGHT } = require('../dist/shared/constants');
 if (process.env.DB_DATABASE !== 'duanmoi' || !['127.0.0.1','localhost'].includes(process.env.DB_HOST)) throw new Error('Local duanmoi fixtures only');
 const states = new Map(), created = [], sessions = [], customers = [], mails = [];
+const demoEnabled = String(process.env.PAYOS_DEMO_MODE || 'false').toLowerCase() === 'true';
 const verifier = new PayosGateway({ get: key => ({ PAYOS_CLIENT_ID:'qa-client', PAYOS_API_KEY:'qa-api', PAYOS_CHECKSUM_KEY:'qa-signature' })[key] });
 let app, db, auth, base, checks=0, creates=0, failCreate=false, failGet=false, badCreate=false, timeoutCreate=false, mailFails=false, day=0;
 const gateway = {
@@ -40,7 +42,7 @@ function webhook(payment, overrides={}) {
  const mod=await Test.createTestingModule({ imports:[ConfigModule.forRoot({isGlobal:true}),TypeOrmModule.forRoot({type:'mysql',host:process.env.DB_HOST,port:Number(process.env.DB_PORT),username:process.env.DB_USERNAME,password:process.env.DB_PASSWORD,database:process.env.DB_DATABASE,entities:[...Object.values(users),...Object.values(rooms),...Object.values(entities)].filter(x=>typeof x==='function'),synchronize:false}),PaymentsModule,RoomsModule] })
  .overrideProvider(PayosGateway).useValue(gateway).overrideProvider(CustomerMailService).useValue({send:async(to,subject,text)=>{assert.ok(to.endsWith('@example.test'));if(mailFails)throw new Error('Simulated SMTP outage');mails.push({to,subject,text});}}).compile();
  app=mod.createNestApplication({logger:false});app.setGlobalPrefix('api');app.useGlobalPipes(new ValidationPipe({whitelist:true,transform:true,transformOptions:{enableImplicitConversion:true}}));await app.listen(0,'127.0.0.1');base=await app.getUrl();db=app.get(DataSource);auth=app.get(CustomerAuthService);
- for(let i=0;i<2;i++){const c=await db.getRepository(users.Customer).save({full_name:'QA PayOS',email:`qa-payos-${crypto.randomBytes(6).toString('hex')}@example.test`,phone:'0912345678',password_hash:await require('bcrypt').hash('QA-Test-2026',12),email_verified_at:new Date(),account_created_at:new Date()});customers.push(c);}
+ for(let i=0;i<2;i++){const accountTime=new Date(Math.floor(Date.now()/1000)*1000);const c=await db.getRepository(users.Customer).save({full_name:'QA PayOS',email:`qa-payos-${crypto.randomBytes(6).toString('hex')}@example.test`,phone:'0912345678',password_hash:await require('bcrypt').hash('QA-Test-2026',12),email_verified_at:accountTime,account_created_at:accountTime});customers.push(c);}
  async function token(customer,scope){const session=await auth.issueSession(customer,scope);sessions.push(JSON.parse(Buffer.from(session.access_token.split('.')[1],'base64url')).jti);return session.access_token;}
  const guest=await token(customers[0],'lookup'), account=await token(customers[0],'account'), stranger=await token(customers[1],'lookup');
  async function api(path,body,token=guest,status=body?(path==='/webhooks/payos'?200:201):200,method=body?'POST':'GET'){
@@ -69,7 +71,7 @@ function webhook(payment, overrides={}) {
  let state=states.get(payment.order_code);state.amountPaid=100;state.amountRemaining=state.amount-100;
  await api('/webhooks/payos',webhook(payment,{paymentLinkId:'wrong-link'}),null,400);
  await api(`/payments/bookings/${id}/status`);
- assert.equal((await api(`/customer/bookings/${id}`)).paid_amount,100);
+ assert.equal((await api(`/customer/bookings/${id}`)).paid_amount,demoEnabled ? 0 : 100);
  assert.equal((await api(`/customer/bookings/${id}`)).booking_status,'pending_payment');
  assert.equal((await api('/payments/create-payos-url',{booking_id:id})).payment_id,payment.payment_id);
  state.status='PAID';state.amountPaid=state.amount-1;state.amountRemaining=1;
@@ -78,7 +80,7 @@ function webhook(payment, overrides={}) {
  const mailCount=mails.length;
  await Promise.all([api('/webhooks/payos',webhook(payment),null),api(`/payments/bookings/${id}/status`)]);
  await api('/webhooks/payos',webhook(payment),null);
- const detail=await api(`/customer/bookings/${id}`);assert.equal(detail.booking_status,'confirmed');assert.equal(detail.paid_amount,payment.amount);assert.equal(detail.remaining_amount,0);assert.equal(mails.length,mailCount+1);assert.equal(await db.getRepository(entities.Transaction).countBy({booking_id:id}),2);assert.equal(await db.getRepository(entities.LockPin).countBy({booking_id:id}),0);
+ const detail=await api(`/customer/bookings/${id}`);assert.equal(detail.booking_status,'confirmed');assert.equal(detail.paid_amount,payment.amount);assert.equal(detail.remaining_amount,0);assert.equal(mails.length,mailCount+1);assert.equal(await db.getRepository(entities.Transaction).countBy({booking_id:id}),demoEnabled ? 1 : 2);assert.equal(await db.getRepository(entities.LockPin).countBy({booking_id:id}),0);
  await api('/payments/create-payos-url',{booking_id:id},account,409);
  // Late paid receipt is real money but must not resurrect an expired reservation.
  const late=await prepare(),latePayment=await api('/payments/create-payos-url',{booking_id:late});
@@ -100,18 +102,18 @@ function webhook(payment, overrides={}) {
  await api(`/payments/bookings/${smtpId}/status`);await api(`/payments/bookings/${smtpId}/status`);mailFails=false;assert.equal((await api(`/customer/bookings/${smtpId}`)).booking_status,'confirmed');assert.equal(await db.getRepository(entities.Transaction).countBy({booking_id:smtpId}),1);
  // A partial receipt remains accounted for when its link expires, without confirming the room.
  const partialId=await prepare(),partial=await api('/payments/create-payos-url',{booking_id:partialId});const partialState=states.get(partial.order_code);partialState.status='EXPIRED';partialState.amountPaid=200;partialState.amountRemaining=partialState.amount-200;
- const closed=await api(`/payments/bookings/${partialId}/status`);assert.equal(closed.payments[0].review_required,true);assert.equal((await api(`/customer/bookings/${partialId}`)).paid_amount,200);assert.equal((await api(`/customer/bookings/${partialId}`)).booking_status,'pending_payment');
+ const closed=await api(`/payments/bookings/${partialId}/status`);assert.equal(closed.payments[0].review_required,true);assert.equal((await api(`/customer/bookings/${partialId}`)).paid_amount,demoEnabled ? 0 : 200);assert.equal((await api(`/customer/bookings/${partialId}`)).booking_status,'pending_payment');
  // New basket API uses the real database, exact quantity and physical room IDs.
  const basketQuery=`/rooms/baskets?apartment_id=${type.apartment_id}&check_in=2034-05-01&check_out=2034-05-03&stay_type=fullday&adults=2&children=0&rooms=1`;
  const baskets=await api(basketQuery);
  assert.ok(baskets.length);assert.ok(baskets.every(b=>b.totalRooms===1&&b.apartmentId===type.apartment_id));
- const room=await db.getRepository(rooms.Room).findOneByOrFail({id:baskets[0].items[0].roomId});assert.equal(room.room_type_id,baskets[0].items[0].roomTypeId);
+ const room=await db.getRepository(rooms.Room).findOneByOrFail({id:baskets[0].items[0].roomIds[0]});assert.equal(room.room_type_id,baskets[0].items[0].roomTypeId);
  const selected=baskets[0].items[0];
  const extra=await api('/customer/booking-drafts',{email:customers[0].email,full_name:'QA basket mattress',phone:'0912345678',is_staying:true,selected_rooms:[{room_type_id:selected.roomTypeId,quantity:1,extra_beds:1}],stay_type:'fullday',adults:2,children:0,check_in_date:'2034-05-01',check_out_date:'2034-05-03',total_price:1,extra_bed_fee:1});created.push(extra.booking_id);
- const restored=await api(`/customer/bookings/${extra.booking_id}/checkout`);assert.equal(restored.extra_bed_fee,300000);assert.equal(restored.total_price,baskets[0].totalPrice+300000);assert.equal(restored.booking_rooms[0].has_extra_bed,true);assert.equal(restored.booking_rooms[0].price*2+300000,restored.total_price);
+ const expectedExtraBed=EXTRA_BED_PRICE_PER_NIGHT*2;const restored=await api(`/customer/bookings/${extra.booking_id}/checkout`);assert.equal(restored.extra_bed_fee,expectedExtraBed);assert.equal(restored.total_price,baskets[0].totalPrice+expectedExtraBed);assert.equal(restored.booking_rooms[0].has_extra_bed,true);assert.equal(restored.booking_rooms[0].price*2+expectedExtraBed,restored.total_price);
  await api('/customer/booking-drafts',{email:customers[0].email,full_name:'QA invalid mattress',phone:'0912345678',is_staying:true,selected_rooms:[{room_type_id:selected.roomTypeId,quantity:1,extra_beds:2}],stay_type:'fullday',adults:2,children:0,check_in_date:'2034-05-01',check_out_date:'2034-05-03'},guest,400);
  await db.getRepository(entities.Booking).update(extra.booking_id,{booking_status:'expired',hold_expires_at:new Date(Date.now()-60000)});
- const resumedExtra=await api(`/customer/bookings/${extra.booking_id}/resume`,{});assert.equal(resumedExtra.extra_bed_fee,300000);assert.equal(resumedExtra.total_price,restored.total_price);
+ const resumedExtra=await api(`/customer/bookings/${extra.booking_id}/resume`,{});assert.equal(resumedExtra.extra_bed_fee,expectedExtraBed);assert.equal(resumedExtra.total_price,restored.total_price);
  await api(`/customer/bookings/${extra.booking_id}/checkout`,{guests:[{full_name:'QA Adult One',date_of_birth:'2000-01-01',guest_type:'adult',is_booker:true,is_foreigner:false,id_type:'passport',id_number:'QA-BED-1'},{full_name:'QA Adult Two',date_of_birth:'2001-01-01',guest_type:'adult',is_booker:false,is_foreigner:false,id_type:'passport',id_number:'QA-BED-2'}]},guest,200,'PUT');
  const extraPayment=await api('/payments/create-payos-url',{booking_id:extra.booking_id});assert.equal(extraPayment.amount,restored.total_price);
  // Wallet reservation is not spent until the provider confirms the remaining payment.

@@ -25,7 +25,7 @@ import {
   LockType,
 } from '@shared/enums';
 
-@Entity('lock')
+@Entity('locks')
 export class Lock {
   @PrimaryGeneratedColumn()
   id: number;
@@ -104,7 +104,7 @@ export class Voucher {
   is_active: boolean;
 }
 
-@Entity('BOOKINGS')
+@Entity('bookings')
 @Index('idx_bookings_apt_status_start', ['apartment_id', 'booking_status', 'booked_start_time'])
 @Index('idx_bookings_customer_hold', ['customer_id', 'hold_expires_at'])
 export class Booking {
@@ -469,7 +469,7 @@ export class Transaction {
   created_at: Date;
 }
 
-@Entity('Audit_logs')
+@Entity('audit_logs')
 @Index('idx_audit_logs_entity', ['entity_type', 'entity_id'])
 export class AuditLog {
   @PrimaryGeneratedColumn()
@@ -551,7 +551,7 @@ export class Payment {
   paid_at: Date;
 
   @Column({ type: 'json', nullable: true })
-  provider_data: { order_code: number; hold_until: string; link_id?: string; checkout_url?: string; provider_status?: string; review_required?: boolean; received_amount?: number; wallet_reserved?: number };
+  provider_data: { order_code: number; hold_until: string; link_id?: string; checkout_url?: string; provider_status?: string; review_required?: boolean; received_amount?: number; wallet_reserved?: number; origin?: string; demo_amount?: number; demo_credited?: number; real_amount?: number };
 
   @CreateDateColumn()
   created_at: Date;

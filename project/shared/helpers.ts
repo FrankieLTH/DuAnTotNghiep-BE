@@ -51,7 +51,7 @@ export function isValidStatusTransition(
   }
 
   const validTransitions: Record<string, string[]> = {
-    [BookingStatus.DRAFT]: [BookingStatus.PENDING_PAYMENT, BookingStatus.EXPIRED],
+    [BookingStatus.DRAFT]: [BookingStatus.PENDING_PAYMENT, BookingStatus.CANCELLED, BookingStatus.EXPIRED],
     [BookingStatus.PENDING_PAYMENT]: [BookingStatus.CONFIRMED, BookingStatus.EXPIRED, BookingStatus.CANCELLED],
     [BookingStatus.CONFIRMED]: [BookingStatus.CHECKED_IN, BookingStatus.CANCELLED],
     [BookingStatus.CHECKED_IN]: [BookingStatus.CHECKED_OUT],

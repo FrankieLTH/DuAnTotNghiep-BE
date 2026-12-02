@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { SearchBookingBar } from '../components/home/SearchBookingBar';
 import { RecommendationSection } from '../components/room-list/RecommendationSection';
+import { bangkokDateString, addDaysBangkok } from '../utils/bangkokDate';
 import {
   getRooms,
   getApartments,
@@ -39,9 +40,9 @@ export const RoomListPage: React.FC<RoomListPageProps> = ({
   // Bộ lọc dùng chung với trang chủ
   const [currentFilter, setCurrentFilter] = useState<SearchParams>(
     initialSearchParams || {
-      branchId: 1,
-      checkIn: new Date().toISOString().split('T')[0],
-      checkOut: new Date(Date.now() + 2 * 86400000).toISOString().split('T')[0],
+      branchId: 0,
+      checkIn: bangkokDateString(),
+      checkOut: addDaysBangkok(2),
       adults: 2,
       children: 0,
       childrenAges: [],
@@ -115,7 +116,7 @@ export const RoomListPage: React.FC<RoomListPageProps> = ({
     },
     {
       id: 5,
-      title: 'CN2: Retreat',
+      title: 'CN2: Triền Núi',
       image: 'https://images.unsplash.com/photo-1590490360182-c33d57733427?auto=format&fit=crop&w=400&q=80',
     },
   ];
@@ -611,24 +612,10 @@ export const RoomListPage: React.FC<RoomListPageProps> = ({
                       <button
                         type="button"
                         onClick={() => onSelectRoomDetail && onSelectRoomDetail(room.id)}
-                        className="bg-white hover:bg-[#FAF6F0] text-[#241C18] border border-[#DCD6CC] px-3 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer active:scale-95 shadow-2xs hover:border-[#241C18]"
+                        className="bg-[#C4572E] hover:bg-[#b04a24] text-white px-4 py-2.5 rounded-xl text-xs font-semibold uppercase tracking-wider transition-all transform active:scale-95 cursor-pointer shadow-xs hover:shadow-md flex items-center gap-1"
                       >
-                        Xem chi tiết
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onSelectRoomDetail?.(room.id)}
-                        disabled={holdingId === room.id}
-                        className="bg-[#C4572E] hover:bg-[#b04a24] text-white px-3.5 py-2.5 rounded-xl text-xs font-semibold uppercase tracking-wider transition-all transform active:scale-95 cursor-pointer shadow-xs hover:shadow-md flex items-center gap-1"
-                      >
-                        {holdingId === room.id ? (
-                          <span>Đang chọn...</span>
-                        ) : (
-                          <>
-                            <span>Đặt phòng</span>
-                            <span>→</span>
-                          </>
-                        )}
+                        <span>Xem thêm</span>
+                        <span>→</span>
                       </button>
                   </div>
                   </div>

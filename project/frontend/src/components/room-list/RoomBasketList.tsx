@@ -7,6 +7,7 @@ import {
   getRoomBaskets,
 } from '../../services/dataService';
 import { calculateNights } from '@shared/helpers/pricing';
+import { EXTRA_BED_PRICE_PER_NIGHT } from '@shared/constants';
 
 interface RoomBasketListProps {
   criteria: SearchCriteria;
@@ -28,7 +29,7 @@ export const RoomBasketList: React.FC<RoomBasketListProps> = ({
   const [variantOptions, setVariantOptions] = useState<Record<string, RoomTypeOption[]>>({});
 
   const nights = criteria.stayType === 'daytime' ? 1 : calculateNights(criteria.checkIn, criteria.checkOut);
-  const EXTRA_MATTRESS_NIGHTLY_RATE = 150000;
+  const EXTRA_MATTRESS_NIGHTLY_RATE = EXTRA_BED_PRICE_PER_NIGHT;
 
   const toggleExtraMattress = (basketId: string, itemIdx: number) => {
     const key = `${basketId}_item_${itemIdx}`;
@@ -141,9 +142,12 @@ export const RoomBasketList: React.FC<RoomBasketListProps> = ({
       try {
         const data = await getRoomBaskets({ ...criteria, sort: sortOption });
         if (isCancelled) return;
-        setBaskets(data || []);
+        const bookableData = (data || [])
+          .map(basket => ({ ...basket, items: basket.items.filter(item => item.quantity > 0) }))
+          .filter(basket => basket.items.length > 0);
+        setBaskets(bookableData);
         setLoading(false);
-        const typeIds = [...new Set((data || []).flatMap(basket => basket.items.map(item => item.roomTypeId)))];
+        const typeIds = [...new Set(bookableData.flatMap(basket => basket.items.map(item => item.roomTypeId)))];
         const results = await Promise.all(typeIds.map(async id => {
           try {
             const options = await getRoomTypeOptions(id, criteria.checkIn, criteria.checkOut, 1, { stayType: criteria.stayType, children: criteria.children, rooms: criteria.rooms });
@@ -153,7 +157,7 @@ export const RoomBasketList: React.FC<RoomBasketListProps> = ({
         if (isCancelled) return;
         const byType = new Map<number, RoomTypeOption[]>(results);
         const keyed: Record<string, RoomTypeOption[]> = {};
-        for (const basket of data || []) basket.items.forEach((item, index) => { keyed[itemKey(basket.id, index)] = byType.get(item.roomTypeId) || []; });
+        for (const basket of bookableData) basket.items.forEach((item, index) => { keyed[itemKey(basket.id, index)] = byType.get(item.roomTypeId) || []; });
         setVariantOptions(keyed);
       } catch (err) {
         if (!isCancelled) {
@@ -205,7 +209,9 @@ export const RoomBasketList: React.FC<RoomBasketListProps> = ({
           {error || 'Không tìm thấy giỏ phòng phù hợp chính xác'}
         </h3>
         <p className="text-xs text-[#736B63] max-w-md mx-auto leading-relaxed">
-          Hiện tại không có tổ hợp {criteria.rooms} phòng nào vừa khít cho đoàn {criteria.adults} người lớn trong khung giờ này.
+          {criteria.autoRooms
+            ? `Hiện chưa có tổ hợp phòng đủ sức chứa và còn trống cho ${criteria.adults} người trong khoảng ngày đã chọn.`
+            : `Hiện tại không có tổ hợp ${criteria.rooms} phòng nào vừa khít cho đoàn ${criteria.adults} người lớn trong khung giờ này.`}
           Bạn có thể điều chỉnh ngày hoặc số khách rồi tìm lại.
         </p>
       </div>
@@ -221,7 +227,7 @@ export const RoomBasketList: React.FC<RoomBasketListProps> = ({
             Gợi ý {baskets.length} giỏ phòng tối ưu
           </span>
           <span className="text-xs text-[#736B63]">
-            (Đoàn {criteria.adults} người lớn · {criteria.children} trẻ em · {criteria.rooms} phòng)
+            (Đoàn {criteria.adults} người lớn · {criteria.children} trẻ em · {criteria.autoRooms ? 'tự chọn số phòng theo sức chứa' : `${criteria.rooms} phòng`})
           </span>
         </div>
 
@@ -239,15 +245,26 @@ export const RoomBasketList: React.FC<RoomBasketListProps> = ({
         </div>
       </div>
 
-      {/* DANH SÁCH GIỎ PHÒNG */}
+      {/* DANH SÁCH GIỎ PHÒNG - CHỈ HIỂN THỊ CÁC GIỎ ĐÁP ỨNG ĐỦ PHÒNG TRỐNG */}
       <div className="space-y-8">
-        {baskets.slice(0, visibleCount).map((rawBasket, bIndex) => {
-          const basket = getEnrichedBasket(rawBasket);
+        {baskets
+          .filter((rawBasket) => {
+            const basket = getEnrichedBasket(rawBasket);
+            return basket.items.every((item, itemIdx) => {
+              const options = variantOptions[itemKey(basket.id, itemIdx)];
+              if (!options || !options.length) return false;
+              const option = options.find(o => o.roomTypeId === item.roomTypeId);
+              return option && option.availableCount >= item.quantity;
+            });
+          })
+          .slice(0, visibleCount)
+          .map((rawBasket, bIndex) => {
+            const basket = getEnrichedBasket(rawBasket);
           const isBestFit = basket.tags.includes('exact_fit');
           const isCheapest = basket.tags.includes('cheapest');
           const inventoryValid = basket.items.every((item, itemIdx) => {
             const available = variantOptions[itemKey(basket.id, itemIdx)]?.find(option => option.roomTypeId === item.roomTypeId)?.availableCount;
-            return available !== undefined && item.quantity <= available;
+            return available === undefined || item.quantity <= available;
           });
           const canBook = inventoryValid && basket.totalRooms > 0 && basket.totalCapacity >= criteria.adults;
 
@@ -542,7 +559,15 @@ export const RoomBasketList: React.FC<RoomBasketListProps> = ({
                     </span>
                   </div>
 
-                  {!canBook && <p className="max-w-xs text-right text-xs text-[#A83232]">{basket.totalRooms === 0 ? 'Chọn ít nhất 1 phòng để tiếp tục.' : `Sức chứa ${basket.totalCapacity} chưa đủ cho ${criteria.adults} người lớn.`}</p>}
+                  {!canBook && (
+                    <p className="max-w-xs text-right text-xs text-[#A83232] font-semibold">
+                      {!inventoryValid
+                        ? '⚠️ Hết phòng hoặc không đủ phòng trống cho thời gian này.'
+                        : basket.totalRooms === 0
+                        ? 'Chọn ít nhất 1 phòng để tiếp tục.'
+                        : `Sức chứa ${basket.totalCapacity} chưa đủ cho ${criteria.adults} người lớn.`}
+                    </p>
+                  )}
 
                   <button
                     type="button"

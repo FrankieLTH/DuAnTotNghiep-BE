@@ -29,6 +29,7 @@ import {
   adminApi,
   RoomTypeItem,
   RoomItem,
+  RoomGroupItem,
   RoomFeatureItem,
 } from '../../../services/adminService';
 import {
@@ -37,10 +38,10 @@ import {
   normalizeRoomNumber,
 } from '@shared/index';
 
+import { BatchCreateModal } from './rooms/BatchCreateModal';
 import { RoomBlockModal } from './rooms/RoomBlockModal';
 import { ManageGroupsFeaturesModal } from './rooms/ManageGroupsFeaturesModal';
-import {getAmenities,AmenityItem} from '../../../services/dataService';
-import api from '../../../services/api';
+import { BulkAssignModal } from './rooms/BulkAssignModal';
 
 interface RoomsScreenProps {
   currentUser: AdminUser;
@@ -50,22 +51,21 @@ interface RoomsScreenProps {
 
 const emptyRoomTypeForm = {
   name: '',
-  amenity_ids: [] as number[],
   apartment_id: 0,
+  base_price: 600000,
   max_occupancy: 2,
   description: '',
   bed_config: '1 giường đôi',
-  image_urls: [] as string[],
+  area: 30,
   is_active: true,
 };
 
 const emptyRoomForm = {
   apartment_id: 0,
-  room_type_parent_id: 0,
   room_type_id: 0,
   room_number: '',
-  room_quantity: 1,
   floor: 1,
+  room_group_id: null as number | null,
   note: '',
   status: 'available' as 'available' | 'maintenance',
   initial_block_reason: '',
@@ -109,29 +109,17 @@ export const RoomsScreen: React.FC<RoomsScreenProps> = ({
       .catch(() => {});
   }, [currentUser.role]);
 
-  // ---- Room feature catalog ----
+  // ---- Dữ liệu Danh mục Nhóm phòng & Đặc điểm ----
+  const [roomGroups, setRoomGroups] = useState<RoomGroupItem[]>([]);
   const [roomFeatures, setRoomFeatures] = useState<RoomFeatureItem[]>([]);
-  const [amenityCatalog,setAmenityCatalog] = useState<AmenityItem[]>([]);
-  const [newAmenityName,setNewAmenityName] = useState('');
-  const [newAmenityCategory,setNewAmenityCategory] = useState('Tiện nghi');
-  const [savingAmenity,setSavingAmenity] = useState(false);
-  useEffect(()=>{getAmenities().then(setAmenityCatalog).catch(()=>setAmenityCatalog([]));},[]);
-  const addAmenity=async()=>{
-    if(!newAmenityName.trim())return onShowToast('Nhập tên tiện ích trước khi thêm.','warning');
-    setSavingAmenity(true);
-    try{
-      const {data}=await api.post('/admin/amenities',{name:newAmenityName.trim(),category:newAmenityCategory.trim()});
-      setAmenityCatalog(await getAmenities());
-      setRtForm(current=>({...current,amenity_ids:[...current.amenity_ids,Number(data.id)]}));
-      setNewAmenityName('');
-      onShowToast('Đã thêm tiện ích vào danh mục. Hãy lưu loại phòng để gắn tiện ích.','success');
-    }catch(error:any){onShowToast(error?.response?.data?.message||'Chưa thêm được tiện ích.','error');}
-    finally{setSavingAmenity(false);}
-  };
 
   const loadGroupsAndFeatures = useCallback(async () => {
     try {
-      const featuresData = await adminApi.getRoomFeatures(currentUser.role, false);
+      const [groupsData, featuresData] = await Promise.all([
+        adminApi.getRoomGroups(currentUser.role, false),
+        adminApi.getRoomFeatures(currentUser.role, false),
+      ]);
+      setRoomGroups(Array.isArray(groupsData) ? groupsData : []);
       setRoomFeatures(Array.isArray(featuresData) ? featuresData : []);
     } catch {}
   }, [currentUser.role]);
@@ -148,8 +136,6 @@ export const RoomsScreen: React.FC<RoomsScreenProps> = ({
   const [rtForm, setRtForm] = useState<typeof emptyRoomTypeForm & { id?: number }>(
     emptyRoomTypeForm
   );
-  const [variantEditor, setVariantEditor] = useState<{ id?: number; name: string; price: string } | null>(null);
-  const [newImageUrl, setNewImageUrl] = useState('');
   const [rtSaving, setRtSaving] = useState(false);
 
   // ---- Phòng cụ thể state ----
@@ -164,6 +150,7 @@ export const RoomsScreen: React.FC<RoomsScreenProps> = ({
 
   // ---- Bộ lọc nâng cao cho danh sách phòng ----
   const [filterFloor, setFilterFloor] = useState<string>('all');
+  const [filterGroup, setFilterGroup] = useState<string>('all');
   const [filterFeature, setFilterFeature] = useState<string>('all');
   const [filterStatus, setFilterStatus] = useState<string>('all');
 
@@ -171,8 +158,10 @@ export const RoomsScreen: React.FC<RoomsScreenProps> = ({
   const [selectedRoomIds, setSelectedRoomIds] = useState<number[]>([]);
 
   // ---- Modal states ----
+  const [showBatchModal, setShowBatchModal] = useState(false);
   const [showManageModal, setShowManageModal] = useState(false);
   const [blockModalTarget, setBlockModalTarget] = useState<RoomItem | null>(null);
+  const [bulkModalType, setBulkModalType] = useState<'group' | 'features' | null>(null);
 
   // ---- Load data ----
   const loadRoomTypes = useCallback(async () => {
@@ -230,60 +219,18 @@ export const RoomsScreen: React.FC<RoomsScreenProps> = ({
     }
     setRtSaving(true);
     try {
-      const data = { ...rtForm, base_price: 0, image_urls: rtForm.image_urls.filter(url => url.trim()) };
       if (isNewRt) {
-        const created = await adminApi.createRoomType(data, currentUser.role);
-        if (created?.id) {
-          setRtForm(current => ({ ...current, id: Number(created.id) }));
-          setIsNewRt(false);
-          onShowToast(`Đã thêm loại phòng "${rtForm.name}". Bạn có thể tạo biến thể bên dưới.`, 'success');
-          await loadRoomTypes();
-          return;
-        }
+        await adminApi.createRoomType(rtForm, currentUser.role);
         onShowToast(`Đã thêm loại phòng "${rtForm.name}"!`, 'success');
       } else if (rtForm.id) {
-        const { id, apartment_id, ...updateData } = data;
-        await adminApi.updateRoomType(rtForm.id, updateData, currentUser.role);
+        const { id, apartment_id, ...updateData } = rtForm;
+        await adminApi.updateRoomType(id, updateData, currentUser.role);
         onShowToast(`Đã cập nhật loại phòng "${rtForm.name}"!`, 'success');
       }
       setShowRtDrawer(false);
-      setVariantEditor(null);
       await loadRoomTypes();
     } catch (err: any) {
       onShowToast(err?.response?.data?.message || 'Lỗi khi lưu loại phòng.', 'error');
-    } finally {
-      setRtSaving(false);
-    }
-  };
-
-  const saveRoomVariant = async () => {
-    if (!rtForm.id || currentUser.role !== 'admin') return;
-    const price = Number(variantEditor?.price.replace(/[.,\s]/g, '') || '');
-    if (!variantEditor?.name.trim() || !Number.isSafeInteger(price) || price <= 0) {
-      onShowToast('Nhập tên biến thể và giá mỗi đêm hợp lệ.', 'error');
-      return;
-    }
-    setRtSaving(true);
-    try {
-      if (variantEditor.id) {
-        await adminApi.updateRoomType(variantEditor.id, { name: variantEditor.name.trim(), base_price: price }, currentUser.role);
-        onShowToast('Đã cập nhật biến thể.', 'success');
-      } else {
-        await adminApi.createRoomType({
-          parent_id: rtForm.id,
-          apartment_id: rtForm.apartment_id,
-          name: variantEditor.name.trim(),
-          base_price: price,
-          max_occupancy: rtForm.max_occupancy,
-          bed_config: rtForm.bed_config,
-          is_active: true,
-        }, currentUser.role);
-        onShowToast('Đã thêm biến thể mới.', 'success');
-      }
-      setVariantEditor(null);
-      await loadRoomTypes();
-    } catch (err: any) {
-      onShowToast(err?.response?.data?.message || 'Lỗi khi lưu biến thể.', 'error');
     } finally {
       setRtSaving(false);
     }
@@ -300,48 +247,6 @@ export const RoomsScreen: React.FC<RoomsScreenProps> = ({
     }));
   };
 
-  const generateRoomNumbersPlan = (apartmentId: number, startFloor: number, count: number) => {
-    const branchRooms = rooms.filter(room => room.apartment_id === apartmentId && !room.deleted_at);
-    const parse = (value: string) => value.match(/^([A-Za-z-]*)(\d+)$/);
-    const plan: Array<{ floor: number; roomNumbers: string[] }> = [];
-    let remaining = Math.max(0, Math.min(100, Math.floor(count)));
-    let floor = startFloor;
-    let visitedFloors = 0;
-
-    while (remaining > 0 && visitedFloors < 100) {
-      visitedFloors++;
-      const floorRooms = branchRooms.filter(room => Number(room.floor) > 0 ? Number(room.floor) === floor : Number(suggestFloor(room.room_number) ?? 0) === floor);
-      const prefix = floorRooms.map(room => parse(room.room_number)?.[1]).find(Boolean)
-        || branchRooms.map(room => parse(room.room_number)?.[1]).find(Boolean)
-        || 'B';
-      const floorStart = floor > 0 ? floor * 100 + 1 : 1;
-      const floorEnd = floor * 100 + 20;
-      const maxExisting = Math.max(0, ...floorRooms.map(room => {
-        const match = parse(room.room_number);
-        return match && match[1].toUpperCase() === prefix.toUpperCase() ? Number(match[2]) : 0;
-      }));
-      let nextNumber = maxExisting ? maxExisting + 1 : floorStart;
-
-      while (nextNumber <= floorEnd && floorRooms.length + (plan.find(group => group.floor === floor)?.roomNumbers.length || 0) >= 20) {
-        nextNumber = floorEnd + 1;
-      }
-      const capacityByCount = Math.max(0, 20 - floorRooms.length - (plan.find(group => group.floor === floor)?.roomNumbers.length || 0));
-      const capacityByNumber = Math.max(0, floorEnd - nextNumber + 1);
-      const allocate = Math.min(remaining, capacityByCount, capacityByNumber);
-
-      if (allocate > 0) {
-        const roomNumbers = Array.from({ length: allocate }, (_, index) => `${prefix}${String(nextNumber + index).padStart(3, '0')}`);
-        const existingGroup = plan.find(group => group.floor === floor);
-        if (existingGroup) existingGroup.roomNumbers.push(...roomNumbers);
-        else plan.push({ floor, roomNumbers });
-        remaining -= allocate;
-      }
-      if (remaining > 0) floor++;
-    }
-
-    return remaining === 0 ? plan : [];
-  };
-
   const handleToggleRoomFeature = (featId: number) => {
     setRoomForm((prev) => {
       const exists = prev.feature_ids.includes(featId);
@@ -355,6 +260,10 @@ export const RoomsScreen: React.FC<RoomsScreenProps> = ({
   };
 
   const handleSaveRoom = async () => {
+    if (!roomForm.room_number.trim()) {
+      onShowToast('Vui lòng nhập số phòng.', 'error');
+      return;
+    }
     if (!roomForm.room_type_id) {
       onShowToast('Vui lòng chọn loại phòng.', 'error');
       return;
@@ -371,28 +280,23 @@ export const RoomsScreen: React.FC<RoomsScreenProps> = ({
     setRoomSaving(true);
     try {
       if (isNewRoom) {
-        const count = Number(roomForm.room_quantity);
-        if (!Number.isInteger(count) || count < 1 || count > 100 || !Number.isInteger(Number(roomForm.floor)) || Number(roomForm.floor) < 0) {
-          onShowToast('Nhập số lượng từ 1 đến 100 và tầng hợp lệ.', 'error');
-          return;
-        }
-        const roomPlan = generateRoomNumbersPlan(roomForm.apartment_id, Number(roomForm.floor), count);
-        if (!roomPlan.length || roomPlan.reduce((total, group) => total + group.roomNumbers.length, 0) !== count) {
-          onShowToast('Không thể phân bổ số phòng trong giới hạn 20 phòng mỗi tầng.', 'error');
-          return;
-        }
-        await adminApi.newBatchCreateRooms({
-          apartment_id: roomForm.apartment_id,
-          default_status: roomForm.status,
-          initial_block_reason: roomForm.initial_block_reason,
-          groups: roomPlan.map(group => ({ label: `Tầng ${group.floor}`, parentRoomTypeId: roomForm.room_type_parent_id, roomTypeId: roomForm.room_type_id, roomNumbers: group.roomNumbers })),
-        }, currentUser.role);
-        onShowToast(`Đã tạo ${count} phòng trên ${roomPlan.length} tầng.`, 'success');
+        await adminApi.createRoom(
+          {
+            apartment_id: roomForm.apartment_id,
+            room_type_id: roomForm.room_type_id,
+            room_number: normalizeRoomNumber(roomForm.room_number),
+            floor: Number(roomForm.floor),
+            room_group_id: roomForm.room_group_id || null,
+            note: roomForm.note.trim() || undefined,
+            status: roomForm.status,
+            initial_block_reason: roomForm.initial_block_reason.trim() || undefined,
+            feature_ids: roomForm.feature_ids,
+            special_features: roomForm.special_features.trim() || undefined,
+          } as any,
+          currentUser.role
+        );
+        onShowToast(`Đã thêm phòng "${normalizeRoomNumber(roomForm.room_number)}"!`, 'success');
       } else if (roomForm.id) {
-        if (!roomForm.room_number.trim()) {
-          onShowToast('Vui lòng nhập số phòng.', 'error');
-          return;
-        }
         await adminApi.updateRoom(
           roomForm.id,
           {
@@ -400,6 +304,7 @@ export const RoomsScreen: React.FC<RoomsScreenProps> = ({
             room_type_id: roomForm.room_type_id,
             room_number: normalizeRoomNumber(roomForm.room_number),
             floor: Number(roomForm.floor),
+            room_group_id: roomForm.room_group_id || null,
             note: roomForm.note.trim() || undefined,
             status: roomForm.status,
             feature_ids: roomForm.feature_ids,
@@ -479,11 +384,6 @@ export const RoomsScreen: React.FC<RoomsScreenProps> = ({
   };
 
   // ---- Lọc phòng hiển thị ----
-  const selectableParents = useMemo(() => roomTypes.filter(parent => parent.is_active && (parent.variants || []).some(variant => variant.is_active)), [roomTypes]);
-  const selectedParentType = roomTypes.find(parent => parent.id === roomForm.room_type_parent_id);
-  const selectedParentVariants = (selectedParentType?.variants || []).filter(variant => variant.is_active);
-  const roomNumberPreview = generateRoomNumbersPlan(roomForm.apartment_id, Number(roomForm.floor), Number(roomForm.room_quantity));
-
   const filteredRoomTypes = effectiveBranchId > 0
     ? roomTypes.filter((rt) => rt.apartment_id === effectiveBranchId)
     : roomTypes;
@@ -498,6 +398,13 @@ export const RoomsScreen: React.FC<RoomsScreenProps> = ({
       list = list.filter((r) => String(r.floor ?? suggestFloor(r.room_number) ?? 0) === filterFloor);
     }
     // Lọc theo nhóm phòng
+    if (filterGroup !== 'all') {
+      if (filterGroup === 'none') {
+        list = list.filter((r) => !r.room_group_id);
+      } else {
+        list = list.filter((r) => String(r.room_group_id) === filterGroup);
+      }
+    }
     // Lọc theo đặc điểm
     if (filterFeature !== 'all') {
       const featId = Number(filterFeature);
@@ -505,7 +412,7 @@ export const RoomsScreen: React.FC<RoomsScreenProps> = ({
     }
     // Lọc theo trạng thái tính toán
     if (filterStatus !== 'all') {
-      list = list.filter((r) => (r.display_status || computeRoomDisplayStatus({ housekeeping: r.housekeeping }, [], false)) === filterStatus);
+      list = list.filter((r) => (r.display_status || computeRoomDisplayStatus({ housekeeping: r.housekeeping, status: r.status }, [], false)) === filterStatus);
     }
 
     // Sắp xếp tự nhiên: floor trước, room_number sau
@@ -515,7 +422,7 @@ export const RoomsScreen: React.FC<RoomsScreenProps> = ({
       if (floorA !== floorB) return floorA - floorB;
       return a.room_number.localeCompare(b.room_number, undefined, { numeric: true, sensitivity: 'base' });
     });
-  }, [rooms, effectiveBranchId, filterFloor, filterFeature, filterStatus]);
+  }, [rooms, effectiveBranchId, filterFloor, filterGroup, filterFeature, filterStatus]);
 
   // Danh sách các tầng xuất hiện trong data
   const availableFloors = useMemo(() => {
@@ -598,13 +505,13 @@ export const RoomsScreen: React.FC<RoomsScreenProps> = ({
             </Badge>
           )}
 
-          {false && currentUser.role === 'admin' && (
+          {currentUser.role === 'admin' && (
             <Button
               variant="outline"
               size="sm"
               onClick={() => setShowManageModal(true)}
             >
-              ⚙️ Đặc điểm & Phụ thu
+              ⚙️ Nhóm & Đặc điểm
             </Button>
           )}
 
@@ -615,8 +522,6 @@ export const RoomsScreen: React.FC<RoomsScreenProps> = ({
               icon={<IconPlus className="w-4 h-4" />}
               onClick={() => {
                 setIsNewRt(true);
-                setVariantEditor(null);
-                setNewImageUrl('');
                 setRtForm({
                   ...emptyRoomTypeForm,
                   apartment_id: effectiveBranchId > 0 ? effectiveBranchId : branches[0]?.id || 1,
@@ -631,21 +536,25 @@ export const RoomsScreen: React.FC<RoomsScreenProps> = ({
           {currentUser.role === 'admin' && activeTab === 'rooms' && (
             <div className="flex items-center gap-2">
               <Button
+                variant="outline"
+                size="sm"
+                icon={<IconPlus className="w-4 h-4" />}
+                onClick={() => setShowBatchModal(true)}
+              >
+                + Tạo nhiều phòng
+              </Button>
+              <Button
                 variant="primary"
                 size="sm"
                 icon={<IconPlus className="w-4 h-4" />}
                 onClick={() => {
                   setIsNewRoom(true);
                   const bId = effectiveBranchId > 0 ? effectiveBranchId : branches[0]?.id || 1;
-                  const firstParent = selectableParents.find((parent) => parent.apartment_id === bId);
-                  const firstVariant = firstParent?.variants?.find((variant) => variant.is_active);
+                  const avTypes = roomTypes.filter((rt) => rt.apartment_id === bId);
                   setRoomForm({
                     ...emptyRoomForm,
                     apartment_id: bId,
-                    room_type_parent_id: firstParent?.id || 0,
-                    room_type_id: firstVariant?.id || 0,
-                    room_number: '',
-                    room_quantity: 1,
+                    room_type_id: avTypes[0]?.id || 0,
                     feature_ids: [],
                   });
                   setShowRoomDrawer(true);
@@ -690,53 +599,47 @@ export const RoomsScreen: React.FC<RoomsScreenProps> = ({
                 <TableRow key={rt.id}>
                   <td className="py-2.5 px-3.5">
                     <div className="font-medium text-xs text-[#1C1917]">{rt.name}</div>
-                    {rt.description && <div className="text-[11px] text-[#78716C] line-clamp-1 mt-0.5">{rt.description}</div>}
+                    {rt.description && (
+                      <div className="text-[11px] text-[#78716C] line-clamp-1 mt-0.5">
+                        {rt.description}
+                      </div>
+                    )}
                   </td>
                   <td className="py-2.5 px-3.5 text-xs text-[#78716C]">{rt.apartment_name}</td>
-                  <td className="py-2.5 px-3.5 text-xs"><strong>{rt.max_occupancy}</strong><span className="text-[#78716C]"> suất (&gt;15 tuổi)</span></td>
-                  <td className="py-2.5 px-3.5 text-xs text-[#78716C]">{rt.bed_config || '?'}</td>
-                  <td className="py-2.5 px-3.5 text-center font-mono font-bold text-xs text-[#1C1917]">{rt.total_rooms} phòng</td>
+                  <td className="py-2.5 px-3.5 text-xs">
+                    <span className="font-bold text-[#1C1917]">{rt.max_occupancy}</span>
+                    <span className="text-[#78716C]"> suất (&gt;15t)</span>
+                  </td>
+                  <td className="py-2.5 px-3.5 text-xs text-[#78716C]">{rt.bed_config || '—'}</td>
+                  <td className="py-2.5 px-3.5 text-center font-mono font-bold text-xs text-[#1C1917]">
+                    {rt.total_rooms} phòng
+                  </td>
                   <td className="py-2.5 px-3.5 text-right font-mono text-xs font-bold text-[#B4532A] tabular-nums">
-                    {rt.variants?.length ? `Từ ${formatMoney(Math.min(...rt.variants.map(variant => Number(variant.base_price))))}` : 'Chưa có biến thể'}
+                    {formatMoney(rt.base_price)}
                   </td>
                   <td className="py-2.5 px-3.5 text-right">
-                    <div className="flex justify-end gap-1">
-                      <Button variant="outline" size="sm" icon={<IconEdit className="w-3.5 h-3.5" />} onClick={() => {
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      icon={<IconEdit className="w-3.5 h-3.5" />}
+                      onClick={() => {
                         setIsNewRt(false);
-                        setVariantEditor(null);
-                        setNewImageUrl('');
                         setRtForm({
                           id: rt.id,
                           name: rt.name,
-                          amenity_ids: (rt.amenities || []).map(amenity => amenity.id),
                           apartment_id: rt.apartment_id,
+                          base_price: rt.base_price,
                           max_occupancy: rt.max_occupancy,
                           description: rt.description || '',
                           bed_config: rt.bed_config || '',
-                          image_urls: Array.isArray(rt.images) ? rt.images.map(image => typeof image === 'string' ? image : (image as any).image_url) : [],
+                          area: rt.area || 0,
                           is_active: rt.is_active,
                         });
                         setShowRtDrawer(true);
-                      }}>{currentUser.role === 'admin' ? 'Sửa' : 'Xem'}</Button>
-                      {currentUser.role === 'admin' && <>
-                        <Button variant="outline" size="sm" onClick={async () => {
-                          try {
-                            if (rt.is_active) await adminApi.hideRoomType(rt.id, currentUser.role);
-                            else await adminApi.updateRoomType(rt.id, { is_active: true }, currentUser.role);
-                            onShowToast(rt.is_active ? 'Đã ngừng bán loại phòng.' : 'Đã mở bán lại loại phòng.', 'success');
-                            await loadRoomTypes();
-                          } catch (err: any) { onShowToast(err?.response?.data?.message || 'Không thể cập nhật trạng thái loại phòng.', 'error'); }
-                        }}>{rt.is_active ? 'Ẩn' : 'Hiện'}</Button>
-                        <Button variant="outline" size="sm" onClick={async () => {
-                          if (!window.confirm(`Xóa loại phòng “${rt.name}”? Chỉ xóa được khi chưa có phòng hoặc đơn tham chiếu.`)) return;
-                          try {
-                            await adminApi.deleteRoomType(rt.id, currentUser.role);
-                            onShowToast('Đã xóa loại phòng.', 'success');
-                            await loadRoomTypes();
-                          } catch (err: any) { onShowToast(err?.response?.data?.message || 'Không thể xóa loại phòng.', 'error'); }
-                        }}>Xóa</Button>
-                      </>}
-                    </div>
+                      }}
+                    >
+                      {currentUser.role === 'admin' ? 'Sửa' : 'Xem'}
+                    </Button>
                   </td>
                 </TableRow>
               ))
@@ -754,11 +657,11 @@ export const RoomsScreen: React.FC<RoomsScreenProps> = ({
               {/* Legend 4 nhãn trạng thái tính toán */}
               <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#78716C]">
                 <span className="font-semibold text-[#1C1917]">Nhãn tính toán:</span>
-                <span className="flex items-center gap-1">🔴 Bảo trì</span>
+                <span className="flex items-center gap-1">🔴 Bảo trì (có block)</span>
                 <span>&gt;</span>
-                <span className="flex items-center gap-1">🔵 Đang lưu trú</span>
+                <span className="flex items-center gap-1">🔵 Đang lưu trú (checked-in)</span>
                 <span>&gt;</span>
-                <span className="flex items-center gap-1">🟡 Cần dọn dẹp</span>
+                <span className="flex items-center gap-1">🟡 Cần dọn dẹp (dirty)</span>
                 <span>&gt;</span>
                 <span className="flex items-center gap-1">🟢 Sẵn sàng</span>
               </div>
@@ -769,7 +672,20 @@ export const RoomsScreen: React.FC<RoomsScreenProps> = ({
                   <span className="text-xs font-semibold text-[#9C5B14]">
                     Đã tick {selectedRoomIds.length} phòng:
                   </span>
-
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setBulkModalType('group')}
+                  >
+                    Gán nhóm phòng
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setBulkModalType('features')}
+                  >
+                    Gán đặc điểm
+                  </Button>
                   <button
                     type="button"
                     onClick={() => setSelectedRoomIds([])}
@@ -799,9 +715,26 @@ export const RoomsScreen: React.FC<RoomsScreenProps> = ({
                 </select>
               </div>
 
+              {currentUser.role === 'admin' && (
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[#78716C] font-medium">Nhóm phòng:</span>
+                  <select
+                    value={filterGroup}
+                    onChange={(e) => setFilterGroup(e.target.value)}
+                    className="bg-[#FAF9F7] border border-[#E5E0D8] rounded px-2 py-1 text-xs text-[#1C1917] focus:outline-none"
+                  >
+                    <option value="all">Tất cả nhóm</option>
+                    <option value="none">Chưa có nhóm</option>
+                    {roomGroups.map((g) => (
+                      <option key={g.id} value={String(g.id)}>
+                        {g.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
-
-              {false && <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1.5">
                 <span className="text-[#78716C] font-medium">Đặc điểm:</span>
                 <select
                   value={filterFeature}
@@ -811,11 +744,11 @@ export const RoomsScreen: React.FC<RoomsScreenProps> = ({
                   <option value="all">Tất cả đặc điểm</option>
                   {roomFeatures.map((f) => (
                     <option key={f.id} value={String(f.id)}>
-                      {f.name}{Number(f.extra_price_per_night||0)>0?` (+${Number(f.extra_price_per_night).toLocaleString('vi-VN')}đ/đêm)`:''}
+                      {f.name}
                     </option>
                   ))}
                 </select>
-              </div>}
+              </div>
 
               <div className="flex items-center gap-1.5">
                 <span className="text-[#78716C] font-medium">Trạng thái:</span>
@@ -832,11 +765,12 @@ export const RoomsScreen: React.FC<RoomsScreenProps> = ({
                 </select>
               </div>
 
-              {(filterFloor !== 'all' || filterFeature !== 'all' || filterStatus !== 'all') && (
+              {(filterFloor !== 'all' || filterGroup !== 'all' || filterFeature !== 'all' || filterStatus !== 'all') && (
                 <button
                   type="button"
                   onClick={() => {
                     setFilterFloor('all');
+                    setFilterGroup('all');
                     setFilterFeature('all');
                     setFilterStatus('all');
                   }}
@@ -867,25 +801,25 @@ export const RoomsScreen: React.FC<RoomsScreenProps> = ({
                 )}
                 <th className="py-3 px-3">Số phòng</th>
                 <th className="py-3 px-2 text-center">Tầng</th>
-
+                {currentUser.role === 'admin' && (
+                  <th className="py-3 px-3">Nhóm phòng</th>
+                )}
                 <th className="py-3 px-3">Loại phòng</th>
-                <th className="py-3 px-3">Biến thể</th>
+                <th className="py-3 px-3">Đặc điểm</th>
                 <th className="py-3 px-3 text-center">Trạng thái tính toán</th>
-                <th className="py-3 px-3">Khóa TTLock</th>
-                <th className="py-3 px-3 text-center">Pin</th>
                 <th className="py-3 px-3 text-right">Thao tác</th>
               </tr>
             </TableHeader>
             <tbody>
               {roomsLoading ? (
                 <tr>
-                  <td colSpan={currentUser.role === 'admin' ? 9 : 7} className="py-10 text-center text-xs text-[#78716C]">
+                  <td colSpan={10} className="py-10 text-center text-xs text-[#78716C]">
                     Đang tải danh sách phòng...
                   </td>
                 </tr>
               ) : filteredRooms.length === 0 ? (
                 <tr>
-                  <td colSpan={currentUser.role === 'admin' ? 9 : 7} className="py-10 text-center text-xs text-[#78716C]">
+                  <td colSpan={10} className="py-10 text-center text-xs text-[#78716C]">
                     Không có phòng nào phù hợp với bộ lọc hiện tại.
                   </td>
                 </tr>
@@ -894,7 +828,7 @@ export const RoomsScreen: React.FC<RoomsScreenProps> = ({
                   const isChecked = selectedRoomIds.includes(r.room_id);
                   const displayStatus =
                     r.display_status ||
-                    computeRoomDisplayStatus({ housekeeping: r.housekeeping }, [], false);
+                    computeRoomDisplayStatus({ housekeeping: r.housekeeping, status: r.status }, [], false);
                   const floorNum = r.floor ?? suggestFloor(r.room_number) ?? 0;
 
                   return (
@@ -940,13 +874,46 @@ export const RoomsScreen: React.FC<RoomsScreenProps> = ({
                       <td className="py-2.5 px-2 text-center font-mono font-bold text-xs text-[#44403C]">
                         {floorNum}
                       </td>
-
+                      {currentUser.role === 'admin' && (
+                        <td className="py-2.5 px-3 text-xs text-[#44403C]">
+                          {r.room_group_name ? (
+                            <span className="px-1.5 py-0.5 bg-[#F4F2EE] border border-[#E5E0D8] rounded text-[11px] font-medium text-[#78716C]">
+                              {r.room_group_name}
+                            </span>
+                          ) : (
+                            <span className="text-[#A8A29E] italic">—</span>
+                          )}
+                        </td>
+                      )}
                       <td className="py-2.5 px-3 text-xs text-[#1C1917] font-medium">
                         {r.room_type_name}
                       </td>
                       <td className="py-2.5 px-3 text-xs">
                         <div className="flex flex-wrap gap-1 max-w-[220px]">
-                          <span className="text-[11px] text-[#9C5B14]">{r.variant_name || 'Tiêu chuẩn'}</span>
+                          {r.feature_ids && r.feature_ids.length > 0 ? (
+                            r.feature_ids.slice(0, 3).map((fId) => {
+                              const f = roomFeatures.find((item) => item.id === fId);
+                              return (
+                                <span
+                                  key={fId}
+                                  className="px-1.5 py-0.5 bg-[#FAF9F7] border border-[#E5E0D8] rounded text-[10px] text-[#44403C]"
+                                >
+                                  {f ? f.name : `#${fId}`}
+                                </span>
+                              );
+                            })
+                          ) : r.special_features ? (
+                            <span className="text-[11px] text-[#9C5B14] truncate">
+                              ✦ {r.special_features}
+                            </span>
+                          ) : (
+                            <span className="text-[#A8A29E] italic">—</span>
+                          )}
+                          {r.feature_ids && r.feature_ids.length > 3 && (
+                            <span className="text-[10px] text-[#78716C]">
+                              +{r.feature_ids.length - 3}
+                            </span>
+                          )}
                         </div>
                       </td>
                       <td className="py-2.5 px-3 text-center">
@@ -955,46 +922,6 @@ export const RoomsScreen: React.FC<RoomsScreenProps> = ({
                           <div className="text-[10px] text-[#78716C] mt-0.5 font-sans">
                             {r.housekeeping === 'clean' ? '🧼 Đã dọn sạch' : '🧹 Cần dọn phòng'}
                           </div>
-                        )}
-                      </td>
-                      <td className="py-2.5 px-3 text-xs">
-                        {r.lock_id ? (
-                          <>
-                            <div className="flex items-center gap-1 font-medium">
-                              {r.lock_status === 'online' ? (
-                                <>
-                                  <IconWifi className="w-3.5 h-3.5 text-[#2A694E]" />
-                                  <span className="text-[#2A694E]">Trực tuyến</span>
-                                </>
-                              ) : (
-                                <>
-                                  <IconWifiOff className="w-3.5 h-3.5 text-[#DC2626]" />
-                                  <span className="text-[#DC2626]">Mất kết nối</span>
-                                </>
-                              )}
-                            </div>
-                            <div className="text-[10px] text-[#78716C] truncate max-w-[120px]">
-                              {r.lock_name}
-                            </div>
-                          </>
-                        ) : (
-                          <span className="text-[#78716C] italic">Chưa gán khóa</span>
-                        )}
-                      </td>
-                      <td className="py-2.5 px-3 text-center font-mono text-xs">
-                        {r.battery_level !== undefined ? (
-                          <div
-                            className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded ${
-                              r.battery_level < 20
-                                ? 'bg-[#FDF2F2] text-[#DC2626] font-bold animate-pulse'
-                                : 'text-[#44403C]'
-                            }`}
-                          >
-                            <IconBattery className="w-3.5 h-3.5" level={r.battery_level} />
-                            {r.battery_level}%
-                          </div>
-                        ) : (
-                          <span className="text-[#78716C]">—</span>
                         )}
                       </td>
                       <td className="py-2.5 px-3 text-right">
@@ -1020,7 +947,7 @@ export const RoomsScreen: React.FC<RoomsScreenProps> = ({
                               size="sm"
                               onClick={() => setBlockModalTarget(r)}
                             >
-                              Bảo trì
+                              {r.status === 'maintenance' ? 'Kết thúc bảo trì' : 'Bảo trì'}
                             </Button>
                           )}
 
@@ -1037,11 +964,9 @@ export const RoomsScreen: React.FC<RoomsScreenProps> = ({
                                     id: r.room_id,
                                     apartment_id: r.apartment_id,
                                     room_type_id: r.room_type_id,
-                                    room_type_parent_id: roomTypes.find(parent => (parent.variants || []).some(variant => variant.id === r.room_type_id))?.id || 0,
                                     room_number: r.room_number,
-                                    room_quantity: 1,
                                     floor: r.floor ?? suggestFloor(r.room_number) ?? 1,
-                                    
+                                    room_group_id: r.room_group_id || null,
                                     note: r.note || '',
                                     status: (r.status as any) || 'available',
                                     initial_block_reason: '',
@@ -1067,14 +992,6 @@ export const RoomsScreen: React.FC<RoomsScreenProps> = ({
                               >
                                 {r.is_hidden ? 'Hiện' : 'Ẩn'}
                               </Button>
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => handleDeleteRoom(r)}
-                                className="text-[#DC2626] border-[#FCA5A5] hover:bg-[#FDF2F2]"
-                              >
-                                Xóa
-                              </Button>
                             </>
                           )}
                         </div>
@@ -1091,129 +1008,372 @@ export const RoomsScreen: React.FC<RoomsScreenProps> = ({
       {/* ===== DRAWER: LOẠI PHÒNG ===== */}
       <Drawer
         isOpen={showRtDrawer}
-        onClose={() => { setShowRtDrawer(false); setVariantEditor(null); }}
-        title={isNewRt ? 'Thêm loại phòng' : currentUser.role === 'admin' ? 'Chỉnh sửa loại phòng' : 'Chi tiết loại phòng'}
-        footer={currentUser.role === 'admin' ? (
-          <div className="flex justify-end gap-2 w-full">
-            <Button variant="secondary" size="md" onClick={() => { setShowRtDrawer(false); setVariantEditor(null); }} disabled={rtSaving}>Đóng</Button>
-            <Button variant="primary" size="md" onClick={handleSaveRoomType} disabled={rtSaving}>{rtSaving ? 'Đang lưu…' : isNewRt ? 'Tạo loại phòng' : 'Lưu loại phòng'}</Button>
-          </div>
-        ) : <Button variant="outline" size="md" onClick={() => setShowRtDrawer(false)}>Đóng</Button>}
+        onClose={() => setShowRtDrawer(false)}
+        title={
+          isNewRt
+            ? 'Thêm loại phòng mới'
+            : currentUser.role === 'admin'
+            ? 'Chỉnh sửa loại phòng'
+            : 'Chi tiết loại phòng (Chỉ xem)'
+        }
+        footer={
+          currentUser.role === 'admin' ? (
+            <div className="flex justify-end gap-2 w-full">
+              <Button
+                variant="secondary"
+                size="md"
+                onClick={() => setShowRtDrawer(false)}
+                disabled={rtSaving}
+              >
+                Hủy
+              </Button>
+              <Button
+                variant="primary"
+                size="md"
+                onClick={handleSaveRoomType}
+                disabled={rtSaving}
+              >
+                {rtSaving ? 'Đang lưu...' : 'Lưu loại phòng'}
+              </Button>
+            </div>
+          ) : (
+            <Button variant="outline" size="md" onClick={() => setShowRtDrawer(false)}>
+              Đóng
+            </Button>
+          )
+        }
       >
-        <div className="space-y-5 text-xs">
-          {isNewRt && <div>
-            <label className="block text-xs font-medium text-[#44403C] mb-1">Chi nhánh *</label>
-            <select className="w-full border border-[#E5E0D8] rounded-[6px] px-3 py-2 text-xs bg-white" value={rtForm.apartment_id} onChange={e => setRtForm({ ...rtForm, apartment_id: Number(e.target.value) })} disabled={currentUser.role === 'manager'}>
-              <option value={0}>-- Chọn chi nhánh --</option>{branches.map(branch => <option key={branch.id} value={branch.id}>{branch.name}</option>)}
-            </select>
-          </div>}
-          <Input label="Tên loại phòng *" value={rtForm.name} disabled={currentUser.role === 'manager'} onChange={e => setRtForm({ ...rtForm, name: e.target.value })} />
+        <div className="space-y-4 text-xs">
+          {isNewRt && (
+            <div>
+              <label className="block text-xs font-medium text-[#44403C] mb-1">
+                Chi nhánh *
+              </label>
+              <select
+                className="w-full border border-[#E5E0D8] rounded-[6px] px-3 py-2 text-xs text-[#1C1917] bg-white focus:outline-none focus:ring-1 focus:ring-[#B4532A]"
+                value={rtForm.apartment_id}
+                onChange={(e) => setRtForm({ ...rtForm, apartment_id: Number(e.target.value) })}
+                disabled={currentUser.role === 'manager'}
+              >
+                <option value={0}>-- Chọn chi nhánh --</option>
+                {branches.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+          <Input
+            label="Tên loại phòng *"
+            value={rtForm.name}
+            disabled={currentUser.role === 'manager'}
+            onChange={(e) => setRtForm({ ...rtForm, name: e.target.value })}
+          />
           <div className="grid grid-cols-2 gap-3">
-            <Input label="Sức chứa tối đa (>15 tuổi)" type="number" min={1} value={rtForm.max_occupancy} disabled={currentUser.role === 'manager'} onChange={e => setRtForm({ ...rtForm, max_occupancy: Number(e.target.value) })} />
-            <Input label="Cấu hình giường" value={rtForm.bed_config} disabled={currentUser.role === 'manager'} onChange={e => setRtForm({ ...rtForm, bed_config: e.target.value })} />
+            <Input
+              label="Sức chứa tối đa (suất >15t)"
+              type="number"
+              value={rtForm.max_occupancy}
+              disabled={currentUser.role === 'manager'}
+              onChange={(e) => setRtForm({ ...rtForm, max_occupancy: Number(e.target.value) })}
+            />
+            <Input
+              label="Cấu hình giường"
+              value={rtForm.bed_config}
+              disabled={currentUser.role === 'manager'}
+              onChange={(e) => setRtForm({ ...rtForm, bed_config: e.target.value })}
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <Input
+              label="Giá cơ bản / đêm (đ)"
+              type="number"
+              value={rtForm.base_price}
+              disabled={currentUser.role === 'manager'}
+              onChange={(e) => setRtForm({ ...rtForm, base_price: Number(e.target.value) })}
+            />
+            <Input
+              label="Diện tích (m²)"
+              type="number"
+              value={rtForm.area}
+              disabled={currentUser.role === 'manager'}
+              onChange={(e) => setRtForm({ ...rtForm, area: Number(e.target.value) })}
+            />
           </div>
           <div>
-            <label className="block text-xs font-medium text-[#44403C] mb-1">Mô tả phòng</label>
-            <textarea className="w-full border border-[#E5E0D8] rounded-[6px] px-3 py-2 text-xs bg-white resize-y" rows={3} value={rtForm.description} disabled={currentUser.role === 'manager'} onChange={e => setRtForm({ ...rtForm, description: e.target.value })} />
+            <label className="block text-xs font-medium text-[#44403C] mb-1">Mô tả ngắn</label>
+            <textarea
+              className="w-full border border-[#E5E0D8] rounded-[6px] px-3 py-2 text-xs text-[#1C1917] bg-white focus:outline-none focus:ring-1 focus:ring-[#B4532A] resize-none"
+              rows={3}
+              value={rtForm.description}
+              disabled={currentUser.role === 'manager'}
+              onChange={(e) => setRtForm({ ...rtForm, description: e.target.value })}
+            />
           </div>
-          <section className="space-y-3 border border-[#E5E0D8] rounded-xl p-4">
-            <div><h3 className="font-semibold text-sm">Ảnh loại phòng</h3><p className="text-[11px] text-[#78716C] mt-1">Thêm URL ảnh, xem trước, chỉnh URL hoặc xóa ảnh.</p></div>
-            {rtForm.image_urls.map((url, index) => <div key={`${index}-${url}`} className="flex gap-3 items-start border rounded-lg p-2">
-              <div className="w-20 h-16 rounded overflow-hidden bg-[#F4F2EE] shrink-0">{url && <img src={url} alt={`Ảnh ${index + 1}`} className="w-full h-full object-cover" />}</div>
-              <input type="url" value={url} disabled={currentUser.role === 'manager'} onChange={e => setRtForm(current => ({ ...current, image_urls: current.image_urls.map((image, i) => i === index ? e.target.value : image) }))} className="min-w-0 flex-1 border rounded px-2 py-2" placeholder="https://..." />
-              {currentUser.role === 'admin' && <Button variant="outline" size="sm" onClick={() => setRtForm(current => ({ ...current, image_urls: current.image_urls.filter((_, i) => i !== index) }))}>Xóa</Button>}
-            </div>)}
-            {currentUser.role === 'admin' && <div className="flex gap-2"><input type="url" value={newImageUrl} onChange={e => setNewImageUrl(e.target.value)} placeholder="Dán URL ảnh mới" className="min-w-0 flex-1 border rounded px-3 py-2" /><Button variant="outline" size="sm" disabled={!newImageUrl.trim()} onClick={() => { setRtForm(current => ({ ...current, image_urls: [...current.image_urls, newImageUrl.trim()] })); setNewImageUrl(''); }}>Thêm ảnh</Button></div>}
-          </section>
-          <section className="space-y-3 border border-[#E5E0D8] rounded-xl p-4">
-            <div><h3 className="font-semibold text-sm">Tiện ích</h3><p className="text-[11px] text-[#78716C] mt-1">Tiện ích được gắn ở loại phòng cha và dùng chung cho mọi biến thể.</p></div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">{amenityCatalog.map(amenity => <label key={amenity.id} className="flex items-center gap-2 text-xs"><input type="checkbox" checked={rtForm.amenity_ids.includes(amenity.id)} disabled={currentUser.role !== 'admin'} onChange={e => setRtForm(current => ({ ...current, amenity_ids: e.target.checked ? [...current.amenity_ids, amenity.id] : current.amenity_ids.filter(id => id !== amenity.id) }))} />{amenity.name}</label>)}</div>
-            {!amenityCatalog.length && <p className="text-[11px] text-[#78716C]">Danh mục tiện ích chưa có dữ liệu.</p>}
-            {currentUser.role === 'admin' && <div className="flex flex-wrap gap-2 pt-2 border-t"><input value={newAmenityName} onChange={e => setNewAmenityName(e.target.value)} placeholder="Tên tiện ích mới" className="border rounded px-2 py-1 text-xs flex-1 min-w-32" /><input value={newAmenityCategory} onChange={e => setNewAmenityCategory(e.target.value)} placeholder="Nhóm" className="border rounded px-2 py-1 text-xs w-28" /><Button size="sm" variant="outline" onClick={addAmenity} disabled={savingAmenity}>{savingAmenity ? 'Đang thêm…' : 'Thêm tiện ích'}</Button></div>}
-          </section>
-          {!isNewRt && rtForm.id && <section className="space-y-3 border border-[#E5E0D8] rounded-xl p-4">
-            <div className="flex items-center justify-between gap-3"><div><h3 className="font-semibold text-sm">Biến thể</h3><p className="text-[11px] text-[#78716C] mt-1">Mỗi biến thể có tên và giá riêng; tiện ích kế thừa từ loại phòng này.</p></div>{currentUser.role === 'admin' && <Button variant="primary" size="sm" icon={<IconPlus className="w-4 h-4" />} onClick={() => setVariantEditor({ name: '', price: '' })}>Thêm biến thể mới</Button>}</div>
-            {(roomTypes.find(type => type.id === rtForm.id)?.variants || []).map(variant => <div key={variant.id} className="flex items-center justify-between gap-3 border rounded-lg p-3">
-              <div><strong>{variant.name}</strong><div className="text-[11px] text-[#78716C] mt-1">{formatMoney(variant.base_price)}/đêm · {variant.total_rooms} phòng · {variant.is_active ? 'Đang bán' : 'Ngừng bán'}</div></div>
-              {currentUser.role === 'admin' && <Button variant="outline" size="sm" onClick={() => setVariantEditor({ id: variant.id, name: variant.name, price: String(variant.base_price) })}>Sửa</Button>}
-            </div>)}
-            {!(roomTypes.find(type => type.id === rtForm.id)?.variants || []).length && <p className="text-xs text-[#78716C] border rounded-lg p-3">Loại phòng chưa có biến thể. Hãy thêm biến thể để có thể gán phòng và nhận đặt phòng.</p>}
-            {variantEditor && <div className="space-y-3 bg-[#FAF8F5] border border-[#D9C6B8] rounded-xl p-4">
-              <div className="font-semibold text-sm">{variantEditor.id ? 'Sửa biến thể' : 'Thêm biến thể mới'}</div>
-              <Input label="Tên biến thể *" value={variantEditor.name} onChange={e => setVariantEditor(current => current ? { ...current, name: e.target.value } : current)} placeholder="Ví dụ: Tiêu chuẩn, View biển" />
-              <Input label="Giá mỗi đêm (đ) *" type="number" min={1} value={variantEditor.price} onChange={e => setVariantEditor(current => current ? { ...current, price: e.target.value } : current)} helperText="Giá của biến thể; tiện ích dùng chung với loại phòng cha." />
-              <div className="flex justify-end gap-2"><Button variant="secondary" size="sm" onClick={() => setVariantEditor(null)} disabled={rtSaving}>Hủy</Button><Button variant="primary" size="sm" onClick={saveRoomVariant} disabled={rtSaving}>{rtSaving ? 'Đang lưu…' : 'Lưu biến thể'}</Button></div>
-            </div>}
-          </section>}
         </div>
       </Drawer>
 
+      {/* ===== DRAWER NÂNG CẤP: THÊM / SỬA PHÒNG CỤ THỂ ===== */}
       <Drawer
         isOpen={showRoomDrawer}
         onClose={() => setShowRoomDrawer(false)}
-        title={isNewRoom ? 'Thêm phòng cụ thể' : 'Chỉnh sửa phòng'}
-        footer={<div className="flex justify-end gap-2 w-full"><Button variant="secondary" size="md" onClick={() => setShowRoomDrawer(false)} disabled={roomSaving}>Hủy</Button><Button variant="primary" size="md" onClick={handleSaveRoom} disabled={roomSaving}>{roomSaving ? 'Đang lưu…' : isNewRoom ? 'Tạo phòng' : 'Lưu phòng'}</Button></div>}
+        title={isNewRoom ? 'Thêm phòng mới' : 'Chỉnh sửa phòng'}
+        footer={
+          <div className="flex justify-end gap-2 w-full">
+            <Button
+              variant="secondary"
+              size="md"
+              onClick={() => setShowRoomDrawer(false)}
+              disabled={roomSaving}
+            >
+              Hủy
+            </Button>
+            <Button
+              variant="primary"
+              size="md"
+              onClick={handleSaveRoom}
+              disabled={roomSaving}
+            >
+              {roomSaving ? 'Đang lưu...' : 'Lưu phòng'}
+            </Button>
+          </div>
+        }
       >
         <div className="space-y-4 text-xs">
-          {isNewRoom && <div>
-            <label className="block text-xs font-medium text-[#44403C] mb-1">Chi nhánh *</label>
-            <select className="w-full border border-[#E5E0D8] rounded-[6px] px-3 py-2 bg-white" value={roomForm.apartment_id} onChange={e => {
-              const apartmentId = Number(e.target.value);
-              const firstParent = selectableParents.find(parent => parent.apartment_id === apartmentId);
-              const firstVariant = firstParent?.variants?.find(variant => variant.is_active);
-              setRoomForm(current => ({ ...current, apartment_id: apartmentId, room_type_parent_id: firstParent?.id || 0, room_type_id: firstVariant?.id || 0 }));
-            }}>
-              <option value={0}>-- Chọn chi nhánh --</option>{branches.map(branch => <option key={branch.id} value={branch.id}>{branch.name}</option>)}
-            </select>
-          </div>}
-          {isNewRoom && <div>
-            <label className="block text-xs font-medium text-[#44403C] mb-1">Loại phòng *</label>
-            <select className="w-full border border-[#E5E0D8] rounded-[6px] px-3 py-2 bg-white" value={roomForm.room_type_parent_id} onChange={e => {
-              const parentId = Number(e.target.value);
-              const parent = selectableParents.find(item => item.id === parentId);
-              const firstVariant = parent?.variants?.find(variant => variant.is_active);
-              setRoomForm(current => ({ ...current, room_type_parent_id: parentId, room_type_id: firstVariant?.id || 0 }));
-            }}>
-              <option value={0}>-- Chọn loại phòng --</option>
-              {selectableParents.filter(parent => parent.apartment_id === roomForm.apartment_id).map(parent => <option key={parent.id} value={parent.id}>{parent.name}</option>)}
-            </select>
-          </div>}
-          <div>
-            <label className="block text-xs font-medium text-[#44403C] mb-1">Biến thể loại phòng *</label>
-            <select className="w-full border border-[#E5E0D8] rounded-[6px] px-3 py-2 bg-white" value={roomForm.room_type_id} onChange={e => setRoomForm(current => ({ ...current, room_type_id: Number(e.target.value) }))}>
-              <option value={0}>-- Chọn loại phòng và biến thể --</option>
-              {isNewRoom
-                ? selectedParentVariants.map(variant => <option key={variant.id} value={variant.id}>{variant.name} · {formatMoney(variant.base_price)}/đêm</option>)
-                : roomTypes.filter(parent => parent.is_active).map(parent => <optgroup key={parent.id} label={parent.name}>{(parent.variants || []).filter(variant => variant.is_active).map(variant => <option key={variant.id} value={variant.id}>{variant.name} · {formatMoney(variant.base_price)}/đêm</option>)}</optgroup>)}
-            </select>
-            {isNewRoom && <p className="mt-1 text-[10px] text-[#78716C]">Chỉ hiển thị biến thể đã khai báo cho loại phòng đang chọn.</p>}
-          </div>
-          {isNewRoom ? <div className="grid grid-cols-2 gap-3">
-            <Input label="Số lượng phòng *" type="number" min={1} max={100} value={roomForm.room_quantity} onChange={e => setRoomForm(current => ({ ...current, room_quantity: Number(e.target.value) }))} />
-            <Input label="Tầng *" type="number" min={0} value={roomForm.floor} onChange={e => setRoomForm(current => ({ ...current, floor: Number(e.target.value) }))} />
-            <div className="col-span-2 rounded-lg border border-[#E5E0D8] bg-[#FAF8F5] p-3">
-              <div className="font-semibold mb-1">Số phòng sẽ tự tạo</div>
-              <div className="text-[#78716C] break-words">{roomNumberPreview.length ? roomNumberPreview.map(group => <div key={group.floor}><strong>Tầng {group.floor}:</strong> {group.roomNumbers.join(', ')}</div>) : 'Chọn chi nhánh, loại phòng, tầng và số lượng để xem mã phòng.'}</div>
-              <p className="text-[10px] text-[#78716C] mt-1">M&#7895;i t&#7847;ng t&#7889;i &#273;a 20 ph&#242;ng; m&#227; m&#7899;i n&#7889;i ti&#7871;p s&#7889; l&#7899;n nh&#7845;t v&#224; ph&#7847;n c&#242;n l&#7841;i t&#7921; chuy&#7875;n sang t&#7847;ng k&#7871; ti&#7871;p.</p>
+          {/* 1. Chi nhánh */}
+          {isNewRoom && (
+            <div>
+              <label className="block text-xs font-medium text-[#44403C] mb-1">
+                Chi nhánh *
+              </label>
+              <select
+                className="w-full border border-[#E5E0D8] rounded-[6px] px-3 py-2 text-xs text-[#1C1917] bg-white focus:outline-none focus:ring-1 focus:ring-[#B4532A]"
+                value={roomForm.apartment_id}
+                onChange={(e) => {
+                  const bId = Number(e.target.value);
+                  const avTypes = roomTypes.filter((rt) => rt.apartment_id === bId);
+                  setRoomForm({
+                    ...roomForm,
+                    apartment_id: bId,
+                    room_type_id: avTypes[0]?.id || 0,
+                  });
+                }}
+              >
+                <option value={0}>-- Chọn chi nhánh --</option>
+                {branches.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name}
+                  </option>
+                ))}
+              </select>
             </div>
-          </div> : <div className="grid grid-cols-2 gap-3">
-            <Input label="Số phòng (mã phòng) *" value={roomForm.room_number} onChange={e => handleRoomNumberChange(e.target.value)} placeholder="Ví dụ: B103" />
-            <Input label="Tầng *" type="number" min={0} value={roomForm.floor} onChange={e => setRoomForm(current => ({ ...current, floor: Number(e.target.value) }))} />
-          </div>}
+          )}
+
+          {/* 2. Loại phòng (lọc theo chi nhánh) */}
           <div>
-            <label className="block text-xs font-medium text-[#44403C] mb-1">Ghi chú nội bộ</label>
-            <textarea className="w-full border border-[#E5E0D8] rounded-[6px] px-3 py-2 resize-y" rows={2} value={roomForm.note} onChange={e => setRoomForm(current => ({ ...current, note: e.target.value }))} placeholder="Ghi chú chỉ dành cho quản trị viên" />
-          </div>
-          {isNewRoom && <div>
-            <label className="block text-xs font-medium text-[#44403C] mb-1">Trạng thái ban đầu</label>
-            <select className="w-full border border-[#E5E0D8] rounded-[6px] px-3 py-2 bg-white" value={roomForm.status} onChange={e => setRoomForm(current => ({ ...current, status: e.target.value as 'available' | 'maintenance' }))}>
-              <option value="available">Sẵn sàng</option><option value="maintenance">Bảo trì</option>
+            <label className="block text-xs font-medium text-[#44403C] mb-1">
+              Loại phòng *
+            </label>
+            <select
+              className="w-full border border-[#E5E0D8] rounded-[6px] px-3 py-2 text-xs text-[#1C1917] bg-white focus:outline-none focus:ring-1 focus:ring-[#B4532A]"
+              value={roomForm.room_type_id}
+              onChange={(e) =>
+                setRoomForm({ ...roomForm, room_type_id: Number(e.target.value) })
+              }
+            >
+              <option value={0}>-- Chọn loại phòng --</option>
+              {roomTypes
+                .filter(
+                  (rt) => !roomForm.apartment_id || rt.apartment_id === roomForm.apartment_id
+                )
+                .map((rt) => (
+                  <option key={rt.id} value={rt.id}>
+                    {rt.name} ({rt.bed_config || 'Tiêu chuẩn'})
+                  </option>
+                ))}
             </select>
-            {roomForm.status === 'maintenance' && <Input label="Lý do bảo trì ban đầu *" value={roomForm.initial_block_reason} onChange={e => setRoomForm(current => ({ ...current, initial_block_reason: e.target.value }))} placeholder="Ví dụ: Đang sửa khóa cửa" />}
-          </div>}
+          </div>
+
+          {/* 3. Nhóm phòng vị trí (chọn 1, tuỳ chọn - chỉ Admin thấy) */}
+          {currentUser.role === 'admin' && (
+            <div>
+              <label className="block text-xs font-medium text-[#44403C] mb-1">
+                Nhóm phòng vị trí trong tòa nhà{' '}
+                <span className="text-[#78716C] font-normal">(chỉ quản trị thấy, khách không thấy)</span>
+              </label>
+              <select
+                className="w-full border border-[#E5E0D8] rounded-[6px] px-3 py-2 text-xs text-[#1C1917] bg-white focus:outline-none focus:ring-1 focus:ring-[#B4532A]"
+                value={roomForm.room_group_id || 0}
+                onChange={(e) => {
+                  const val = Number(e.target.value);
+                  setRoomForm({ ...roomForm, room_group_id: val > 0 ? val : null });
+                }}
+              >
+                <option value={0}>-- Không phân nhóm vị trí --</option>
+                {roomGroups
+                  .filter((g) => g.is_active)
+                  .map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {g.name}
+                    </option>
+                  ))}
+              </select>
+            </div>
+          )}
+
+          {/* 4. Số phòng & Tầng */}
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <Input
+                label="Số phòng (mã phòng) *"
+                value={roomForm.room_number}
+                onChange={(e) => handleRoomNumberChange(e.target.value)}
+                placeholder="VD: 203, P102"
+              />
+            </div>
+            <div>
+              <Input
+                label="Tầng *"
+                type="number"
+                value={roomForm.floor}
+                onChange={(e) =>
+                  setRoomForm({ ...roomForm, floor: Number(e.target.value) })
+                }
+                placeholder="VD: 2"
+              />
+              <span className="text-[10px] text-[#78716C] block mt-0.5">
+                Tự động suy từ số phòng, có thể sửa.
+              </span>
+            </div>
+          </div>
+
+          {/* 5. Đặc điểm phòng (chọn nhiều, chia theo 4 danh mục) */}
+          <div>
+            <label className="block text-xs font-medium text-[#44403C] mb-1">
+              Đặc điểm phòng (khách và admin đều thấy)
+            </label>
+            <div className="space-y-2 p-2.5 bg-[#FAF8F5] border border-[#E5E0D8] rounded-[6px]">
+              {['view', 'sunlight', 'comfort', 'amenity'].map((catKey) => {
+                const featsInCat = roomFeatures.filter(
+                  (f) => f.category === catKey && f.is_active
+                );
+                if (featsInCat.length === 0) return null;
+                const catTitleMap: Record<string, string> = {
+                  view: 'Tầm nhìn (view)',
+                  sunlight: 'Ánh sáng / Gió',
+                  comfort: 'Độ thoáng & Tiện nghi',
+                  amenity: 'Tiện ích trong phòng',
+                };
+                return (
+                  <div key={catKey}>
+                    <span className="text-[11px] font-bold text-[#78716C] block mb-1">
+                      {catTitleMap[catKey]}:
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {featsInCat.map((f) => {
+                        const isSelected = roomForm.feature_ids.includes(f.id);
+                        return (
+                          <button
+                            key={f.id}
+                            type="button"
+                            onClick={() => handleToggleRoomFeature(f.id)}
+                            className={`px-2 py-0.5 rounded text-[11px] font-medium border transition-colors cursor-pointer ${
+                              isSelected
+                                ? 'bg-[#B4532A] text-white border-[#B4532A]'
+                                : 'bg-white text-[#44403C] border-[#E5E0D8] hover:bg-[#F0ECE1]'
+                            }`}
+                          >
+                            {isSelected ? '✓ ' : '+ '}
+                            {f.name}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 6. Ghi chú nội bộ */}
+          <div>
+            <label className="block text-xs font-medium text-[#44403C] mb-1">
+              Ghi chú nội bộ{' '}
+              <span className="text-[#78716C] font-normal">(chỉ quản trị thấy, vd: gần thang máy)</span>
+            </label>
+            <textarea
+              className="w-full border border-[#E5E0D8] rounded-[6px] px-3 py-1.5 text-xs text-[#1C1917] bg-white focus:outline-none focus:ring-1 focus:ring-[#B4532A] resize-none"
+              rows={2}
+              placeholder="VD: Cửa sổ mở ra giếng trời, gần kho dọn phòng..."
+              value={roomForm.note}
+              onChange={(e) => setRoomForm({ ...roomForm, note: e.target.value })}
+            />
+          </div>
+
+          {/* 7. Trạng thái ban đầu & Lý do bảo trì */}
+          {isNewRoom && (
+            <div className="space-y-2 p-2.5 bg-white border border-[#E5E0D8] rounded-[6px]">
+              <div>
+                <label className="block text-xs font-medium text-[#44403C] mb-1">
+                  Trạng thái ban đầu
+                </label>
+                <select
+                  className="w-full border border-[#E5E0D8] rounded-[6px] px-3 py-1.5 text-xs text-[#1C1917] bg-white focus:outline-none focus:ring-1 focus:ring-[#B4532A]"
+                  value={roomForm.status}
+                  onChange={(e) =>
+                    setRoomForm({
+                      ...roomForm,
+                      status: e.target.value as 'available' | 'maintenance',
+                    })
+                  }
+                >
+                  <option value="available">🟢 Sẵn sàng (available)</option>
+                  <option value="maintenance">🔴 Bảo trì (maintenance)</option>
+                </select>
+              </div>
+
+              {roomForm.status === 'maintenance' && (
+                <div>
+                  <label className="block text-xs font-medium text-[#DC2626] mb-1">
+                    Lý do bảo trì ban đầu *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="VD: Đang sửa khóa thông minh, chờ lắp nệm mới..."
+                    value={roomForm.initial_block_reason}
+                    onChange={(e) =>
+                      setRoomForm({ ...roomForm, initial_block_reason: e.target.value })
+                    }
+                    className="w-full border border-[#FCA5A5] rounded-[6px] px-3 py-1.5 text-xs text-[#1C1917] bg-[#FEF2F2] focus:outline-none focus:ring-1 focus:ring-[#DC2626]"
+                  />
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </Drawer>
 
+      {/* ===== MODAL: TẠO NHIỀU PHÒNG THEO NHÓM (3 BƯỚC) ===== */}
+      <BatchCreateModal
+        isOpen={showBatchModal}
+        onClose={() => setShowBatchModal(false)}
+        currentUserRole={currentUser.role}
+        effectiveBranchId={effectiveBranchId}
+        branches={branches}
+        roomTypes={roomTypes}
+        roomGroups={roomGroups}
+        roomFeatures={roomFeatures}
+        existingRooms={rooms}
+        onSuccess={(count) => {
+          loadRooms();
+          loadRoomTypes();
+        }}
+        onShowToast={onShowToast}
+      />
+
+      {/* ===== MODAL: QUẢN LÝ BẢO TRÌ THEO KHOẢNG NGÀY ===== */}
       <RoomBlockModal
         isOpen={Boolean(blockModalTarget)}
         onClose={() => setBlockModalTarget(null)}
@@ -1228,7 +1388,7 @@ export const RoomsScreen: React.FC<RoomsScreenProps> = ({
         isOpen={showManageModal}
         onClose={() => setShowManageModal(false)}
         currentUserRole={currentUser.role}
-        roomGroups={[]}
+        roomGroups={roomGroups}
         roomFeatures={roomFeatures}
         onRefreshData={() => {
           loadGroupsAndFeatures();
@@ -1238,6 +1398,22 @@ export const RoomsScreen: React.FC<RoomsScreenProps> = ({
       />
 
       {/* ===== MODAL: GÁN HÀNG LOẠT (BULK ASSIGN) ===== */}
+      {bulkModalType && (
+        <BulkAssignModal
+          isOpen={Boolean(bulkModalType)}
+          onClose={() => setBulkModalType(null)}
+          type={bulkModalType}
+          selectedRoomIds={selectedRoomIds}
+          roomGroups={roomGroups}
+          roomFeatures={roomFeatures}
+          currentUserRole={currentUser.role}
+          onSuccess={() => {
+            setSelectedRoomIds([]);
+            loadRooms();
+          }}
+          onShowToast={onShowToast}
+        />
+      )}
     </div>
   );
 };

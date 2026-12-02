@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { adminService } from '../../../services/adminService';
 import {
   TableContainer,
   TableHeader,
@@ -25,6 +26,8 @@ import { AdminUser } from '../AdminLayout';
 
 export interface AccessCodeItem {
   id: number;
+  bookingId: number;
+  lockId: number;
   roomNumber: string;
   branchId: number;
   branchName: string;
@@ -73,73 +76,61 @@ export const AccessCodesScreen: React.FC<AccessCodesScreenProps> = ({
   const [codeToEditExpiry, setCodeToEditExpiry] = useState<AccessCodeItem | null>(null);
   const [newValidTo, setNewValidTo] = useState<string>('');
 
-  const [codesList, setCodesList] = useState<AccessCodeItem[]>([
-    {
-      id: 1,
-      roomNumber: 'P.201',
-      branchId: 1,
-      branchName: 'CN1: Triền Núi Nhỏ',
-      bookingCode: 'BK-89021',
-      guestName: 'Nguyễn Văn An',
-      guestPhone: '0903123456',
-      pin: '839201',
-      validFrom: '03/11/2026 14:00',
-      validTo: '04/11/2026 12:00',
-      status: 'active',
-      lockStatus: 'online',
-      batteryLevel: 90,
-      needsChangeToday: true, // checkout today!
-    },
-    {
-      id: 2,
-      roomNumber: 'P.104',
-      branchId: 2,
-      branchName: 'CN2: Bãi Trước',
-      bookingCode: 'BK-89025',
-      guestName: 'Trần Thị Mai',
-      guestPhone: '0918765432',
-      pin: '492019',
-      validFrom: '02/11/2026 14:00',
-      validTo: '04/11/2026 12:00',
-      status: 'active',
-      lockStatus: 'online',
-      batteryLevel: 82,
-      needsChangeToday: true, // checkout today!
-    },
-    {
-      id: 3,
-      roomNumber: 'P.301',
-      branchId: 1,
-      branchName: 'CN1: Triền Núi Nhỏ',
-      bookingCode: 'BK-88914',
-      guestName: 'Võ Quốc Huy',
-      guestPhone: '0938112233',
-      pin: '772183',
-      validFrom: '06/11/2026 14:00',
-      validTo: '08/11/2026 12:00',
-      status: 'sent',
-      lockStatus: 'online',
-      batteryLevel: 88,
-      needsChangeToday: false,
-    },
-    {
-      id: 4,
-      roomNumber: 'P.202',
-      branchId: 2,
-      branchName: 'CN2: Bãi Trước',
-      bookingCode: 'BK-88019',
-      guestName: 'Lê Hoàng Nam',
-      guestPhone: '0982334455',
-      pin: '109283',
-      validFrom: '26/10/2026 14:00',
-      validTo: '27/10/2026 12:00',
-      status: 'revoked',
-      lockStatus: 'offline', // Offline warning!
-      batteryLevel: 14, // Low battery warning!
-      needsChangeToday: false,
-    },
-  ]);
+  const [codesList, setCodesList] = useState<AccessCodeItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
 
+  const formatDateTime = (value: string | null | undefined) => {
+    if (!value) return '--';
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return String(value);
+    return date.toLocaleString('vi-VN', { timeZone: 'Asia/Bangkok', dateStyle: 'short', timeStyle: 'short' });
+  };
+
+  const loadCodes = async () => {
+    setLoading(true);
+    setLoadError('');
+    try {
+      const rows = await adminService.getLockPins('', '', currentUser.role);
+      const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Bangkok' });
+      const mapped = (Array.isArray(rows) ? rows : []).map((row: any): AccessCodeItem => {
+        const endDate = row.lock_pin_end_time ? new Date(row.lock_pin_end_time) : null;
+        const endDateText = endDate && !Number.isNaN(endDate.getTime())
+          ? endDate.toLocaleDateString('sv-SE', { timeZone: 'Asia/Bangkok' })
+          : '';
+        const rawStatus = String(row.pin_status || 'sent');
+        const status: AccessCodeItem['status'] = ['active', 'sent', 'expired', 'revoked'].includes(rawStatus)
+          ? rawStatus as AccessCodeItem['status']
+          : 'sent';
+        return {
+          id: Number(row.id),
+          bookingId: Number(row.booking_id),
+          lockId: Number(row.lock_id),
+          roomNumber: row.room_number || 'Chưa gán phòng',
+          branchId: Number(row.apartment_id || 0),
+          branchName: row.apartment_name || 'Chưa xác định chi nhánh',
+          bookingCode: row.booking_code || '',
+          guestName: row.customer_name || row.lock_email || 'Khách lưu trú',
+          guestPhone: row.customer_phone || row.customer_email || '',
+          pin: String(row.pin || ''),
+          validFrom: formatDateTime(row.lock_pin_start_time),
+          validTo: formatDateTime(row.lock_pin_end_time),
+          status,
+          lockStatus: row.lock_status === 'online' ? 'online' : 'offline',
+          batteryLevel: Math.max(0, Math.min(100, Number(row.battery_level || 0))),
+          needsChangeToday: endDateText === today,
+        };
+      });
+      setCodesList(mapped);
+    } catch (error: any) {
+      setLoadError(error?.response?.data?.message || 'Không tải được danh sách mã khóa.');
+      setCodesList([]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => { void loadCodes(); }, [currentUser.id, currentUser.role, selectedBranchId]);
   // Branch filter
   const branchFilteredCodes = codesList.filter((c) => {
     if (currentUser.role === 'manager') {
@@ -180,45 +171,42 @@ export const AccessCodesScreen: React.FC<AccessCodesScreenProps> = ({
   };
 
   // Handle Revoke
-  const handleConfirmRevoke = () => {
+  const handleConfirmRevoke = async () => {
     if (!codeToRevoke) return;
-    setCodesList((prev) =>
-      prev.map((c) => (c.id === codeToRevoke.id ? { ...c, status: 'revoked' } : c))
-    );
-
-    onLogAudit(
-      'THU_HOI_MA_PIN',
-      `Phòng ${codeToRevoke.roomNumber} (${codeToRevoke.bookingCode})`,
-      'active',
-      'revoked'
-    );
-
-    onShowToast(`Đã vô hiệu hóa mã PIN phòng ${codeToRevoke.roomNumber}. Khóa thông minh đã cập nhật!`, 'warning');
-    setCodeToRevoke(null);
-    setShowRevokeConfirm(false);
-    setRevokeReason('');
+    try {
+      const result = await adminService.revokePin(codeToRevoke.bookingId, revokeReason.trim() || 'Thu hồi thủ công', currentUser.role);
+      onLogAudit('THU_HOI_MA_PIN', `Phòng ${codeToRevoke.roomNumber} (${codeToRevoke.bookingCode})`, 'active', 'revoked');
+      onShowToast(result?.message || `Đã vô hiệu hóa mã PIN phòng ${codeToRevoke.roomNumber}.`, 'warning');
+      setCodeToRevoke(null);
+      setShowRevokeConfirm(false);
+      setRevokeReason('');
+      await loadCodes();
+    } catch (error: any) {
+      onShowToast(error?.response?.data?.message || 'Không thể thu hồi mã PIN.', 'error');
+    }
   };
 
-  // Handle Resend
-  const handleResendPin = (item: AccessCodeItem) => {
-    onShowToast(`Đã gửi lại mã PIN ${item.pin} qua SMS & Email cho khách ${item.guestName}.`, 'success');
+  const handleResendPin = async (item: AccessCodeItem) => {
+    try {
+      const result = await adminService.resendPinEmail(item.bookingId, currentUser.role);
+      onShowToast(result?.message || `Đã gửi lại mã PIN cho ${item.guestName}.`, 'success');
+    } catch (error: any) {
+      onShowToast(error?.response?.data?.message || 'Không thể gửi lại mã PIN.', 'error');
+    }
   };
 
-  // Handle Generate New PIN
-  const handleGenerateNewPin = (item: AccessCodeItem) => {
-    const newPin = `${Math.floor(100000 + Math.random() * 900000)}`;
-    setCodesList((prev) =>
-      prev.map((c) => (c.id === item.id ? { ...c, pin: newPin, status: 'active' } : c))
-    );
-
-    onLogAudit(
-      'CAP_MA_PIN_MOI',
-      `Phòng ${item.roomNumber} (${item.bookingCode})`,
-      item.pin,
-      newPin
-    );
-
-    onShowToast(`Đã cấp mã PIN mới: ${newPin} cho phòng ${item.roomNumber}. Đã đồng bộ TTLock Gateway!`, 'success');
+  const handleGenerateNewPin = async (item: AccessCodeItem) => {
+    if (!item.lockId) {
+      onShowToast('Phòng chưa được gán khóa nên chưa thể cấp lại PIN.', 'error');
+      return;
+    }
+    try {
+      const result = await adminService.issueOrRegeneratePin(item.bookingId, item.lockId, currentUser.role);
+      onShowToast(result?.message || `Đã cấp lại mã PIN cho phòng ${item.roomNumber}.`, 'success');
+      await loadCodes();
+    } catch (error: any) {
+      onShowToast(error?.response?.data?.message || 'Không thể cấp lại mã PIN.', 'error');
+    }
   };
 
   // Handle Save New Expiry
@@ -273,6 +261,12 @@ export const AccessCodesScreen: React.FC<AccessCodesScreenProps> = ({
           Khóa kết nối qua TTLock Cloud Gateway • Tự động mã hóa
         </div>
       </div>
+
+      {(loading || loadError) && (
+        <p className={`text-xs ${loadError ? 'text-red-600' : 'text-[#78716C]'}`} role="status">
+          {loadError || 'Đang tải mã khóa từ hệ thống…'}
+        </p>
+      )}
 
       {/* Table */}
       <TableContainer>
@@ -411,18 +405,6 @@ export const AccessCodesScreen: React.FC<AccessCodesScreenProps> = ({
                         Gửi lại
                       </Button>
 
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        onClick={() => {
-                          setCodeToEditExpiry(c);
-                          setNewValidTo(c.validTo);
-                          setShowEditExpiryModal(true);
-                        }}
-                        title="Sửa thời hạn hiệu lực"
-                      >
-                        Hạn dùng
-                      </Button>
 
                       <Button
                         variant="secondary"

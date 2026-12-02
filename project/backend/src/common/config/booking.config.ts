@@ -14,7 +14,7 @@ export const BOOKING_TIME_CONFIG = {
     checkOutHour: 12,  // 12:00 ngày trả phòng (sau N ngày)
     minNights: 1,
   },
-  holdExpiresMinutes: 15, // Thời gian giữ phòng tạm: 15 phút
+  holdExpiresMinutes: 30, // Thời gian giữ phòng tạm: 30 phút
   childAgeLimit: 10,      // Dưới 10 tuổi = Trẻ em, từ 10 tuổi trở lên = bắt buộc upload CCCD
 };
 

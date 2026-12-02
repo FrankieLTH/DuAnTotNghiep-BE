@@ -14,7 +14,7 @@ const profile = { id: 42, full_name: 'QA Customer', email: 'qa@example.test' };
 function runtime(sessionStorage = makeStorage()) {
   const window = new EventTarget();
   const requests = [];
-  let adapter = async config => ({ data: config.url === '/auth/login' ? { access_token: 'qa-token', customer: profile, scope: 'account' } : config.url === '/auth/otp/verify' ? { access_token: 'lookup-token', customer: profile, scope: 'lookup' } : { customer: profile, scope: 'account' } });
+  let adapter = async config => ({ data: config.url === '/auth/otp/verify' ? { access_token: config.data.purpose === 'lookup' ? 'lookup-token' : 'qa-token', customer: profile, scope: config.data.purpose === 'lookup' ? 'lookup' : 'account' } : { customer: profile, scope: 'account' } });
   const axios = {
     isAxiosError: error => Boolean(error?.isAxiosError),
     create: () => {
@@ -44,7 +44,7 @@ function runtime(sessionStorage = makeStorage()) {
 const unauthorized = () => Object.assign(new Error('Expired'), { isAxiosError: true, response: { status: 401 } });
 (async () => {
   const first = runtime();
-  await first.service.login(profile.email, 'test-password');
+  await first.service.verifyOtp(profile.email, 'account', '123456');
   assert.equal(localStorage.getItem('customer_token'), 'qa-token');
   const lookupStorage = makeStorage();
   const guest = runtime(lookupStorage);

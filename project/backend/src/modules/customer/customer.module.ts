@@ -8,5 +8,6 @@ import { CustomerGuard } from './customer.guard';
 import { CustomerManagementService } from './customer-management.service';
 import { CustomerAccountService } from './customer-account.service';
 import { CustomerMailService } from './customer-mail.service';
-@Module({ imports: [AuthModule, RoomsModule], providers: [CustomerAuthService, CustomerAccountService, CustomerMailService, CustomerBookingsService, CustomerManagementService, CustomerGuard], controllers: [CustomerController], exports: [CustomerMailService, CustomerGuard, CustomerAuthService, CustomerManagementService] })
+import { VoucherService } from './voucher.service';
+@Module({ imports: [AuthModule, RoomsModule], providers: [CustomerAuthService, CustomerAccountService, CustomerMailService, CustomerBookingsService, CustomerManagementService, CustomerGuard, VoucherService], controllers: [CustomerController], exports: [CustomerMailService, CustomerGuard, CustomerAuthService, CustomerManagementService, VoucherService] })
 export class CustomerModule {}

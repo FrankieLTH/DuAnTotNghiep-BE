@@ -1,12 +1,12 @@
 import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateColumn, ManyToOne, JoinColumn } from 'typeorm';
 import { Apartment } from './room.entity';
 
-@Entity('ROLES')
+@Entity('roles')
 export class Role {
   @PrimaryGeneratedColumn({ name: 'role_id' })
   id: number;
 
-  @Column({ name: 'role_name', unique: true })
+  @Column({ unique: true })
   role_name: string;
 }
 
@@ -64,6 +64,16 @@ export class Customer {
 
   @Column({ nullable: true })
   phone: string;
+
+  @Column({ type: 'date', nullable: true })
+  date_of_birth: string | null;
+
+  @Column({ type: 'enum', enum: ['cccd', 'passport'], nullable: true })
+  id_type: 'cccd' | 'passport' | null;
+
+  @Column({ nullable: true })
+  id_number: string | null;
+
 
   @Column({ nullable: true, select: false })
   password_hash: string;

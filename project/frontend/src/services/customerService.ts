@@ -2,8 +2,23 @@ import type { BookingDraft } from './dataService';
 import axios from 'axios';
 import { clearCustomerToken, getCustomerToken, saveCustomerToken } from './customerSession';
 export type CustomerScope = 'account' | 'lookup';
-export type OtpPurpose = 'lookup' | 'booking';
-export interface CustomerProfile { id: number; full_name: string; email: string; phone?: string; account_created_at?: string; email_verified_at?: string; wallet_balance?: number; wallet_available?: number }
+export type OtpPurpose = 'lookup' | 'booking' | 'account';
+export interface CustomerProfile {
+  id: number; full_name: string; email: string; phone?: string;
+  date_of_birth?: string | null; id_type?: 'cccd' | 'passport' | null; id_number?: string | null;
+  has_account?: boolean;
+  account_created_at?: string; email_verified_at?: string; wallet_balance?: number; wallet_available?: number;
+}
+export interface VoucherPublic {
+  id: number; code: string; title: string;
+  discount_type: 'percentage' | 'fixed_amount';
+  discount_value: number; max_discount_amount: number; min_order_value: number;
+  start_date?: string | null; end_date?: string | null;
+}
+export interface VoucherPreview {
+  voucher_id: number; code: string; title: string;
+  discount_amount: number; final_price: number; order_value: number;
+}
 export type CustomerRequestType = 'cancel' | 'refund' | 'extend' | 'change_room';
 export interface CustomerRequest {
   id: number; booking_id: number; type: CustomerRequestType; status: 'pending' | 'reviewing' | 'approved' | 'resolved' | 'rejected' | 'processed';
@@ -38,33 +53,21 @@ client.interceptors.request.use(config => {
 });
 export const customerService = {
   resume: (id: number, scope: CustomerScope) => forScope(scope).post(`/bookings/${id}/resume`).then(r => ({ ...r.data, customer_scope: scope } as BookingDraft)),
+  lookupCheck: (email: string) => lookupClient.post('/auth/lookup/check', { email: email.trim() }).then(r => r.data as { has_bookings: boolean; has_customer: boolean; message: string }),
+  listVouchers: () => lookupClient.get('/vouchers').then(r => r.data as VoucherPublic[]),
+  previewVoucher: (code: string, orderValue: number) => lookupClient.post('/vouchers/apply', { code: code.trim().toUpperCase(), order_value: Math.round(orderValue) }).then(r => r.data as VoucherPreview),
+  applyBookingVoucher: (bookingId: number, code: string, scope: CustomerScope) => forScope(scope).put(`/bookings/${bookingId}/voucher`, { code: code.trim().toUpperCase() }).then(r => r.data),
+  removeBookingVoucher: (bookingId: number, scope: CustomerScope) => forScope(scope).delete(`/bookings/${bookingId}/voucher`).then(r => r.data),
   requestOtp: (email: string, purpose: OtpPurpose) => lookupClient.post('/auth/otp/request', { email: email.trim(), purpose }).then(r => r.data),
   verifyOtp: async (email: string, purpose: OtpPurpose, code: string) => {
     const { data } = await lookupClient.post('/auth/otp/verify', { email: email.trim(), purpose, code });
-    if (data.access_token) saveCustomerToken(data.access_token, 'lookup');
+    if (data.access_token) saveCustomerToken(data.access_token, data.scope === 'account' ? 'account' : 'lookup');
     return data as { customer: CustomerProfile | null; scope: CustomerScope; verified?: boolean; has_bookings?: boolean; message?: string };
   },
-  register: (data: { full_name: string; email: string; phone: string; password: string }) => client.post('/auth/register', data).then(r => r.data),
-  login: async (email: string, password: string) => {
-    const { data } = await client.post('/auth/login', { email: email.trim(), password });
-    saveCustomerToken(data.access_token, 'account');
-    return data as { customer: CustomerProfile; scope: CustomerScope };
-  },
-  verifyEmail: (email: string, token: string) => client.post('/auth/verify-email', { email, token }).then(r => r.data),
-  verifyRegistration: async (email: string, code: string) => {
-    const { data } = await client.post('/auth/verify-registration', { email, code });
-    saveCustomerToken(data.access_token, 'account');
-    return data as { customer: CustomerProfile; scope: CustomerScope };
-  },
-  resendVerification: (email: string) => client.post('/auth/resend-verification', { email }).then(r => r.data),
-  forgotPassword: (email: string) => client.post('/auth/forgot-password', { email: email.trim() }).then(r => r.data),
-  resetPassword: (email: string, token: string, password: string) => client.post('/auth/reset-password', { email, token, password }).then(r => r.data),
-  resetPasswordCode: (email: string, code: string, password: string) => client.post('/auth/reset-password-code', { email, code, password }).then(r => r.data),
-  changePassword: async (current_password: string, password: string) => {
-    const token = getCustomerToken();
-    const { data } = await client.post('/auth/change-password', { current_password, password });
-    sessionStorage.setItem('customer_account_notice', data.message);
-    clearCustomerToken(token); return data;
+  activateAccount: async (bookingId: number, scope: CustomerScope) => {
+    const { data } = await forScope(scope).post('/account/activate', { booking_id: bookingId });
+    if (data.access_token) saveCustomerToken(data.access_token, 'account');
+    return data as { customer: CustomerProfile; scope: 'account'; activated: boolean };
   },
   me: async (scope: CustomerScope = 'account') => {
     const token = getCustomerToken(scope);
@@ -82,7 +85,7 @@ export const customerService = {
     }
     clearCustomerToken(token, scope);
   },
-  updateProfile: (data: { full_name: string; phone: string }) => client.put('/me', data).then(r => r.data as { customer: CustomerProfile }),
+  updateProfile: (data: { full_name: string; phone: string; date_of_birth?: string | null; id_type?: 'cccd' | 'passport' | null; id_number?: string | null }) => client.put('/me', data).then(r => r.data as { customer: CustomerProfile }),
   requests: (id: number, scope: CustomerScope = 'account') => forScope(scope).get(`/bookings/${id}/requests`).then(r => r.data as CustomerRequest[]),
   createRequest: (id: number, data: { type: CustomerRequestType; reason: string; requested_end_date?: string; requested_room_type_id?: number }, scope: CustomerScope = 'account') => forScope(scope).post(`/bookings/${id}/requests`, data).then(r => r.data),
   roomOptions: (id: number, scope: CustomerScope = 'account') => forScope(scope).get(`/bookings/${id}/room-options`).then(r => r.data as CustomerRoomOption[]),
@@ -104,3 +107,4 @@ export function customerError(error: unknown) {
   }
   return 'Không thể hoàn tất thao tác. Vui lòng thử lại.';
 }
+

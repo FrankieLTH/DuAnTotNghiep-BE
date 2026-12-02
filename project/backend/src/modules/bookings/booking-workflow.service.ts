@@ -207,7 +207,7 @@ export class BookingWorkflowService {
         booking_id: bookingId,
         booking_status: 'draft',
         hold_expires_at: holdExpiresAt,
-        message: 'Khởi tạo đơn draft thành công. Vui lòng hoàn tất trong 15 phút.',
+        message: 'Khởi tạo đơn draft thành công. Vui lòng hoàn tất trong 30 phút.',
       };
     } catch (err) {
       await queryRunner.rollbackTransaction();

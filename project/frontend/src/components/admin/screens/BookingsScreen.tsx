@@ -25,12 +25,10 @@ import {
   IconEdit,
 } from '../AdminIcons';
 import { AdminUser } from '../AdminLayout';
+import { adminBackofficeService, RoomCandidateApiItem } from '../../../services/adminBackofficeService';
 import {
   adminService,
   adminApi,
-  getSimRooms,
-  getSimRoomTypes,
-  getSimBookings,
   HOMESTAY_EXTRA_SERVICES,
   DateView,
   DateSub,
@@ -39,7 +37,7 @@ import {
 // ============================================================
 // TYPES
 // ============================================================
-type BookingTab = 'all' | 'pending_payment' | 'confirmed' | 'checked_in' | 'checked_out' | 'cancelled';
+type BookingTab = 'all' | 'confirmed' | 'checked_in' | 'checked_out' | 'cancelled';
 type StayType = 'overnight' | 'daily' | 'extended';
 
 interface BookingsScreenProps {
@@ -60,7 +58,6 @@ const STAY_TYPE_CONFIG: Record<StayType, { label: string; desc: string; checkIn:
 
 const TAB_CONFIG: Record<BookingTab, { label: string; statusFilter?: string }> = {
   all:             { label: 'Tất cả' },
-  pending_payment: { label: 'Chưa thanh toán', statusFilter: 'pending_payment' },
   confirmed:       { label: 'Thành công', statusFilter: 'confirmed' },
   checked_in:      { label: 'Đang lưu trú', statusFilter: 'checked_in' },
   checked_out:     { label: 'Hoàn tất', statusFilter: 'checked_out' },
@@ -69,12 +66,12 @@ const TAB_CONFIG: Record<BookingTab, { label: string; statusFilter?: string }> =
 
 function getBookingStatusBadge(status: string) {
   const cfg: Record<string, JSX.Element> = {
-    pending_payment: <Badge variant="warning" size="sm">Chưa thanh toán</Badge>,
     confirmed:       <Badge variant="success" size="sm">Thành công</Badge>,
     checked_in:      <Badge variant="info" size="sm">Đang lưu trú</Badge>,
     checked_out:     <Badge variant="neutral" size="sm">Hoàn tất</Badge>,
     cancelled:       <Badge variant="danger" size="sm">Đã hủy</Badge>,
-    expired:         <Badge variant="warning" size="sm">Hết hạn</Badge>,
+    // Đơn hết hạn được gom về tab/nhóm "Đã hủy" theo yêu cầu vận hành.
+    expired:         <Badge variant="danger" size="sm">Đã hủy</Badge>,
     draft:           <Badge variant="neutral" size="sm">Nháp</Badge>,
   };
   return cfg[status] || <Badge variant="neutral" size="sm">{status}</Badge>;
@@ -88,6 +85,17 @@ function calcNights(start: string, end: string): number {
   const s = new Date(start);
   const e = new Date(end);
   return Math.max(1, Math.ceil((e.getTime() - s.getTime()) / 86400000));
+}
+
+function addDays(dateStr: string, days: number): string {
+  const d = new Date(`${dateStr.slice(0, 10)}T00:00:00`);
+  d.setDate(d.getDate() + days);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+function todayVN(): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
 }
 
 function formatCountdown(holdExpiresAt: string | undefined): { text: string; urgent: boolean } {
@@ -130,6 +138,7 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
   const [totalCount, setTotalCount] = useState(0);
   const [branchesList, setBranchesList] = useState<any[]>([]);
   const [roomTypesList, setRoomTypesList] = useState<any[]>([]);
+  const [realRooms, setRealRooms] = useState<any[]>([]);
 
   // ---- Countdown timer ----
   const [nowTs, setNowTs] = useState(Date.now());
@@ -149,7 +158,7 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
   // ---- Inspection modal (kiểm tra phòng trước check-out) ----
   const [showInspectionModal, setShowInspectionModal] = useState(false);
   const [inspectionTarget, setInspectionTarget] = useState<any | null>(null);
-  const [inspectionChecks, setInspectionChecks] = useState({ assets: false, minibar: false, keyReturned: false });
+  const [inspectionChecks, setInspectionChecks] = useState({ assets: false, minibar: false, keyReturned: true });
   const [inspectionNote, setInspectionNote] = useState('');
   const [hasSurcharge, setHasSurcharge] = useState(false);
   const [inspectionSurcharge, setInspectionSurcharge] = useState('');
@@ -175,6 +184,7 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
   const [editFeeOption, setEditFeeOption] = useState<'pay_now' | 'pay_at_checkout'>('pay_now');
   const [editReason, setEditReason] = useState('');
   const [editSaving, setEditSaving] = useState(false);
+  const [editRoomCandidates, setEditRoomCandidates] = useState<RoomCandidateApiItem[]>([]);
 
   // ---- Wizard Modal tạo booking 3 bước ----
   const [showWizard, setShowWizard] = useState(false);
@@ -225,6 +235,9 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
     adminService.getAdminRoomTypes(currentUser.role).then((res: any) => {
       setRoomTypesList(Array.isArray(res) ? res : (res?.items || []));
     }).catch(() => {});
+    adminService.getRooms(currentUser.role).then((res: any) => {
+      setRealRooms(Array.isArray(res) ? res : []);
+    }).catch(() => setRealRooms([]));
   }, [currentUser.role]);
 
   const fetchDateCounts = useCallback(() => {
@@ -341,17 +354,35 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
 
   // ---- Edit Booking helpers & handlers ----
   const editAvailableRoomTypes = useMemo(() => {
-    return roomTypesList.filter(rt => rt.apartment_id === Number(editBranchId));
-  }, [roomTypesList, editBranchId]);
+    return roomTypesList.filter(rt =>
+      rt.apartment_id === Number(editBranchId)
+      && (rt.id === Number(editRoomTypeId) || (
+        rt.is_active !== false
+        && Number(rt.base_price) > 0
+        && Number(rt.total_rooms ?? 0) > 0
+      ))
+    );
+  }, [roomTypesList, editBranchId, editRoomTypeId]);
 
   const editSelectedRoomType = useMemo(() => {
     return roomTypesList.find(rt => rt.id === Number(editRoomTypeId));
   }, [roomTypesList, editRoomTypeId]);
 
   const editAvailableRooms = useMemo(() => {
-    const allRooms = getSimRooms();
-    return allRooms.filter(r => r.room_type_id === Number(editRoomTypeId) && !r.is_hidden);
-  }, [editRoomTypeId]);
+    return editRoomCandidates;
+  }, [editRoomCandidates]);
+
+  const loadEditRoomCandidates = useCallback(async (bookingId: number, roomTypeId: number) => {
+    try {
+      const rows = await adminBackofficeService.listBookingRoomCandidates(bookingId, roomTypeId);
+      setEditRoomCandidates(rows);
+      return rows;
+    } catch (error: any) {
+      setEditRoomCandidates([]);
+      onShowToast(error?.response?.data?.message || 'Không tải được danh sách phòng ứng viên.', 'error');
+      return [] as RoomCandidateApiItem[];
+    }
+  }, [onShowToast]);
 
   const checkScheduleConflict = useCallback((
     branchId: number,
@@ -387,39 +418,38 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
       }
     }
 
-    // 3. Nếu có phòng cụ thể được chọn: kiểm tra lịch phòng
+    // 3. Phòng cụ thể: backend đã trả trạng thái/lý do cho từng phòng ứng viên.
     if (roomId) {
-      const isOriginalRoom = roomId === targetBooking.rooms?.[0]?.room_id;
-      const startToCheck = (isCheckedIn && isOriginalRoom) ? oldCheckOut : checkInDate;
-
-      const res = adminApi.checkRoomDateConflict(roomId, startToCheck, checkOutDate, targetBooking.id);
-      if (res.hasConflict) {
-        if (isCheckedIn && isOriginalRoom) {
-          return {
-            hasConflict: true,
-            message: `⚠️ Phòng hiện tại (${targetBooking.rooms?.[0]?.room_number || ''}) đã kín lịch trong những ngày gia hạn thêm (${res.message}). Vui lòng đổi sang loại phòng và chọn một phòng cụ thể khác còn trống trước khi gia hạn!`,
-          };
-        }
+      const candidate = editRoomCandidates.find((room) => Number(room.room_id) === Number(roomId));
+      if (!candidate) {
         return {
           hasConflict: true,
-          message: `⚠️ Phòng đã chọn bị trùng lịch: ${res.message}. Vui lòng chọn phòng khác!`,
+          message: 'Chưa tải được danh sách phòng ứng viên. Vui lòng đóng cửa sổ và thử lại.',
+        };
+      }
+      if (!candidate.is_available) {
+        return {
+          hasConflict: true,
+          message: `Phòng ${candidate.room_number} không thể chọn: ${candidate.reason}.`,
         };
       }
     } else {
-      const concrete = getSimRooms().filter(r => r.room_type_id === roomTypeId && !r.is_hidden);
-      if (concrete.length === 0) {
+      const hasBookableRoom = editRoomCandidates.some((room) => room.is_available);
+      if (!hasBookableRoom) {
         return {
           hasConflict: true,
-          message: 'Loại phòng này hiện chưa có phòng thực tế nào trong hệ thống.',
+          message: 'Loại phòng này không còn phòng nào sẵn sàng cho khoảng lưu trú của đơn.',
         };
       }
     }
 
     return {
       hasConflict: false,
-      message: 'Lịch phòng hoàn toàn còn trống! Đủ điều kiện lưu thay đổi.',
+      message: roomId
+        ? `Phòng ${editRoomCandidates.find((room) => Number(room.room_id) === Number(roomId))?.room_number || ''} sẵn sàng nhận phòng.`
+        : 'Còn phòng sẵn sàng cho loại phòng đã chọn.',
     };
-  }, []);
+  }, [editRoomCandidates]);
 
   const openEditModal = (b: any) => {
     setEditTarget(b);
@@ -438,39 +468,48 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
     setEditIsFree(false);
     setEditFeeOption('pay_now');
     setEditReason('');
-
-    const verify = checkScheduleConflict(branch, roomTypeId, roomId, start, end, b);
-    setEditHasConflict(verify.hasConflict);
-    setEditConflictMsg(verify.message);
-
+    setEditRoomCandidates([]);
+    setEditConflictMsg('Đang tải trạng thái phòng…');
+    setEditHasConflict(true);
     setShowEditModal(true);
+
+    void loadEditRoomCandidates(b.id, roomTypeId).then((rows) => {
+      const current = rows.find((room) => Number(room.room_id) === Number(roomId));
+      if (!current) {
+        setEditHasConflict(true);
+        setEditConflictMsg('Không xác định được phòng hiện tại trong danh sách ứng viên.');
+      } else if (!current.is_available) {
+        setEditHasConflict(true);
+        setEditConflictMsg(`Phòng ${current.room_number} không thể chọn: ${current.reason}.`);
+      } else {
+        setEditHasConflict(false);
+        setEditConflictMsg(`Phòng ${current.room_number} sẵn sàng nhận phòng.`);
+      }
+    });
   };
 
   const handleEditBranchChange = (newBranchId: number) => {
     setEditBranchId(newBranchId);
     const roomTypesInNewBranch = roomTypesList.filter(rt => rt.apartment_id === newBranchId);
     const currentRt = roomTypesList.find(rt => rt.id === editRoomTypeId);
-
     const matchingRt = currentRt ? roomTypesInNewBranch.find(rt => rt.name.trim().toLowerCase() === currentRt.name.trim().toLowerCase()) : null;
     const chosenRtId = matchingRt ? matchingRt.id : (roomTypesInNewBranch[0]?.id || 0);
-
     setEditRoomTypeId(chosenRtId);
     setEditRoomId(null);
-
-    const verify = checkScheduleConflict(newBranchId, chosenRtId, null, editNewCheckIn, editNewCheckout, editTarget);
-    setEditHasConflict(verify.hasConflict);
-    setEditConflictMsg(verify.message);
+    if (editTarget) void loadEditRoomCandidates(editTarget.id, chosenRtId).then(() => {
+      setEditHasConflict(false);
+      setEditConflictMsg('Chọn một phòng cụ thể để kiểm tra trạng thái.');
+    });
   };
 
   const handleEditRoomTypeChange = (newRoomTypeId: number) => {
     setEditRoomTypeId(newRoomTypeId);
     setEditRoomId(null);
-
-    const verify = checkScheduleConflict(editBranchId, newRoomTypeId, null, editNewCheckIn, editNewCheckout, editTarget);
-    setEditHasConflict(verify.hasConflict);
-    setEditConflictMsg(verify.message);
+    if (editTarget) void loadEditRoomCandidates(editTarget.id, newRoomTypeId).then(() => {
+      setEditHasConflict(false);
+      setEditConflictMsg('Chọn một phòng cụ thể để kiểm tra trạng thái.');
+    });
   };
-
   const handleEditRoomIdChange = (newRoomId: number | null) => {
     setEditRoomId(newRoomId);
     const verify = checkScheduleConflict(editBranchId, editRoomTypeId, newRoomId, editNewCheckIn, editNewCheckout, editTarget);
@@ -525,6 +564,23 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
     if (!editTarget) return;
     if (!editReason.trim()) { onShowToast('Vui lòng nhập lý do chỉnh sửa (bắt buộc).', 'error'); return; }
 
+    // Không cho chọn ngày quá khứ và không cho giảm số đêm.
+    const checkInChanged = editNewCheckIn !== editTarget.booked_start_time.slice(0, 10);
+    if (editTarget.booking_status !== 'checked_in' && checkInChanged && editNewCheckIn < todayVN()) {
+      onShowToast('Ngày check-in không được ở quá khứ.', 'error');
+      return;
+    }
+    if (!editNewCheckout || editNewCheckout <= editNewCheckIn) {
+      onShowToast('Ngày check-out phải sau ngày check-in ít nhất 1 đêm.', 'error');
+      return;
+    }
+    const oldNights = calcNights(editTarget.booked_start_time, editTarget.booked_end_time);
+    const newNights = calcNights(`${editNewCheckIn}T14:00:00`, `${editNewCheckout}T12:00:00`);
+    if (newNights < oldNights) {
+      onShowToast(`Không được giảm số đêm (đơn gốc ${oldNights} đêm, đang chọn ${newNights} đêm).`, 'error');
+      return;
+    }
+
     const conflict = checkScheduleConflict(editBranchId, editRoomTypeId, editRoomId, editNewCheckIn, editNewCheckout, editTarget);
     if (conflict.hasConflict) {
       onShowToast(conflict.message, 'error');
@@ -534,7 +590,7 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
     const { roomCostDiff, servicesCost, total, addedServices } = calcEditTotals();
     const branchObj = branchesList.find(b => b.id === Number(editBranchId));
     const roomTypeObj = roomTypesList.find(rt => rt.id === Number(editRoomTypeId));
-    const concreteRoomObj = getSimRooms().find(r => r.room_id === editRoomId);
+    const concreteRoomObj = editRoomCandidates.find(r => r.room_id === editRoomId);
 
     const isCheckedIn = editTarget.booking_status === 'checked_in';
 
@@ -615,15 +671,20 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
 
   // Filtered room types by branch
   const filteredRoomTypes = useMemo(
-    () => roomTypesList.filter(rt => !wBranchId || rt.apartment_id === Number(wBranchId)),
+    () => roomTypesList.filter(rt =>
+      (!wBranchId || rt.apartment_id === Number(wBranchId))
+      // Chỉ hiện loại phòng thực sự đặt được: đang hoạt động, có giá và có phòng.
+      && rt.is_active !== false
+      && Number(rt.base_price) > 0
+      && Number(rt.total_rooms ?? 0) > 0
+    ),
     [roomTypesList, wBranchId]
   );
 
   // Available rooms for step 3
   const availableRooms = useMemo(() => {
-    const allRooms = getSimRooms();
-    return allRooms.filter(r => r.room_type_id === wRoomTypeId && r.status === 'available' && !r.is_hidden);
-  }, [wRoomTypeId]);
+    return realRooms.filter(r => r.room_type_id === wRoomTypeId && r.status === 'available' && !r.is_hidden);
+  }, [realRooms, wRoomTypeId]);
 
   // Count of available rooms for validation
   const availableRoomCount = useMemo(() => availableRooms.length, [availableRooms]);
@@ -775,9 +836,10 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
         paid_amount: wQuote?.total_amount || 0,
       }, currentUser.role);
 
-      // Gán phòng + ghi thanh toán
-      if (result?.id) {
-        await adminService.recordCounterPayment(result.id, {
+      // Gán phòng + ghi thanh toán (backend trả booking_id, simulator trả id)
+      const newBookingId = result?.booking_id ?? result?.id;
+      if (newBookingId) {
+        await adminService.recordCounterPayment(newBookingId, {
           amount: wQuote?.total_amount || 0,
           payment_method: 'counter_cash',
           note: 'Thu tại quầy',
@@ -790,7 +852,8 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
       onShowToast(`Đã tạo đơn ${result?.booking_code || ''} thành công!`, 'success');
       await fetchBookings();
     } catch (err: any) {
-      setWStep3Error(err?.response?.data?.message || 'Lỗi khi tạo đơn. Vui lòng thử lại.');
+      const message = err?.response?.data?.message ?? err?.message;
+      setWStep3Error(Array.isArray(message) ? message.join(', ') : (message || 'Lỗi khi tạo đơn. Vui lòng thử lại.'));
     } finally {
       setWizardLoading(false);
     }
@@ -803,7 +866,9 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
   const renderTabBadge = (tab: BookingTab) => {
     const count = tab === 'all'
       ? bookings.length
-      : bookings.filter(b => b.booking_status === TAB_CONFIG[tab].statusFilter).length;
+      : tab === 'cancelled'
+        ? bookings.filter(b => ['cancelled', 'expired'].includes(b.booking_status)).length
+        : bookings.filter(b => b.booking_status === TAB_CONFIG[tab].statusFilter).length;
     if (activeTab !== tab) return null;
     return <span className="ml-1.5 bg-white/20 text-white text-[10px] px-1.5 py-0.5 rounded-full">{count}</span>;
   };
@@ -900,8 +965,8 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
               </>
             )}
 
-            {/* Tab: Confirmed / Đang lưu trú — Sửa đơn */}
-            {['confirmed', 'checked_in'].includes(b.booking_status) && (
+            {/* Sửa đơn cho mọi đơn còn hiệu lực / đã hoàn tất */}
+            {['pending_payment', 'confirmed', 'checked_in', 'checked_out'].includes(b.booking_status) && (
               <Button
                 variant="outline" size="sm"
                 icon={<IconEdit className="w-3.5 h-3.5" />}
@@ -918,7 +983,7 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
                 icon={<IconCheck className="w-3.5 h-3.5" />}
                 onClick={() => {
                   setInspectionTarget(b);
-                  setInspectionChecks({ assets: false, minibar: false, keyReturned: false });
+                  setInspectionChecks({ assets: false, minibar: false, keyReturned: true });
                   setInspectionNote('');
                   setHasSurcharge(false);
                   setInspectionSurcharge('');
@@ -1731,18 +1796,6 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
 
                 <div className="border-t border-[#F4F2EE]" />
 
-                <label className="flex items-start gap-2.5 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    className="mt-0.5 w-4 h-4 text-[#B4532A] rounded border-[#D6D0C7] focus:ring-[#B4532A]"
-                    checked={inspectionChecks.keyReturned}
-                    onChange={(e) => setInspectionChecks(prev => ({ ...prev, keyReturned: e.target.checked }))}
-                  />
-                  <div>
-                    <div className="font-medium text-[#1C1917]">3. Thu hồi chìa khóa / Thẻ từ / Smart PIN</div>
-                    <div className="text-[11px] text-[#78716C]">Đã nhận lại chìa khóa cơ, thẻ từ hoặc đã vô hiệu hóa mã Smart PIN mở cửa phòng.</div>
-                  </div>
-                </label>
               </div>
             </div>
 
@@ -1843,6 +1896,10 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
                 🏨 <strong>Khách đang lưu trú</strong> (Phòng: <span className="font-mono font-bold text-[#B4532A]">{editTarget.rooms?.[0]?.room_number || '—'}</span>).
                 Ngày nhận phòng đã qua nên được giữ nguyên. Bạn có thể gia hạn ngày trả phòng (tăng số ngày ở) và đổi loại phòng / phòng nếu cần.
               </div>
+            ) : editTarget.booking_status === 'checked_out' ? (
+              <div className="bg-[#F4F2EE] border border-[#E5E0D8] rounded-[6px] p-2.5 text-xs text-[#44403C]">
+                ✅ <strong>Đơn đã hoàn tất</strong>. Ngày check-in cũ được giữ nguyên; bạn có thể đổi chi nhánh, loại phòng, phòng và gia hạn ngày trả phòng nếu cần. Mọi thay đổi đều bắt buộc nhập lý do.
+              </div>
             ) : (
               <div className="bg-[#F0FDF4] border border-[#BBF7D0] rounded-[6px] p-2.5 text-xs text-[#166534]">
                 📋 <strong>Đơn đã xác nhận (Chưa nhận phòng)</strong>.
@@ -1900,8 +1957,8 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
                 >
                   <option value="">-- Chưa gán phòng cụ thể --</option>
                   {editAvailableRooms.map(r => (
-                    <option key={r.room_id} value={r.room_id}>
-                      Phòng {r.room_number} {r.room_id === editTarget.rooms?.[0]?.room_id ? '(Phòng hiện tại)' : ''}
+                    <option key={r.room_id} value={r.room_id} disabled={!r.is_available}>
+                      Phòng {r.room_number} — {r.reason} {r.room_id === editTarget.rooms?.[0]?.room_id ? '(Phòng hiện tại)' : ''}
                     </option>
                   ))}
                 </select>
@@ -1920,7 +1977,7 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
                   <input
                     type="date"
                     disabled={editTarget.booking_status === 'checked_in'}
-                    min={new Date().toISOString().slice(0, 10)}
+                    min={todayVN()}
                     value={editNewCheckIn}
                     onChange={e => handleEditCheckInChange(e.target.value)}
                     className={`w-full border rounded-[6px] px-3 py-1.5 text-xs focus:outline-none ${
@@ -1940,8 +1997,8 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
                     type="date"
                     min={
                       editTarget.booking_status === 'checked_in'
-                        ? new Date(new Date(editTarget.booked_end_time).getTime() + 86400000).toISOString().slice(0, 10)
-                        : editNewCheckIn
+                        ? addDays(editTarget.booked_end_time, 1)
+                        : (editNewCheckIn ? addDays(editNewCheckIn, 1) : todayVN())
                     }
                     value={editNewCheckout}
                     onChange={e => handleEditCheckoutChange(e.target.value)}

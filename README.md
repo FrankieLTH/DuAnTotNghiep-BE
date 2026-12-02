@@ -1,89 +1,117 @@
-# DuAnTotNghiep - Homestay Automated Booking & Self Check-in System
+# Final - DuAnTotNghiep
 
-Hệ thống Đặt phòng Homestay & Tự động hoá quy trình Check-in / Check-out qua khoá thông minh TTLock, cổng thanh toán PayOS và WebSockets thời gian thực.
+Hệ thống đặt phòng homestay và tự động hóa check-in/check-out, gồm:
 
----
+- Backend NestJS, MySQL và Redis.
+- Frontend React, TypeScript và Vite.
+- Tích hợp PayOS, TTLock và gửi OTP qua SMTP.
 
-## 📁 Cấu trúc Thư mục
+Nhánh chính thức để bàn giao và clone: `lth`.
+
+## Yêu cầu
+
+- Node.js 20 trở lên.
+- npm.
+- Docker Desktop nếu chạy toàn bộ dự án bằng Docker.
+
+## Clone dự án
+
+```bash
+git clone --branch lth https://github.com/FrankieLTH/DuAnTotNghiep-BE.git
+cd DuAnTotNghiep-BE
+```
+
+## Chạy nhanh bằng Docker
+
+Tại thư mục gốc của dự án, chạy:
+
+```powershell
+.\start-duanmoi.ps1
+```
+
+Script sẽ tự tạo `.env` và `project/backend/.env` từ file mẫu nếu chưa có, build image và khởi động toàn bộ hệ thống.
+
+Sau khi chạy:
+
+- Website: http://localhost:5174
+- Quản trị: http://localhost:5174/admin
+- API: http://localhost:3001/api
+- MySQL: `127.0.0.1:3307`, database/user `duanmoi`, password `duanmoi_local`
+- Redis: http://localhost:6380
+
+Để gửi OTP và dùng PayOS thật, cập nhật thông tin trong `.env` và `project/backend/.env`. Không commit các file này lên Git.
+
+## Chạy môi trường phát triển
+
+Khởi động MySQL và Redis:
+
+```bash
+docker compose up -d mysql redis
+```
+
+Tạo file môi trường backend:
+
+```powershell
+Copy-Item project/backend/.env.example project/backend/.env
+```
+
+Cài dependency:
+
+```powershell
+cd project
+npm install
+npm run install:all
+```
+
+Khởi tạo dữ liệu lần đầu:
+
+```powershell
+npm run db:setup --prefix backend
+```
+
+Chạy đồng thời frontend và backend:
+
+```powershell
+npm run dev
+```
+
+Hoặc chạy riêng:
+
+```powershell
+npm run dev:be
+npm run dev:fe
+```
+
+Frontend mặc định ở http://localhost:5173, backend ở http://localhost:3000.
+
+## Cấu hình môi trường
+
+- `project/backend/.env.example`: cấu hình backend khi chạy bằng npm.
+- `.env.example`: cấu hình SMTP/PayOS cho Docker Compose.
+- `.env` và `project/backend/.env`: thông tin thật của từng máy, đã được Git ignore.
+- Các biến quan trọng: `DB_*`, `REDIS_URL`, `JWT_SECRET`, `PAYOS_*` và `SMTP_*`.
+
+## Cấu trúc chính
 
 ```text
 .
-├── figma/              # Thư mục lưu tài nguyên thiết kế UI/UX Figma
-├── logo/               # Thư mục lưu trữ Logo & hình ảnh nhận diện thương hiệu
-├── docker-compose.yml  # File chạy PostgreSQL & Redis dev local
+├── database/          # Schema và dữ liệu mẫu MySQL
+├── docs/              # Tài liệu dự án và Postman
+├── figma/             # Tài nguyên thiết kế
+├── logo/              # Logo và nhận diện thương hiệu
 ├── project/
-│   ├── backend/        # NestJS TypeScript App (API + Webhooks + TTLock Automation + PayOS)
-│   └── frontend/       # React + TypeScript + Vite (Dashboard & Booking Page)
-└── README.md
+│   ├── backend/       # NestJS API
+│   ├── frontend/      # React + Vite
+│   └── shared/        # Kiểu dữ liệu và helper dùng chung
+├── docker-compose.yml
+└── start-duanmoi.ps1
 ```
 
----
+## Lệnh Docker hữu ích
 
-## 🚀 Hướng dẫn Khởi chạy Môi trường Dev
-
-### 1. Khởi chạy Database (PostgreSQL) & Redis
-Trước khi chạy Backend, hãy đảm bảo Docker đã được bật và chạy lệnh:
-```bash
-docker compose up -d
+```powershell
+docker compose -p duanmoi ps
+docker compose -p duanmoi logs --tail 100 backend frontend
+docker compose -p duanmoi stop
+docker compose -p duanmoi up -d --no-build
 ```
-- **PostgreSQL**: `localhost:5432` (User: `postgres`, Password: `postgrespassword`, DB: `homestay_db`)
-- **Redis**: `localhost:6379`
-
----
-
-### 2. Cấu hình & Chạy Backend (NestJS)
-```bash
-cd project/backend
-
-# Tạo file .env từ .env.example
-cp .env.example .env
-
-# Cài đặt gói phụ thuộc (nếu chưa cài)
-npm install
-
-# Khởi chạy Backend ở chế độ Dev
-npm run start:dev
-```
-Backend sẽ khởi chạy tại: `http://localhost:3000`
-
----
-
-### 3. Khởi chạy Frontend (React + Vite)
-Mở một cửa sổ Terminal mới:
-```bash
-cd project/frontend
-
-# Cài đặt gói phụ thuộc (nếu chưa cài)
-npm install
-
-# Khởi chạy Frontend ở chế độ Dev
-npm run dev
-```
-Frontend sẽ khởi chạy tại: `http://localhost:5173`
-
----
-
-### 🌐 Cấu hình TTLock Callback Webhook qua Ngrok (Dev Local)
-
-Vì TTLock Management Center (và cổng thanh toán PayOS) **bắt buộc Callback/Webhook URL phải là một tên miền Public (Domain có HTTPS/HTTP công khai)** và không nhận IP nội bộ (`localhost` hoặc `127.0.0.1`), nên khi lập trình ở máy local bạn cần dùng **Ngrok**:
-
-1. **Tải & cài đặt Ngrok** (nếu chưa có): https://ngrok.com/
-2. **Khởi chạy Ngrok tunnel trỏ tới cổng Backend NestJS (3000):**
-   ```bash
-   ngrok http 3000
-   ```
-3. Ngrok sẽ trả về một đường dẫn Public dạng: `https://xxxx-xxxx.ngrok-free.app`
-4. **Đăng ký Callback URL trong TTLock Management Center:**
-   - URL Callback: `https://xxxx-xxxx.ngrok-free.app/webhooks/ttlock/callback`
-   - Cổng HTTP Callback của TTLock sẽ gửi thông tin mở cửa dạng `application/x-www-form-urlencoded`. Backend NestJS sẽ phản hồi lại chuỗi thuần `"success"` theo đúng chuẩn yêu cầu của TTLock.
-
----
-
-## 🛠️ Lệnh Kiểm tra Endpoint Webhook TTLock (Curl)
-```bash
-curl -X POST http://localhost:3000/webhooks/ttlock/callback \
-  -H "Content-Type: application/x-www-form-urlencoded" \
-  -d "notifyType=1&lockId=12345&lockMac=AA:BB:CC:DD:EE:FF&records=[{\"lockDate\":1700000000}]"
-```
-Phản hồi thành công kỳ vọng: `success`
-

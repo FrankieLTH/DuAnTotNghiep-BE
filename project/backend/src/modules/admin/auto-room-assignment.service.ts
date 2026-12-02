@@ -64,37 +64,68 @@ export class AutoRoomAssignmentService {
       }
 
       const assignedRooms: Array<{ booking_room_id: number; room_types_id: number; room_id: number; room_number: string }> = [];
+      const usedRoomIds = new Set<number>();
 
       // 3. Với mỗi slot phòng cần đặt, tìm 1 phòng cụ thể còn trống và khóa dòng
       for (const br of bookingRooms) {
-        // Tìm phòng trống của loại phòng này, không bị trùng khung giờ bởi đơn khác
-        const vacantRooms = await queryRunner.query(
-          `SELECT r.id, r.room_number, r.status
-           FROM rooms r
-           WHERE r.room_types_id = ?
-             AND r.status = 'available'
-             AND r.id NOT IN (
-               SELECT DISTINCT br2.room_id
-               FROM Booking_rooms br2
-               JOIN BOOKINGS b2 ON br2.bookings_id = b2.id
-               WHERE br2.room_id IS NOT NULL
-                 AND b2.id != ?
-                 AND b2.booking_status NOT IN ('cancelled', 'expired', 'rejected')
-                 AND (b2.booked_start_time < ? AND b2.booked_end_time > ?)
-             )
-           ORDER BY r.id ASC
-           LIMIT 1
-           FOR UPDATE`,
-          [br.room_types_id, bookingId, booking.booked_end_time, booking.booked_start_time],
-        );
+        let chosenRoom: any = null;
 
-        if (!vacantRooms || vacantRooms.length === 0) {
-          throw new ConflictException(
-            `Hết phòng trống thuộc loại phòng #${br.room_types_id} trong khung giờ ${booking.booked_start_time} - ${booking.booked_end_time}`,
+        // Ưu tiên phòng cụ thể đã được nhân viên chọn tại quầy.
+        if (br.room_id) {
+          const [preset] = await queryRunner.query(
+            `SELECT r.id, r.room_number, r.status
+             FROM rooms r WHERE r.id = ? FOR UPDATE`,
+            [br.room_id],
           );
-        }
+          if (!preset) throw new BadRequestException(`Không tìm thấy phòng #${br.room_id} đã chọn.`);
+          const occupied = await queryRunner.query(
+            `SELECT 1
+             FROM Booking_rooms br2
+             JOIN BOOKINGS b2 ON br2.bookings_id = b2.id
+             WHERE br2.room_id = ?
+               AND b2.id != ?
+               AND b2.booking_status NOT IN ('cancelled', 'expired', 'rejected')
+               AND (b2.booked_start_time < ? AND b2.booked_end_time > ?)
+             LIMIT 1`,
+            [br.room_id, bookingId, booking.booked_end_time, booking.booked_start_time],
+          );
+          if (occupied.length) {
+            throw new ConflictException(`Phòng ${preset.room_number} đã được chọn không còn trống trong khung giờ của đơn.`);
+          }
+          chosenRoom = preset;
+        } else {
+          // Tìm phòng trống của loại phòng này, không bị trùng khung giờ bởi đơn khác
+          const vacantRooms = await queryRunner.query(
+            `SELECT r.id, r.room_number, r.status
+             FROM rooms r
+             WHERE r.room_type_id = ?
+               AND r.status = 'available'
+               AND r.is_hidden = 0
+               AND r.deleted_at IS NULL
+               AND r.housekeeping = 'clean'
+               AND r.id NOT IN (
+                 SELECT DISTINCT br2.room_id
+                 FROM Booking_rooms br2
+                 JOIN BOOKINGS b2 ON br2.bookings_id = b2.id
+                 WHERE br2.room_id IS NOT NULL
+                   AND b2.id != ?
+                   AND b2.booking_status NOT IN ('cancelled', 'expired', 'rejected')
+                   AND (b2.booked_start_time < ? AND b2.booked_end_time > ?)
+               )
+             ORDER BY r.id ASC
+             LIMIT 10
+             FOR UPDATE`,
+            [br.room_types_id, bookingId, booking.booked_end_time, booking.booked_start_time],
+          );
 
-        const chosenRoom = vacantRooms[0];
+          chosenRoom = (vacantRooms || []).find((r: any) => !usedRoomIds.has(Number(r.id)));
+          if (!chosenRoom) {
+            throw new ConflictException(
+              `Hết phòng trống thuộc loại phòng #${br.room_types_id} trong khung giờ ${booking.booked_start_time} - ${booking.booked_end_time}`,
+            );
+          }
+        }
+        usedRoomIds.add(Number(chosenRoom.id));
 
         // Gán room_id vào Booking_rooms
         await queryRunner.query(
@@ -150,14 +181,101 @@ export class AutoRoomAssignmentService {
    * Quy tắc: Nếu phòng đã gán chuyển sang bảo trì, hệ thống tự gán lại phòng khác cùng loại còn trống,
    * cập nhật lock_pin. Không còn phòng để gán -> gửi cảnh báo khẩn cho admin và manager.
    */
-  async handleRoomMaintenance(roomId: number, actor: string = 'manager_user') {
+  async handleRoomMaintenance(
+    roomId: number,
+    enabled: boolean | undefined = true,
+    actor: string = 'manager_user',
+    reason?: string,
+  ) {
     const queryRunner = this.dataSource.createQueryRunner();
     await queryRunner.connect();
     await queryRunner.startTransaction();
 
     try {
+      const [room] = await queryRunner.query(
+        `SELECT id, room_number, status
+         FROM rooms
+         WHERE id = ? AND deleted_at IS NULL
+         FOR UPDATE`,
+        [roomId],
+      );
+      if (!room) {
+        throw new BadRequestException(`Khong tim thay phong #${roomId}`);
+      }
+
+      if (enabled === false) {
+        const [activeStay] = await queryRunner.query(
+          `SELECT b.id
+           FROM Booking_rooms br
+           JOIN BOOKINGS b ON b.id = br.bookings_id
+           WHERE br.room_id = ? AND b.booking_status = 'checked_in'
+           LIMIT 1`,
+          [roomId],
+        );
+        const nextStatus = activeStay ? 'occupied' : 'available';
+        const closeResult = await queryRunner.query(
+          `UPDATE room_blocks
+           SET to_at = NOW()
+           WHERE room_id = ?
+             AND from_at <= NOW()
+             AND (to_at IS NULL OR to_at > NOW())`,
+          [roomId],
+        );
+        await queryRunner.query(
+          `UPDATE rooms SET status = ?, updated_at = NOW() WHERE id = ?`,
+          [nextStatus, roomId],
+        );
+
+        await this.auditLogService.log({
+          actor,
+          action: 'END_ROOM_MAINTENANCE',
+          entity_type: 'ROOMS',
+          entity_id: roomId,
+          old_value: { status: room.status },
+          new_value: {
+            status: nextStatus,
+            closed_blocks: Number(closeResult?.affectedRows || 0),
+            reason: reason?.trim() || null,
+          },
+        });
+
+        await queryRunner.commitTransaction();
+        return {
+          success: true,
+          room_id: roomId,
+          room_number: room.room_number,
+          enabled: false,
+          status: nextStatus,
+          closed_blocks: Number(closeResult?.affectedRows || 0),
+          message: `Da ket thuc bao tri phong ${room.room_number}.`,
+        };
+      }
+
       // 1. Cập nhật phòng sang trạng thái maintenance
-      await queryRunner.query(`UPDATE rooms SET status = 'maintenance' WHERE id = ?`, [roomId]);
+      await queryRunner.query(
+        `UPDATE rooms SET status = 'maintenance', updated_at = NOW() WHERE id = ?`,
+        [roomId],
+      );
+
+      const [activeBlock] = await queryRunner.query(
+        `SELECT id
+         FROM room_blocks
+         WHERE room_id = ?
+           AND from_at <= NOW()
+           AND (to_at IS NULL OR to_at > NOW())
+         LIMIT 1
+         FOR UPDATE`,
+        [roomId],
+      );
+      let blockId = activeBlock?.id || null;
+      if (!blockId) {
+        const blockResult = await queryRunner.query(
+          `INSERT INTO room_blocks (room_id, from_at, to_at, reason, created_by, created_at)
+           VALUES (?, NOW(), NULL, ?, ?, NOW())`,
+          [roomId, reason?.trim() || 'Bao tri tu quan ly phong', actor],
+        );
+        blockId = blockResult.insertId;
+      }
 
       // 2. Tìm các đơn đặt phòng ĐÃ THANH TOÁN (confirmed, checked_in) hoặc giữ chỗ còn hạn đang chiếm phòng này trong tương lai
       const affectedBookings = await queryRunner.query(
@@ -180,9 +298,12 @@ export class AutoRoomAssignmentService {
         const alternateRooms = await queryRunner.query(
           `SELECT r.id, r.room_number
            FROM rooms r
-           WHERE r.room_types_id = ?
+           WHERE r.room_type_id = ?
              AND r.id != ?
              AND r.status = 'available'
+             AND r.is_hidden = 0
+             AND r.deleted_at IS NULL
+             AND r.housekeeping = 'clean'
              AND r.id NOT IN (
                SELECT DISTINCT br2.room_id
                FROM Booking_rooms br2
@@ -263,8 +384,12 @@ export class AutoRoomAssignmentService {
       await queryRunner.commitTransaction();
 
       return {
+        success: true,
         room_id: roomId,
+        room_number: room.room_number,
+        enabled: true,
         status: 'maintenance',
+        block_id: blockId,
         affected_count: affectedBookings.length,
         results: reassignedResults,
       };

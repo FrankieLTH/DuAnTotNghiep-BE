@@ -6,12 +6,13 @@ import {
   Badge,
   Button,
   Drawer,
+  Select,
   ConfirmDialog,
   formatMoney,
   formatDate,
   Input,
 } from '../AdminUI';
-import { IconSearch, IconLock, IconUnlock, IconEye, IconPlus } from '../AdminIcons';
+import { IconSearch, IconLock, IconUnlock, IconEye, IconEyeOff, IconEdit, IconPlus } from '../AdminIcons';
 import { AdminUser } from '../AdminLayout';
 import { adminApi, AdminCustomerItem, isValidEmail, isValidPhoneNumber } from '../../../services/adminService';
 
@@ -44,12 +45,19 @@ export const CustomersScreen: React.FC<CustomersScreenProps> = ({ currentUser, o
   const [addForm, setAddForm] = useState({ full_name: '', email: '', phone: '' });
   const [addSaving, setAddSaving] = useState(false);
 
+  const [showEditDrawer, setShowEditDrawer] = useState(false);
+  const [editTarget, setEditTarget] = useState<AdminCustomerItem | null>(null);
+  const [editForm, setEditForm] = useState({ full_name: '', email: '', phone: '', date_of_birth: '', id_type: '' as '' | 'cccd' | 'passport', id_number: '' });
+  const [editSaving, setEditSaving] = useState(false);
+  const [showHideConfirm, setShowHideConfirm] = useState(false);
+  const [hideTarget, setHideTarget] = useState<AdminCustomerItem | null>(null);
+
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const loadCustomers = useCallback(async (page = 1, search = searchQuery, status = statusFilter) => {
     setLoading(true);
     try {
-      const data = await adminApi.getCustomers(search, 'all', currentUser.role);
+      const data = await adminApi.getCustomers(search, status, currentUser.role, 1, 100);
       const list = Array.isArray(data) ? data : (data?.items ?? data?.customers ?? []);
       setCustomers(list);
       setTotalCount(list.length);
@@ -97,14 +105,88 @@ export const CustomersScreen: React.FC<CustomersScreenProps> = ({ currentUser, o
     }
   };
 
-  const handleToggleHide = async (c: AdminCustomerItem) => {
+  const openHideConfirm = (c: AdminCustomerItem) => {
+    setHideTarget(c);
+    setShowHideConfirm(true);
+  };
+
+  const handleToggleHide = async () => {
+    if (!hideTarget) return;
+    setActionSaving(true);
     try {
-      const isHidden = !!(c as any).is_hidden;
-      await adminApi.toggleHideCustomer(c.id, !isHidden, currentUser.role);
-      onShowToast(`Đã ${!isHidden ? 'ẩn' : 'hiện'} tài khoản "${c.full_name}".`, !isHidden ? 'warning' : 'success');
+      const isHidden = !!(hideTarget as any).is_hidden;
+      await adminApi.toggleHideCustomer(hideTarget.id, !isHidden, currentUser.role);
+      onShowToast(`Đã ${!isHidden ? 'ẩn' : 'hiện lại'} tài khoản "${hideTarget.full_name}".`, !isHidden ? 'warning' : 'success');
+      setShowHideConfirm(false);
+      setHideTarget(null);
+      setShowDrawer(false);
       await loadCustomers();
     } catch (err: any) {
-      onShowToast(err?.response?.data?.message || 'Lỗi khi thao tác.', 'error');
+      onShowToast(err?.response?.data?.message || 'Lỗi khi thao tác tài khoản.', 'error');
+    } finally {
+      setActionSaving(false);
+    }
+  };
+
+  const openEdit = (c: AdminCustomerItem) => {
+    setEditTarget(c);
+    setEditForm({
+      full_name: c.full_name || '',
+      email: c.email || '',
+      phone: c.phone || '',
+      date_of_birth: c.date_of_birth || '',
+      id_type: (c.id_type as '' | 'cccd' | 'passport' | null) || '',
+      id_number: c.id_number || '',
+    });
+    setShowEditDrawer(true);
+  };
+
+  const handleEditCustomer = async () => {
+    if (!editTarget) return;
+    if (!editForm.full_name.trim() || !editForm.email.trim()) {
+      onShowToast('Vui lòng nhập họ tên và email.', 'error');
+      return;
+    }
+    if (!isValidEmail(editForm.email)) {
+      onShowToast('Địa chỉ email không đúng định dạng.', 'error');
+      return;
+    }
+    if (editForm.phone && !isValidPhoneNumber(editForm.phone)) {
+      onShowToast('Số điện thoại không đúng định dạng Việt Nam.', 'error');
+      return;
+    }
+    const idNumber = editForm.id_number.trim();
+    if (!!editForm.id_type !== !!idNumber) {
+      onShowToast('Vui lòng nhập đủ loại và số giấy tờ, hoặc để trống cả hai.', 'error');
+      return;
+    }
+    if (editForm.id_type === 'cccd' && idNumber && !/^(?:\d{9}|\d{12})$/.test(idNumber)) {
+      onShowToast('Số CCCD phải gồm 9 hoặc 12 chữ số.', 'error');
+      return;
+    }
+    if (editForm.id_type === 'passport' && idNumber && !/^[A-Za-z0-9]{6,15}$/.test(idNumber)) {
+      onShowToast('Số hộ chiếu phải gồm 6–15 chữ cái hoặc chữ số.', 'error');
+      return;
+    }
+    setEditSaving(true);
+    try {
+      await adminApi.updateCustomer(editTarget.id, {
+        full_name: editForm.full_name.trim(),
+        email: editForm.email.trim().toLowerCase(),
+        phone: editForm.phone.replace(/[\s.-]/g, ''),
+        date_of_birth: editForm.date_of_birth || null,
+        id_type: editForm.id_type || null,
+        id_number: idNumber || null,
+      }, currentUser.role);
+      onShowToast(`Đã cập nhật tài khoản "${editForm.full_name.trim()}".`, 'success');
+      setShowEditDrawer(false);
+      setEditTarget(null);
+      setShowDrawer(false);
+      await loadCustomers();
+    } catch (err: any) {
+      onShowToast(err?.response?.data?.message || 'Lỗi khi cập nhật tài khoản.', 'error');
+    } finally {
+      setEditSaving(false);
     }
   };
 
@@ -242,6 +324,12 @@ export const CustomersScreen: React.FC<CustomersScreenProps> = ({ currentUser, o
                     <Button variant="outline" size="sm" icon={<IconEye className="w-3.5 h-3.5" />} onClick={() => viewCustomer(c)}>
                       Xem
                     </Button>
+                    <Button variant="outline" size="sm" icon={<IconEdit className="w-3.5 h-3.5" />} onClick={() => openEdit(c)}>
+                      Sửa
+                    </Button>
+                    <Button variant="secondary" size="sm" icon={h.is_hidden ? <IconEye className="w-3.5 h-3.5" /> : <IconEyeOff className="w-3.5 h-3.5" />} onClick={() => openHideConfirm(c)}>
+                      {h.is_hidden ? 'Hiện' : 'Ẩn'}
+                    </Button>
                     <Button
                       variant={c.is_blocked ? 'primary' : 'secondary'}
                       size="sm"
@@ -288,7 +376,7 @@ export const CustomersScreen: React.FC<CustomersScreenProps> = ({ currentUser, o
         onClose={() => setShowDrawer(false)}
         title="Thông tin khách hàng"
         footer={
-          <div className="flex justify-between gap-2 w-full">
+          <div className="flex flex-wrap items-center justify-between gap-2 w-full">
             <Button
               variant={selectedCustomer?.is_blocked ? 'primary' : 'danger'}
               size="md"
@@ -297,7 +385,15 @@ export const CustomersScreen: React.FC<CustomersScreenProps> = ({ currentUser, o
             >
               {selectedCustomer?.is_blocked ? 'Mở khóa tài khoản' : 'Chặn tài khoản'}
             </Button>
-            <Button variant="outline" size="md" onClick={() => setShowDrawer(false)}>Đóng</Button>
+            <div className="flex items-center gap-2">
+              <Button variant="outline" size="md" icon={<IconEdit className="w-3.5 h-3.5" />} onClick={() => selectedCustomer && openEdit(selectedCustomer)}>
+                Sửa
+              </Button>
+              <Button variant="secondary" size="md" icon={selectedCustomer?.is_hidden ? <IconEye className="w-3.5 h-3.5" /> : <IconEyeOff className="w-3.5 h-3.5" />} onClick={() => selectedCustomer && openHideConfirm(selectedCustomer)}>
+                {selectedCustomer?.is_hidden ? 'Hiện lại' : 'Ẩn'}
+              </Button>
+              <Button variant="outline" size="md" onClick={() => setShowDrawer(false)}>Đóng</Button>
+            </div>
           </div>
         }
       >
@@ -326,9 +422,21 @@ export const CustomersScreen: React.FC<CustomersScreenProps> = ({ currentUser, o
                 <div className="text-[#78716C] mb-0.5">Trạng thái</div>
                 {selectedCustomer.is_blocked ? (
                   <Badge variant="danger" size="sm">Bị chặn</Badge>
+                ) : selectedCustomer.is_hidden ? (
+                  <Badge variant="neutral" size="sm">Đã ẩn</Badge>
                 ) : (
                   <Badge variant="success" size="sm">Bình thường</Badge>
                 )}
+              </div>
+              <div>
+                <div className="text-[#78716C] mb-0.5">Ngày sinh</div>
+                <div className="text-[#1C1917]">{selectedCustomer.date_of_birth ? formatDate(selectedCustomer.date_of_birth) : '—'}</div>
+              </div>
+              <div>
+                <div className="text-[#78716C] mb-0.5">Giấy tờ</div>
+                <div className="text-[#1C1917]">
+                  {selectedCustomer.id_number ? `${selectedCustomer.id_type === 'passport' ? 'Hộ chiếu' : 'CCCD'} · ${selectedCustomer.id_number}` : '—'}
+                </div>
               </div>
               <div>
                 <div className="text-[#78716C] mb-0.5">Ngày tạo</div>
@@ -380,6 +488,19 @@ export const CustomersScreen: React.FC<CustomersScreenProps> = ({ currentUser, o
         onReasonChange={setBlockReason}
       />
 
+      {/* Confirm Hide / Unhide (soft delete) */}
+      <ConfirmDialog
+        isOpen={showHideConfirm}
+        onClose={() => { setShowHideConfirm(false); setHideTarget(null); }}
+        onConfirm={handleToggleHide}
+        title={hideTarget?.is_hidden ? 'Hiện lại tài khoản' : 'Ẩn tài khoản khách hàng'}
+        message={hideTarget?.is_hidden
+          ? `Hiện lại tài khoản "${hideTarget?.full_name}"? Khách có thể đăng nhập và tra cứu đơn trở lại.`
+          : `Ẩn tài khoản "${hideTarget?.full_name}"? Tài khoản sẽ không đăng nhập được, nhưng toàn bộ đơn, thanh toán và lịch sử vẫn được giữ.`}
+        confirmLabel={hideTarget?.is_hidden ? 'Hiện lại' : 'Ẩn tài khoản'}
+        variant={hideTarget?.is_hidden ? 'primary' : 'danger'}
+      />
+
       {/* Drawer: Thêm khách hàng */}
       <Drawer
         isOpen={showAddDrawer}
@@ -396,7 +517,7 @@ export const CustomersScreen: React.FC<CustomersScreenProps> = ({ currentUser, o
       >
         <div className="space-y-4 text-xs">
           <div className="p-2.5 bg-[#FDF7EE] border border-[#F7DCB4] rounded-[6px] text-[#9C5B14]">
-            Khách hàng sẽ được tạo tài khoản chưa kích hoạt. Mật khẩu sẽ được thiết lập qua OTP email khi khách đăng nhập lần đầu.
+            Khách hàng sẽ được tạo hồ sơ chưa kích hoạt. Tài khoản được kích hoạt sau khi khách thanh toán đơn đầu tiên và xác nhận đăng ký; không dùng mật khẩu.
           </div>
           <Input label="Họ và tên *" value={addForm.full_name}
             onChange={(e) => setAddForm({ ...addForm, full_name: e.target.value })}
@@ -407,6 +528,55 @@ export const CustomersScreen: React.FC<CustomersScreenProps> = ({ currentUser, o
           <Input label="Số điện thoại" value={addForm.phone}
             onChange={(e) => setAddForm({ ...addForm, phone: e.target.value })}
             placeholder="0901234567" />
+        </div>
+      </Drawer>
+
+      {/* Drawer: Sửa tài khoản khách hàng */}
+      <Drawer
+        isOpen={showEditDrawer}
+        onClose={() => { setShowEditDrawer(false); setEditTarget(null); }}
+        title="Sửa tài khoản khách hàng"
+        footer={
+          <div className="flex justify-end gap-2 w-full">
+            <Button variant="secondary" size="md" onClick={() => { setShowEditDrawer(false); setEditTarget(null); }} disabled={editSaving}>Hủy</Button>
+            <Button variant="primary" size="md" onClick={handleEditCustomer} disabled={editSaving}>
+              {editSaving ? 'Đang lưu...' : 'Lưu thay đổi'}
+            </Button>
+          </div>
+        }
+      >
+        <div className="space-y-4 text-xs">
+          <div className="p-2.5 bg-[#FDF7EE] border border-[#F7DCB4] rounded-[6px] text-[#9C5B14]">
+            Đổi email sẽ đổi luôn địa chỉ đăng nhập của khách. Thao tác này có ghi audit log.
+          </div>
+          <Input label="Họ và tên *" value={editForm.full_name}
+            onChange={(e) => setEditForm({ ...editForm, full_name: e.target.value })}
+            placeholder="Nhập họ tên đầy đủ" />
+          <Input label="Địa chỉ email *" type="email" value={editForm.email}
+            onChange={(e) => setEditForm({ ...editForm, email: e.target.value })}
+            placeholder="khachhang@example.com" />
+          <Input label="Số điện thoại" value={editForm.phone}
+            onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })}
+            placeholder="0901234567" />
+          <Input label="Ngày sinh" type="date" value={editForm.date_of_birth}
+            onChange={(e) => setEditForm({ ...editForm, date_of_birth: e.target.value })} />
+          <Select
+            label="Loại giấy tờ"
+            value={editForm.id_type}
+            onChange={(e) => {
+              const next = e.target.value as '' | 'cccd' | 'passport';
+              setEditForm({ ...editForm, id_type: next, id_number: next ? editForm.id_number : '' });
+            }}
+            options={[
+              { value: '', label: 'Chưa có giấy tờ' },
+              { value: 'cccd', label: 'CCCD' },
+              { value: 'passport', label: 'Hộ chiếu' },
+            ]}
+          />
+          <Input label="Số giấy tờ" value={editForm.id_number} maxLength={50}
+            disabled={!editForm.id_type}
+            onChange={(e) => setEditForm({ ...editForm, id_number: e.target.value })}
+            helperText="CCCD 9 hoặc 12 chữ số; hộ chiếu 6–15 chữ cái hoặc chữ số." />
         </div>
       </Drawer>
     </div>
