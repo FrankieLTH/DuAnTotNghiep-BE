@@ -65,6 +65,9 @@ export function CustomerBookingDetail({ booking: b, canManage, onClose, scope = 
         <div className="bd-dates"><div><span>Nhận phòng</span><strong>{date(b.booked_start_time)}</strong></div><div><span>Trả phòng</span><strong>{date(b.booked_end_time)}</strong></div></div>
         <h3>Phòng đã đặt</h3><ul className="ca-rooms">{b.rooms.map((r, i) => <li key={i}><strong>{r.room_type_name || 'Loại phòng'}</strong><span>{r.room_number ? `Số phòng: ${r.room_number}` : 'Số phòng sẽ được thông báo sau khi phân phòng'}</span></li>)}</ul>
         <p className="bd-guest-count">{b.adults} người lớn{b.children > 0 ? ` · ${b.children} trẻ em` : ''}</p>
+        {b.guest_declaration === 'reception' && b.verification_status !== 'passed' && ['confirmed', 'pending_payment'].includes(b.booking_status) && (
+          <p className="ca-small">Khai báo tại lễ tân. Vui lòng mang giấy tờ tùy thân khi nhận phòng.</p>
+        )}
       </section>
       <aside className="bd-card bd-payment">
         <div className="bd-order"><span>Mã đặt phòng</span><strong>{b.booking_code}</strong></div>

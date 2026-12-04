@@ -1,4 +1,4 @@
-import type { BookingDraft } from './dataService';
+import type { BookingDraft, BookingGuestSlot, GuestDeclaration } from './dataService';
 import axios from 'axios';
 import { clearCustomerToken, getCustomerToken, saveCustomerToken } from './customerSession';
 export type CustomerScope = 'account' | 'lookup';
@@ -37,7 +37,10 @@ export interface CustomerBooking {
   transactions?: { id: number; type: string; amount: number; payment_method: string; created_at: string }[];
   refunds?: { id: number; amount: number; status: string; created_at: string }[];
   verification_status?: string;
+  guest_declaration?: GuestDeclaration;
 }
+type CheckoutGuest = Pick<BookingGuestSlot, 'full_name' | 'date_of_birth' | 'guest_type' | 'is_booker' | 'is_foreigner' | 'id_type' | 'id_number'>;
+type CheckoutSubmission = { guest_declaration: 'online'; guests: CheckoutGuest[] } | { guest_declaration: 'reception'; guests: [] };
 const client = axios.create({ baseURL: `${import.meta.env.VITE_API_URL || '/api'}/customer`, timeout: 15000 });
 const lookupClient = axios.create({ baseURL: `${import.meta.env.VITE_API_URL || '/api'}/customer`, timeout: 15000 });
 lookupClient.interceptors.request.use(config => {
@@ -96,7 +99,7 @@ export const customerService = {
   checkout: (id: number, scope: CustomerScope) => forScope(scope).get(`/bookings/${id}/checkout`).then(r => ({ ...r.data, customer_scope: scope }) as BookingDraft),
   updateBooker: (id: number, data: { full_name: string; phone: string; is_staying: boolean }, scope: CustomerScope) => forScope(scope).put(`/bookings/${id}/checkout/booker`, data).then(r => r.data),
   saveGuestDraft: (id: number, guests: { full_name: string; date_of_birth: string; guest_type: string; is_booker: boolean; is_foreigner: boolean; id_type: string; id_number: string; slot_status: string }[], scope: CustomerScope) => forScope(scope).put(`/bookings/${id}/checkout/guest-draft`, { guests }).then(r => r.data),
-  completeCheckout: (id: number, guests: { full_name: string; date_of_birth: string; guest_type: string; is_booker: boolean; is_foreigner: boolean; id_type: string; id_number: string }[], scope: CustomerScope) => forScope(scope).put(`/bookings/${id}/checkout`, { guests }).then(r => r.data),
+  completeCheckout: (id: number, data: CheckoutSubmission, scope: CustomerScope) => forScope(scope).put(`/bookings/${id}/checkout`, data).then(r => r.data),
   createGuestBooking: (data: { selected_rooms?: { room_type_id: number; quantity: number; extra_beds?: number; room_ids?: number[] }[]; stay_type?: string; email: string; full_name: string; phone: string; room_type_id: number; num_rooms: number; adults: number; children: number; check_in_date: string; check_out_date: string }, scope: CustomerScope = 'lookup') => forScope(scope).post('/guest-bookings', data).then(r => r.data),
 };
 export function customerError(error: unknown) {

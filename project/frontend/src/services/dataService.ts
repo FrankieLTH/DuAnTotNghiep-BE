@@ -660,9 +660,12 @@ export interface SelectedRoomDetail {
   extra_beds?: number;
 }
 
+export type GuestDeclaration = 'online' | 'reception';
+
 export interface BookingDraft {
   server_booking_id?: number;
   resume_stage?: 'booker' | 'guests' | 'payment';
+  guest_declaration?: GuestDeclaration;
   customer_scope?: 'account' | 'lookup';
   stay_type?: 'overnight' | 'daytime' | 'fullday';
   id: string;

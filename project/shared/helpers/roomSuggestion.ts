@@ -4,6 +4,8 @@
  * Đồi Bông Gòn Homestay
  */
 
+import { guestOccupancy } from './clientBooking';
+
 export type FitStatus = 'ok' | 'not_enough_capacity' | 'sold_out';
 
 export interface RoomTypeSuggestionInput {
@@ -54,15 +56,10 @@ export function suggestRoomTypes<T extends RoomTypeSuggestionInput>(
     : 1;
   const n = Math.min(Math.max(1, rawRoomsWanted), totalPeople);
 
-  // 2. Tính số khách thực tế tính vào sức chứa phòng:
-  // Quy tắc Đồi Bông Gòn: Trẻ em <= 15 tuổi miễn tính sức chứa phòng.
-  // Chỉ tính người lớn (>= 15 tuổi) và trẻ em > 15 tuổi.
-  let capacityGuests = criteria.adults || 1;
+  // Miễn sức chứa tối đa một trẻ dưới 10 tuổi cho mỗi người lớn.
+  let capacityGuests = guestOccupancy(criteria.adults || 1, criteria.childrenAges || [], criteria.children || 0).capacityGuests;
   if (typeof criteria.countableGuests === 'number') {
     capacityGuests = criteria.countableGuests;
-  } else if (criteria.childrenAges && criteria.childrenAges.length > 0) {
-    const olderChildren = criteria.childrenAges.filter((age) => age > 15).length;
-    capacityGuests = (criteria.adults || 1) + olderChildren;
   }
   capacityGuests = Math.max(1, capacityGuests);
 

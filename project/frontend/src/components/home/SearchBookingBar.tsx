@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { guestOccupancy, suggestedRooms, roomsAfterGuestChange } from '@shared/helpers/clientBooking';
 import { SEED_APARTMENTS, getApartments, ApartmentItem, SearchParams } from '../../services/dataService';
 import { bangkokDateString, addDaysBangkok } from '../../utils/bangkokDate';
 
@@ -33,6 +34,13 @@ export const SearchBookingBar: React.FC<SearchBookingBarProps> = ({
     initialParams?.childrenAges || []
   );
   const [rooms, setRooms] = useState<number>(initialParams?.rooms ?? 1);
+  const manualRoomsOverride = useRef(false);
+  const previousSuggestion = useRef(suggestedRooms(adults, childrenAges, children));
+  useEffect(() => {
+    const next = suggestedRooms(adults, childrenAges, children);
+    setRooms(current => roomsAfterGuestChange(current, previousSuggestion.current, next, manualRoomsOverride.current));
+    previousSuggestion.current = next;
+  }, [adults, children, childrenAges]);
 
   // UI States
   const [showGuestDropdown, setShowGuestDropdown] = useState<boolean>(false);
@@ -79,7 +87,7 @@ export const SearchBookingBar: React.FC<SearchBookingBarProps> = ({
 
   const handleAgeChange = (index: number, age: number) => {
     const updated = [...childrenAges];
-    updated[index] = Math.max(0, Math.min(17, age));
+    updated[index] = Math.max(0, Math.min(14, age));
     setChildrenAges(updated);
   };
 
@@ -87,20 +95,11 @@ export const SearchBookingBar: React.FC<SearchBookingBarProps> = ({
   const handleAdultsChange = (newAdults: number) => {
     if (newAdults < 1) return;
     setAdults(newAdults);
-    if (rooms > newAdults) {
-      setRooms(newAdults);
-      setRuleNotice(`Đã cân bằng lại ${newAdults} phòng (Mỗi phòng cần tối thiểu 1 người lớn).`);
-      setTimeout(() => setRuleNotice(null), 4000);
-    }
   };
 
   const handleRoomsChange = (newRooms: number) => {
     if (newRooms < 1) return;
-    if (newRooms > adults) {
-      setRuleNotice(`Không thể chọn ${newRooms} phòng: Mỗi phòng yêu cầu tối thiểu 1 người lớn (đoàn hiện có ${adults} người lớn).`);
-      setTimeout(() => setRuleNotice(null), 4000);
-      return;
-    }
+    manualRoomsOverride.current = true;
     setRooms(newRooms);
     setRuleNotice(null);
   };
@@ -129,18 +128,18 @@ export const SearchBookingBar: React.FC<SearchBookingBarProps> = ({
       return;
     }
 
-    if (rooms > adults) {
-      setValidationError('Số phòng không được vượt quá số người lớn.');
+    if (!guestOccupancy(adults, childrenAges, children).valid) {
+      setValidationError('Mỗi người lớn được kèm tối đa 2 trẻ em dưới 15 tuổi. Vui lòng kiểm tra số lượng và tuổi của trẻ.');
       return;
     }
 
     const maxCapacityPerRoom = 4;
     // Quy tắc: Trẻ em <= 15 tuổi miễn tính sức chứa, chỉ trẻ > 15 tuổi tính là 1 khách
-    const olderChildrenCount = childrenAges.filter((a) => a > 15).length;
-    const countableGuests = adults + olderChildrenCount;
+    const olderChildrenCount = guestOccupancy(adults, childrenAges, children).chargeableChildren;
+    const countableGuests = guestOccupancy(adults, childrenAges, children).capacityGuests;
     if (countableGuests > maxCapacityPerRoom * rooms) {
       setValidationError(
-        `Đoàn cần ${countableGuests} chỗ tính theo sức chứa (${adults} người lớn${olderChildrenCount > 0 ? ` + ${olderChildrenCount} trẻ trên 15 tuổi` : ''}; trẻ em ≤15 tuổi được miễn tính sức chứa), vượt quá sức chứa tối đa của ${rooms} phòng. Vui lòng tăng số phòng.`
+        `Đoàn cần ${countableGuests} chỗ (${adults} người lớn, ${olderChildrenCount} trẻ tính sức chứa), vượt quá sức chứa tối đa của ${rooms} phòng. Vui lòng tăng số phòng.`
       );
       return;
     }
@@ -381,7 +380,7 @@ export const SearchBookingBar: React.FC<SearchBookingBarProps> = ({
                 <div className="flex items-center justify-between">
                   <div>
                     <span className="font-bold text-[#241C18] text-sm block">Trẻ em (dưới 15 tuổi)</span>
-                    <span className="text-[11px] text-[#73665C]">Miễn phí, không tính sức chứa</span>
+                    <span className="text-[11px] text-[#73665C]">Tối đa 2 trẻ / người lớn</span>
                   </div>
                   <div className="flex items-center gap-3">
                     <button
@@ -407,9 +406,9 @@ export const SearchBookingBar: React.FC<SearchBookingBarProps> = ({
                 {children > 0 && (
                   <div className="bg-[#FAF6F0] p-3 rounded-xl border border-[#E8E2D8] space-y-2">
                     <div className="text-[10px] sm:text-[11px] font-semibold text-[#8C5228] bg-[#FBF3E8] p-2 rounded-lg border border-[#ECD9C6] leading-tight space-y-0.5">
-                      <div>• <strong>Dưới 10 tuổi:</strong> Miễn CCCD &amp; không tính vào sức chứa.</div>
-                      <div>• <strong>10 – 15 tuổi:</strong> Cần CCCD &amp; không tính vào sức chứa.</div>
-                      <div>• <strong>Trên 15 tuổi:</strong> Cần CCCD &amp; tính là 1 khách.</div>
+                      <div>• Mỗi người lớn được miễn phí 1 trẻ dưới 10 tuổi, không tính sức chứa.</div>
+                      <div>• Trẻ còn lại tính sức chứa và 50% phụ thu theo loại phòng.</div>
+                      <div>• Giấy tờ không bắt buộc khi đặt; nếu nhập phải đủ 12 chữ số.</div>
                     </div>
                     <div className="grid grid-cols-2 gap-2">
                       {childrenAges.map((age, idx) => (
@@ -421,12 +420,12 @@ export const SearchBookingBar: React.FC<SearchBookingBarProps> = ({
                                 &gt;15t • Tính 1 khách
                               </span>
                             ) : age >= 10 ? (
-                              <span className="text-[8px] bg-[#EEF4FF] text-[#2452A6] px-1 py-0.2 rounded font-bold" title="Cần CCCD nhưng miễn tính sức chứa">
-                                10-15t • Cần CCCD
+                              <span className="text-[8px] bg-[#EEF4FF] text-[#2452A6] px-1 py-0.2 rounded font-bold" title="Có tính sức chứa">
+                                10–14t • Tính sức chứa
                               </span>
                             ) : (
-                              <span className="text-[8px] bg-[#EDF5F1] text-[#2A694E] px-1 py-0.2 rounded font-bold" title="Miễn CCCD và miễn tính sức chứa">
-                                &lt;10t • Miễn CCCD
+                              <span className="text-[8px] bg-[#EDF5F1] text-[#2A694E] px-1 py-0.2 rounded font-bold" title="Miễn phí tối đa 1 trẻ / người lớn">
+                                &lt;10t • Theo định mức
                               </span>
                             )}
                           </div>
@@ -434,7 +433,8 @@ export const SearchBookingBar: React.FC<SearchBookingBarProps> = ({
                             <input
                               type="number"
                               min={0}
-                              max={17}
+                              max={14}
+                              aria-label={`Tuổi trẻ ${idx + 1} tại ngày nhận phòng`}
                               value={age}
                               onChange={(e) => handleAgeChange(idx, Number(e.target.value))}
                               className="w-full border border-[#D0C8BC] rounded px-2 py-1 text-xs font-bold text-center text-[#241C18]"
@@ -452,7 +452,7 @@ export const SearchBookingBar: React.FC<SearchBookingBarProps> = ({
               <div className="flex items-center justify-between pt-3 border-t border-[#EBE6DE]">
                 <div>
                   <span className="font-bold text-[#241C18] text-sm block">Số phòng</span>
-                  <span className="text-[11px] text-[#73665C]">Mỗi phòng cần ít nhất 1 người lớn</span>
+                  <span className="text-[11px] text-[#73665C]">Gợi ý 2 khách / phòng; có thể chỉnh tay</span>
                 </div>
                 <div className="flex items-center gap-3">
                   <button
@@ -467,7 +467,6 @@ export const SearchBookingBar: React.FC<SearchBookingBarProps> = ({
                   <button
                     type="button"
                     onClick={() => handleRoomsChange(rooms + 1)}
-                    disabled={rooms >= adults}
                     className="w-8 h-8 rounded-full border border-[#D0C8BC] flex items-center justify-center font-bold text-[#241C18] hover:bg-[#FAF6F0] cursor-pointer"
                   >
                     +

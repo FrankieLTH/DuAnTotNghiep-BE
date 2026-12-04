@@ -6,7 +6,7 @@ import { randomUUID } from 'crypto';
 import { Customer } from '../../entities/user.entity';
 import { Room, RoomType } from '../../entities/room.entity';
 import { Booking, BookingRoom, BookingGuest, Payment, Transaction, Refund } from '../../entities/booking.entity';
-import { BookingStatus, BookingType, GuestType, GuestSlotStatus } from '@shared/enums';
+import { BookingStatus, BookingType, GuestType, GuestSlotStatus, VerificationStatus } from '@shared/enums';
 import { CustomerBookingQuery, GuestBookingDto, CompleteCheckoutDto, CheckoutBookerDto, SaveGuestDraftDto } from './customer.dto';
 import { computeStayWindow } from '@shared/recommendation';
 import { customerNetPaid } from './customer-finance';
@@ -46,6 +46,7 @@ export class CustomerBookingsService {
       refunds: refunds
         .map(r => ({ id: r.id, amount: Number(r.refund_amount), status: r.status, created_at: r.created_at })),
       verification_status: b.verification_status,
+      guest_declaration: b.checkout_data?.guest_declaration ?? 'online',
     };
   }
   private serialize(b: Booking, payments: Payment[], transactions: Transaction[], refunds: Refund[] = []) {
@@ -111,7 +112,9 @@ export class CustomerBookingsService {
       booking.hold_expires_at = new Date(Math.floor((Date.now() + 30 * 60000) / 1000) * 1000);
       const guests = booking.checkout_data?.guests || [];
       const completedGuests = await manager.getRepository(BookingGuest).countBy({ bookings_id: id });
-      booking.booking_status = completedGuests === booking.adults + booking.children && guests.length === completedGuests && guests.every(g => g.slot_status === 'confirmed') ? BookingStatus.PENDING_PAYMENT : BookingStatus.DRAFT;
+      const readyForPayment = booking.checkout_data?.guest_declaration === 'reception'
+        || (completedGuests === booking.adults + booking.children && guests.length === completedGuests && guests.every(g => g.slot_status === 'confirmed'));
+      booking.booking_status = readyForPayment ? BookingStatus.PENDING_PAYMENT : BookingStatus.DRAFT;
       await manager.getRepository(Booking).save(booking);
     });
     return this.checkout(customerId, id);
@@ -149,6 +152,7 @@ export class CustomerBookingsService {
       room_subtotal: Number(booking.total_price) - Number(saved.extras?.extra_bed_total || 0), extra_fee_total: Number(saved.extras?.extra_bed_total || 0), service_total: 0, discount_amount: Number(booking.discount_amount), total_price: Number(booking.total_price),
       hold_expires_at: booking.hold_expires_at.getTime(), status: booking.booking_status === 'draft' ? 'pending_info' : 'pending_payment',
       resume_stage: booking.booking_status === 'draft' ? 'guests' : 'payment',
+      guest_declaration: saved.guest_declaration ?? 'online',
       booker: { ...saved.booker, full_name: saved.booker?.full_name || booking.customer.full_name, email: booking.customer.email, phone: saved.booker?.phone || booking.customer.phone || '', is_staying: saved.booker?.is_staying !== false, email_verified: true, consent_data_protection: true },
       guests,
     };
@@ -184,22 +188,40 @@ export class CustomerBookingsService {
       const booking = await manager.getRepository(Booking).findOne({ where: { id, customer_id: customerId }, lock: { mode: 'pessimistic_write' } });
       if (!booking) throw new NotFoundException('Không tìm thấy booking.');
       this.ensureCheckoutOpen(booking);
-      if (data.guests.length !== booking.adults + booking.children || data.guests.filter(g => g.guest_type === 'adult').length !== booking.adults) throw new BadRequestException('Danh sách người ở chưa khớp số khách đã đặt.');
-      const documents = data.guests.map(g => g.id_number?.trim()).filter(Boolean);
-      if (new Set(documents).size !== documents.length) throw new BadRequestException('Giấy tờ của các thành viên bị trùng.');
-      for (const guest of data.guests) {
-        const dob = parseBangkokDate(guest.date_of_birth);
-        if (!isBangkokDateOnly(guest.date_of_birth) || dob >= booking.booked_start_time) throw new BadRequestException('Ngày sinh của thành viên không hợp lệ.');
-        const age = Math.floor((booking.booked_start_time.getTime() - dob.getTime()) / (365.25 * 86400000));
-        if ((guest.guest_type === 'adult' || age >= 10) && !guest.id_number?.trim()) throw new BadRequestException('Thiếu số giấy tờ của người ở.');
+      const declaration = data.guest_declaration ?? 'online';
+      const guestCount = booking.adults + booking.children;
+      const reception = declaration === 'reception';
+      if (reception && data.guests.length) throw new BadRequestException('Khai báo tại lễ tân không nhận thông tin người ở qua web.');
+      if (!reception) {
+        if (data.guests.length !== guestCount || data.guests.filter(g => g.guest_type === 'adult').length !== booking.adults) throw new BadRequestException('Danh sách người ở chưa khớp số khách đã đặt.');
+        const documents = data.guests.map(g => g.id_number?.trim()).filter(Boolean);
+        if (new Set(documents).size !== documents.length) throw new BadRequestException('Giấy tờ của các thành viên bị trùng.');
+        for (const guest of data.guests) {
+          const dob = parseBangkokDate(guest.date_of_birth);
+          if (!isBangkokDateOnly(guest.date_of_birth) || dob >= booking.booked_start_time) throw new BadRequestException('Ngày sinh của thành viên không hợp lệ.');
+          const age = Math.floor((booking.booked_start_time.getTime() - dob.getTime()) / (365.25 * 86400000));
+          if ((guest.guest_type === 'adult' || age >= 10) && !guest.id_number?.trim()) throw new BadRequestException('Thiếu số giấy tờ của người ở.');
+        }
       }
-      // Persist text fields only; client OCR/confirmation is not staff verification.
-      await manager.getRepository(BookingGuest).delete({ bookings_id: id });
-      await manager.getRepository(BookingGuest).save(data.guests.map(g => ({ bookings_id: id, full_name: g.full_name.trim(), date_of_birth: new Date(`${g.date_of_birth}T00:00:00+07:00`), guest_type: g.is_booker ? GuestType.PRIMARY : GuestType.ADDITIONAL, is_staying: true, doc_type: g.id_type as any, doc_number: g.id_number?.trim() || null, status: GuestSlotStatus.EMPTY })));
-      booking.checkout_data = { ...booking.checkout_data, guests: data.guests.map((g, i) => ({ ...g, id: `slot-${i + 1}`, slot_index: i + 1, slot_status: 'confirmed', retry_count: 0 })) };
-      booking.booking_status = BookingStatus.PENDING_PAYMENT;
-      booking.verification_status = 'pending' as any;
-      await manager.getRepository(Booking).save(booking);
+
+      const alreadyDeferred = reception && booking.checkout_data?.guest_declaration === 'reception' && booking.booking_status === BookingStatus.PENDING_PAYMENT;
+      if (!alreadyDeferred) {
+        const booker = booking.checkout_data?.booker;
+        // The reception form edits existing guest slots. Blank slots remain unverified.
+        const rows = reception
+          ? Array.from({ length: guestCount }, (_, i) => {
+              const isBooker = i === 0 && booker?.is_staying !== false;
+              return { bookings_id: id, full_name: isBooker ? booker?.full_name || '' : '', guest_type: isBooker ? GuestType.PRIMARY : GuestType.ADDITIONAL, is_staying: true, status: GuestSlotStatus.EMPTY };
+            })
+          : data.guests.map(g => ({ bookings_id: id, full_name: g.full_name.trim(), date_of_birth: new Date(`${g.date_of_birth}T00:00:00+07:00`), guest_type: g.is_booker ? GuestType.PRIMARY : GuestType.ADDITIONAL, is_staying: true, doc_type: g.id_type as any, doc_number: g.id_number?.trim() || null, status: GuestSlotStatus.EMPTY }));
+        const guests = manager.getRepository(BookingGuest);
+        await guests.delete({ bookings_id: id });
+        await guests.save(rows);
+        booking.checkout_data = { ...booking.checkout_data, guest_declaration: declaration, guests: data.guests.map((g, i) => ({ ...g, id: `slot-${i + 1}`, slot_index: i + 1, slot_status: 'confirmed', retry_count: 0 })) };
+        booking.booking_status = BookingStatus.PENDING_PAYMENT;
+        booking.verification_status = VerificationStatus.PENDING;
+        await manager.getRepository(Booking).save(booking);
+      }
       return { booking_id: id, booking_code: booking.booking_code, booking_status: booking.booking_status, total_price: Number(booking.total_price), hold_expires_at: booking.hold_expires_at };
     });
   }

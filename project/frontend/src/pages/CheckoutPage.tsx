@@ -6,6 +6,7 @@ import { FixedTopBookingBar } from '../components/ui/FixedTopBookingBar';
 import {
   BookingDraft,
   BookingGuestSlot,
+  GuestDeclaration,
   SlotStatus,
 } from '../services/dataService';
 import { customerService, customerError, type CustomerProfile, type CustomerScope } from '../services/customerService';
@@ -280,6 +281,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
 
   // Danh sách slot người đi cùng (khởi tạo đầy đủ cả người lớn và trẻ em)
   const [slots, setSlots] = useState<BookingGuestSlot[]>(() => buildInitialSlots(draft));
+  const [guestDeclaration, setGuestDeclaration] = useState<GuestDeclaration>(draft.guest_declaration ?? 'online');
 
   // Tài khoản đã đăng nhập: điền sẵn danh tính của người đặt vào slot đầu tiên.
   // Chỉ điền khi slot còn trống để không ghi đè thông tin khách đã sửa tay.
@@ -302,7 +304,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
 
   const [guestDraftNotice, setGuestDraftNotice] = useState('');
   useEffect(() => {
-    if (!draft.server_booking_id || currentStage !== 'guests' || draft.status !== 'pending_info') return;
+    if (!draft.server_booking_id || currentStage !== 'guests' || draft.status !== 'pending_info' || guestDeclaration === 'reception') return;
     let active = true;
     setGuestDraftNotice('Đang lưu thông tin…');
     const timer = window.setTimeout(() => {
@@ -311,13 +313,14 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
         .catch(error => { if (active) setGuestDraftNotice(customerError(error)); });
     }, 500);
     return () => { active = false; window.clearTimeout(timer); };
-  }, [draft.server_booking_id, currentStage, slots, bookingScope, draft.status]);
+  }, [draft.server_booking_id, currentStage, slots, bookingScope, draft.status, guestDeclaration]);
 
   // Đồng bộ lại slots và draft nếu bookingData thay đổi
   useEffect(() => {
     if (bookingData) {
       setDraft(bookingData);
       setSlots(buildInitialSlots(bookingData));
+      setGuestDeclaration(bookingData.guest_declaration ?? 'online');
       if (bookingData.booker?.full_name) setBookerName(bookingData.booker.full_name);
       if (bookingData.booker?.email) setBookerEmail(bookingData.booker.email);
       if (bookingData.booker?.phone) setBookerPhone(bookingData.booker.phone);
@@ -666,11 +669,13 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
 
   const [savingGuests, setSavingGuests] = useState(false);
   const handleGuestsSubmit = async () => {
-    if (savingGuests || !validateGuestsStage()) return;
+    if (savingGuests || (guestDeclaration === 'online' && !validateGuestsStage())) return;
     if (!draft.server_booking_id) { setGuestsError('Vui lòng quay lại bước người đặt để lưu đơn trước.'); return; }
     setSavingGuests(true);
     try {
-      const saved = await customerService.completeCheckout(draft.server_booking_id, slots.map(g => ({ full_name: g.full_name, date_of_birth: g.date_of_birth, guest_type: g.guest_type, is_booker: g.is_booker, is_foreigner: g.is_foreigner, id_type: g.id_type, id_number: g.id_number })), bookingScope);
+      await customerService.completeCheckout(draft.server_booking_id, guestDeclaration === 'reception'
+        ? { guest_declaration: 'reception', guests: [] }
+        : { guest_declaration: 'online', guests: slots.map(g => ({ full_name: g.full_name, date_of_birth: g.date_of_birth, guest_type: g.guest_type, is_booker: g.is_booker, is_foreigner: g.is_foreigner, id_type: g.id_type, id_number: g.id_number })) }, bookingScope);
       const next = await customerService.checkout(draft.server_booking_id, bookingScope);
       setDraft(next); onDraftChange?.(next); setCurrentStage('payment'); window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (error) { setGuestsError(customerError(error)); }
@@ -1050,9 +1055,28 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                   </button>
                 </div>
 
-                <p className="text-xs text-[#736B63]" role="status">{guestDraftNotice} Ảnh giấy tờ chỉ được xem trước trong lần nhập này; thông tin người ở được lưu để tiếp tục đơn.</p>
+                <label className="flex items-start gap-3 rounded-xl border border-[#E2DDD5] bg-[#F8F6F0] p-4 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={guestDeclaration === 'reception'}
+                    disabled={savingGuests}
+                    onChange={event => {
+                      setGuestDeclaration(event.target.checked ? 'reception' : 'online');
+                      setGuestsError(null);
+                    }}
+                    aria-labelledby="guest-reception-label"
+                    aria-describedby="guest-reception-description"
+                    className="mt-0.5 h-5 w-5 shrink-0 accent-[#9E472A]"
+                  />
+                  <span>
+                    <span id="guest-reception-label" className="block text-sm font-bold text-[#1A1615]">Khai báo tại lễ tân</span>
+                    <span id="guest-reception-description" className="mt-1 block text-xs text-[#736B63]">
+                      Bạn có thể tiếp tục thanh toán mà không cần điền thông tin người ở trên web. Vui lòng mang giấy tờ tùy thân đến lễ tân khi nhận phòng.
+                    </span>
+                  </span>
+                </label>
                 {guestsError && (
-                  <div className="p-3 bg-[#FDF2F2] border border-[#F3CECE] text-[#A83232] text-xs rounded-xl flex items-center justify-between">
+                  <div role="alert" className="p-3 bg-[#FDF2F2] border border-[#F3CECE] text-[#A83232] text-xs rounded-xl flex items-center justify-between">
                     <span>{guestsError}</span>
                     <button
                       type="button"
@@ -1063,6 +1087,9 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                     </button>
                   </div>
                 )}
+
+                {guestDeclaration === 'online' && <>
+                <p className="text-xs text-[#736B63]" role="status">{guestDraftNotice} Ảnh giấy tờ chỉ được xem trước trong lần nhập này; thông tin người ở được lưu để tiếp tục đơn.</p>
 
                 {/* Ghi chú tải ảnh - Chỉ tải 1 ảnh mặt trước từ máy, không chụp camera */}
                 <div className="bg-[#F8F6F0] p-4 rounded-xl border border-[#E2DDD5] text-xs text-[#736B63] space-y-1">
@@ -1316,6 +1343,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                     );
                   })}
                 </div>
+                </>}
 
                 {/* Nút điều hướng tiếp tục (không ghi số bước) */}
                 <div className="pt-4 flex items-center justify-between border-t border-[#EBE6DE]">
@@ -1348,6 +1376,9 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                     <p className="text-xs text-[#736B63] mt-1">
                       Thanh toán bằng số dư ví tài khoản hoặc quét mã VietQR qua PayOS
                     </p>
+                    {draft.guest_declaration === 'reception' && (
+                      <p className="mt-3 text-sm text-[#1A1615]">Khai báo tại lễ tân. Vui lòng mang giấy tờ tùy thân khi nhận phòng.</p>
+                    )}
                   </div>
 
                   {/* PHƯƠNG THỨC 1: SỐ DƯ VÍ TÀI KHOẢN (ĐỒI BÔNG GÒN CREDITS) */}

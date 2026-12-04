@@ -240,7 +240,7 @@ export class Booking {
   note: string;
 
   @Column({ type: 'json', nullable: true })
-  checkout_data: { booker?: { full_name: string; email: string; phone: string; is_staying: boolean; consent_data_protection: boolean }; guests?: any[]; requests?: any[]; extras?: { extra_beds_by_type: Record<string, number>; extra_bed_nightly_rate: number; extra_bed_total: number } };
+  checkout_data: { booker?: { full_name: string; email: string; phone: string; is_staying: boolean; consent_data_protection: boolean }; guest_declaration?: 'online' | 'reception'; guests?: any[]; requests?: any[]; extras?: { extra_beds_by_type: Record<string, number>; extra_bed_nightly_rate: number; extra_bed_total: number } };
 
   @Column({ type: 'text', nullable: true })
   cancel_reason: string;

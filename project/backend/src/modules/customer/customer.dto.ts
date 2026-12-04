@@ -86,7 +86,10 @@ export class CheckoutGuestDto {
   @IsOptional() @IsString() @MaxLength(50) id_number?: string;
 }
 export class CompleteCheckoutDto {
-  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(60)
+  @ValidateIf((_, value) => value !== undefined) @IsIn(['online', 'reception'])
+  guest_declaration?: 'online' | 'reception';
+
+  @IsArray() @ArrayMaxSize(60)
   @ValidateNested({ each: true }) @Type(() => CheckoutGuestDto)
   guests: CheckoutGuestDto[];
 }

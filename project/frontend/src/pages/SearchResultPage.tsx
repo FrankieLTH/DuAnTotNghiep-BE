@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { guestOccupancy } from '@shared/helpers/clientBooking';
 import { SearchBookingBar } from '../components/home/SearchBookingBar';
 import { useRealtimeSync } from '../hooks/useRealtimeSync';
 import { bangkokDateString, addDaysBangkok } from '../utils/bangkokDate';
@@ -87,23 +88,8 @@ export const SearchResultPage: React.FC<SearchResultPageProps> = ({
   // - 10 đến 15 tuổi: Cần CCCD & Không tính 1 khách vào sức chứa
   // - Trên 15 tuổi: Cần CCCD & Tính là 1 khách vào sức chứa
   const childrenAges = currentParams.childrenAges || [];
-  let childrenOver15Count = 0;
-  let children10To15Count = 0;
-  let childrenUnder10Count = 0;
-
-  for (let i = 0; i < (currentParams.children || 0); i++) {
-    const age = childrenAges[i] !== undefined ? childrenAges[i] : 8;
-    if (age > 15) {
-      childrenOver15Count++;
-    } else if (age >= 10) {
-      children10To15Count++;
-    } else {
-      childrenUnder10Count++;
-    }
-  }
-
-  // Số khách tính vào sức chứa phòng: chỉ người lớn và trẻ em trên 15 tuổi
-  const countableGuests = (currentParams.adults || 1) + childrenOver15Count;
+  const occupancy = guestOccupancy(currentParams.adults || 1, childrenAges, currentParams.children || 0);
+  const countableGuests = occupancy.capacityGuests;
   const totalGuests = countableGuests; // Giữ biến tương thích
 
   // State lưu số lượng phòng được chọn: { [roomId]: count }
@@ -484,7 +470,7 @@ export const SearchResultPage: React.FC<SearchResultPageProps> = ({
     if (countableGuests > totalSelectedCapacity) {
       const childDetailStr =
         currentParams.children > 0
-          ? `, ${currentParams.children} trẻ em (${childrenOver15Count} trẻ >15t tính sức chứa, ${childrenUnder10Count + children10To15Count} trẻ ≤15t miễn tính sức chứa)`
+          ? `, ${currentParams.children} trẻ em (${occupancy.chargeableChildren} trẻ tính sức chứa, ${occupancy.freeChildren} trẻ miễn tính sức chứa)`
           : '';
       setErrorNotice(
         `Đoàn của bạn gồm ${totalPeople} người (${currentParams.adults} người lớn${childDetailStr}), cần ${countableGuests} chỗ tính theo sức chứa. Nhưng các phòng đã chọn chỉ có sức chứa tối đa ${totalSelectedCapacity} khách. Vui lòng chọn thêm phòng hoặc đổi sang loại phòng có sức chứa lớn hơn.`
