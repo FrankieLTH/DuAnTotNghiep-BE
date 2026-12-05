@@ -40,6 +40,10 @@ export class RoomsController {
       variantLabel:row.name,
       basePrice:Number(row.base_price),
       maxOccupancy:row.max_occupancy,
+      childCapacity:Number(row.child_capacity ?? 1),
+      maxExtraBeds:Number(row.max_extra_beds ?? 1),
+      extraBedPrice:Number(row.extra_bed_price ?? 200000),
+      childSurcharge:Number(row.child_surcharge ?? 150000),
       amenities:amenRows.filter(r=>Number(r.typeId)===row.id).map(r=>({id:Number(r.id),name:r.name,category:r.category}))
     }));
   }

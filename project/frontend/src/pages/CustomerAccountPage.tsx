@@ -52,6 +52,7 @@ const readInitialSection = (): Section => {
 interface Props {
   onGoHome: () => void;
   onBookRoom: () => void;
+  onRebook?: (booking: CustomerBooking) => void;
   initialMode?: CustomerScope;
   onResumeCheckout?: (id: number, scope: CustomerScope) => Promise<void>;
 }
@@ -59,6 +60,7 @@ interface Props {
 export const CustomerAccountPage: React.FC<Props> = ({
   onGoHome,
   onBookRoom,
+  onRebook,
   onResumeCheckout,
   initialMode = getCustomerToken('account') || window.location.pathname === '/account' ? 'account' : 'lookup',
 }) => {
@@ -83,6 +85,11 @@ export const CustomerAccountPage: React.FC<Props> = ({
   const [resuming, setResuming] = useState<number | null>(null);
   const [pinsMap, setPinsMap] = useState<Record<number, string>>({});
   const [showHistoryModal, setShowHistoryModal] = useState(false);
+  const [reviewTarget, setReviewTarget] = useState<CustomerBooking | null>(null);
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewComment, setReviewComment] = useState('');
+  const [reviewBusy, setReviewBusy] = useState(false);
+  const [reviewError, setReviewError] = useState('');
 
   // Lấy thông tin Profile
   useEffect(() => {
@@ -596,13 +603,41 @@ export const CustomerAccountPage: React.FC<Props> = ({
                                     </div>
                                   </div>
 
-                                  <div className="flex items-center gap-2">
+                                  <div className="flex flex-wrap items-center justify-end gap-2">
                                     <button
                                       onClick={() => openDetail(b.id)}
                                       className="px-3.5 py-2 rounded-xl border border-[#DFD7CE] bg-white hover:bg-[#FAF8F5] text-xs font-semibold text-[#3A322C] transition-colors cursor-pointer whitespace-nowrap"
                                     >
                                       Xem chi tiết
                                     </button>
+
+                                    {b.booking_status === 'checked_out' && (
+                                      b.review ? (
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setReviewTarget(b);
+                                            setReviewError('');
+                                          }}
+                                          className="px-3.5 py-2 rounded-xl border border-[#CDE8D8] bg-[#EAF5EF] hover:bg-[#DCF0E4] text-xs font-semibold text-[#2D7A4F] transition-colors cursor-pointer whitespace-nowrap"
+                                        >
+                                          ★ {b.review.rating}/5 · Đã đánh giá
+                                        </button>
+                                      ) : (
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setReviewTarget(b);
+                                            setReviewRating(5);
+                                            setReviewComment('');
+                                            setReviewError('');
+                                          }}
+                                          className="px-3.5 py-2 rounded-xl bg-[#B4532A] hover:bg-[#9B4420] text-white text-xs font-semibold transition-colors cursor-pointer shadow-xs whitespace-nowrap"
+                                        >
+                                          Đánh giá phòng
+                                        </button>
+                                      )
+                                    )}
 
                                     {['confirmed', 'checked_in'].includes(b.booking_status) ? (
                                       <button
@@ -621,7 +656,7 @@ export const CustomerAccountPage: React.FC<Props> = ({
                                       </button>
                                     ) : (
                                       <button
-                                        onClick={onBookRoom}
+                                        onClick={() => (onRebook ? onRebook(b) : onBookRoom())}
                                         className="px-3.5 py-2 rounded-xl bg-[#FAF0E6] hover:bg-[#F3E2D0] text-[#A84A24] text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
                                       >
                                         Đặt lại
@@ -752,6 +787,134 @@ export const CustomerAccountPage: React.FC<Props> = ({
             >
               Đã hiểu
             </button>
+          </div>
+        </div>
+      )}
+
+      {reviewTarget && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[1px] flex items-center justify-center p-4" onClick={() => !reviewBusy && setReviewTarget(null)}>
+          <div className="bg-white rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4 border border-[#E5DDD5]" onClick={e => e.stopPropagation()}>
+            <div className="flex items-center justify-between border-b border-[#F2EDE7] pb-3">
+              <div>
+                <h4 className="font-serif font-bold text-base text-[#241C18]">
+                  {reviewTarget.review ? 'Đánh giá của bạn' : 'Đánh giá phòng'}
+                </h4>
+                <p className="text-xs text-[#8C8278] mt-0.5">
+                  #{reviewTarget.booking_code} · {reviewTarget.rooms?.map(r => r.room_type_name).filter(Boolean).join(', ') || reviewTarget.apartment_name}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={reviewBusy}
+                onClick={() => setReviewTarget(null)}
+                className="text-xs font-semibold text-[#8C8278] hover:text-[#241C18] cursor-pointer"
+              >
+                Đóng ✕
+              </button>
+            </div>
+
+            {reviewTarget.review ? (
+              <div className="space-y-3 text-sm text-[#3A322C]">
+                <div className="text-[#B4532A] font-bold">
+                  {'★'.repeat(reviewTarget.review.rating)}{'☆'.repeat(Math.max(0, 5 - reviewTarget.review.rating))}{' '}
+                  <span className="text-xs text-[#71675E] font-medium">({reviewTarget.review.rating}/5 sao)</span>
+                </div>
+                <p className="p-3 rounded-xl bg-[#FAF8F5] border border-[#EDE6DE] text-xs leading-relaxed">
+                  {reviewTarget.review.comment}
+                </p>
+                {reviewTarget.review.admin_reply && (
+                  <div className="p-3 rounded-xl bg-[#EAF5EF] border border-[#CDE8D8] text-xs text-[#245C3C]">
+                    <strong>Phản hồi từ Homestay:</strong> {reviewTarget.review.admin_reply}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <form
+                className="space-y-4"
+                onSubmit={async e => {
+                  e.preventDefault();
+                  setReviewBusy(true);
+                  setReviewError('');
+                  try {
+                    const res = await customerService.submitReview(
+                      reviewTarget.id,
+                      { rating: reviewRating, comment: reviewComment.trim() },
+                      mode,
+                    );
+                    const savedReview = res.review || {
+                      id: Date.now(),
+                      rating: reviewRating,
+                      comment: reviewComment.trim(),
+                      created_at: new Date().toISOString(),
+                    };
+                    setItems(prev => prev.map(item => (item.id === reviewTarget.id ? { ...item, review: savedReview } : item)));
+                    setReviewTarget(null);
+                    setReviewComment('');
+                  } catch (err) {
+                    setReviewError(customerError(err));
+                  } finally {
+                    setReviewBusy(false);
+                  }
+                }}
+              >
+                <div>
+                  <label className="block text-xs font-semibold text-[#3A322C] mb-2">Mức độ hài lòng (1–5 sao)</label>
+                  <div className="flex items-center gap-2">
+                    {[1, 2, 3, 4, 5].map(star => (
+                      <button
+                        key={star}
+                        type="button"
+                        onClick={() => setReviewRating(star)}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
+                          reviewRating >= star
+                            ? 'bg-[#B4532A] text-white border-[#B4532A]'
+                            : 'bg-white text-[#71675E] border-[#DFD7CE] hover:bg-[#FAF8F5]'
+                        }`}
+                      >
+                        {star} ★
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <label htmlFor="account-review-comment" className="block text-xs font-semibold text-[#3A322C] mb-1.5">
+                    Nhận xét của bạn
+                  </label>
+                  <textarea
+                    id="account-review-comment"
+                    required
+                    minLength={5}
+                    rows={3}
+                    value={reviewComment}
+                    onChange={e => setReviewComment(e.target.value)}
+                    disabled={reviewBusy}
+                    placeholder="Chia sẻ trải nghiệm của bạn về phòng và dịch vụ (tối thiểu 5 ký tự)..."
+                    className="w-full rounded-xl border border-[#DFD7CE] px-3 py-2 text-xs text-[#241C18] focus:outline-none focus:border-[#B4532A]"
+                  />
+                </div>
+
+                {reviewError && <p className="text-xs text-[#B85429] bg-[#FDF0E9] px-3 py-2 rounded-xl">{reviewError}</p>}
+
+                <div className="flex items-center justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    disabled={reviewBusy}
+                    onClick={() => setReviewTarget(null)}
+                    className="px-4 py-2 rounded-xl border border-[#DFD7CE] text-xs font-semibold text-[#3A322C] cursor-pointer"
+                  >
+                    Hủy
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={reviewBusy || reviewComment.trim().length < 5}
+                    className="px-4 py-2 rounded-xl bg-[#B4532A] hover:bg-[#9B4420] disabled:opacity-50 text-white text-xs font-semibold cursor-pointer"
+                  >
+                    {reviewBusy ? 'Đang gửi…' : 'Gửi đánh giá'}
+                  </button>
+                </div>
+              </form>
+            )}
           </div>
         </div>
       )}

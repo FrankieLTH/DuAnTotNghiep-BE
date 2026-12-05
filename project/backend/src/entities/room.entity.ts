@@ -64,6 +64,18 @@ export class RoomType {
   @Column()
   max_occupancy: number;
 
+  @Column({ type: 'int', default: 1 })
+  child_capacity: number;
+
+  @Column({ type: 'int', default: 1 })
+  max_extra_beds: number;
+
+  @Column('decimal', { precision: 12, scale: 2, default: 200000 })
+  extra_bed_price: number;
+
+  @Column('decimal', { precision: 12, scale: 2, default: 150000 })
+  child_surcharge: number;
+
   @Column({ type: 'text', nullable: true })
   description: string;
 

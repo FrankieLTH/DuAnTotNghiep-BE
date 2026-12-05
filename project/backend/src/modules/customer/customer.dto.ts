@@ -72,6 +72,7 @@ export class GuestBookingDto {
   @IsOptional() @IsIn(['overnight', 'daytime', 'fullday']) stay_type?: string;
   @IsInt() @Min(1) @Max(30) adults: number;
   @IsInt() @Min(0) @Max(30) children: number;
+  @IsOptional() @IsArray() @IsInt({ each: true }) @Min(0, { each: true }) @Max(14, { each: true }) child_ages?: number[];
   @IsString() @Matches(/^\d{4}-\d{2}-\d{2}$/) check_in_date: string;
   @IsString() @Matches(/^\d{4}-\d{2}-\d{2}$/) check_out_date: string;
 }
@@ -82,11 +83,14 @@ export class CheckoutGuestDto {
   @IsIn(['adult', 'child']) guest_type: 'adult' | 'child';
   @IsBoolean() is_booker: boolean;
   @IsOptional() @IsBoolean() is_foreigner?: boolean;
-  @IsIn(['cccd', 'passport']) id_type: 'cccd' | 'passport';
+  @IsIn(['cccd', 'passport', 'ma_dinh_danh']) id_type: 'cccd' | 'passport' | 'ma_dinh_danh';
   @IsOptional() @IsString() @MaxLength(50) id_number?: string;
 }
 export class CompleteCheckoutDto {
-  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(60)
+  @IsOptional() @IsIn(['online', 'reception'])
+  guest_declaration?: 'online' | 'reception';
+
+  @IsArray() @ArrayMaxSize(60)
   @ValidateNested({ each: true }) @Type(() => CheckoutGuestDto)
   guests: CheckoutGuestDto[];
 }
@@ -102,7 +106,7 @@ export class CheckoutGuestDraftDto {
   @IsIn(['adult', 'child']) guest_type: 'adult' | 'child';
   @IsBoolean() is_booker: boolean;
   @IsBoolean() is_foreigner: boolean;
-  @IsIn(['cccd', 'passport']) id_type: 'cccd' | 'passport';
+  @IsIn(['cccd', 'passport', 'ma_dinh_danh']) id_type: 'cccd' | 'passport' | 'ma_dinh_danh';
   @IsString() @MaxLength(50) id_number: string;
   @IsIn(['empty', 'ocr_processing', 'ocr_done', 'confirmed', 'error', 'pending_admin']) slot_status: string;
 }

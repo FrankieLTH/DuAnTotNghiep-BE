@@ -53,6 +53,10 @@ export interface RoomItem {
   status: 'available' | 'occupied' | 'maintenance' | 'inactive';
   base_price: number;
   max_occupancy: number;
+  child_capacity?: number;
+  max_extra_beds?: number;
+  extra_bed_price?: number;
+  child_surcharge?: number;
   area: string;
   bed_type: string;
   last_maintenance_date?: string;
@@ -660,10 +664,13 @@ export interface SelectedRoomDetail {
   extra_beds?: number;
 }
 
+export type GuestDeclaration = 'online' | 'reception';
+
 export interface BookingDraft {
   server_booking_id?: number;
   resume_stage?: 'booker' | 'guests' | 'payment';
   customer_scope?: 'account' | 'lookup';
+  guest_declaration?: GuestDeclaration;
   stay_type?: 'overnight' | 'daytime' | 'fullday';
   id: string;
   booking_code: string;

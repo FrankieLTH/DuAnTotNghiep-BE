@@ -74,4 +74,12 @@ export class CustomerController {
     if (dto.email.trim().toLowerCase() !== req.customerSession.customer.email.trim().toLowerCase()) throw new ForbiddenException('Email người đặt chưa được xác thực.');
     return this.bookings.createGuestBooking(dto);
   }
+  @UseGuards(CustomerGuard) @Post('bookings/:id/review')
+  submitReview(
+    @Req() req,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: { rating: number; comment: string },
+  ) {
+    return this.bookings.submitReview(req.customerSession.customer.id, id, body);
+  }
 }

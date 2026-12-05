@@ -1,5 +1,10 @@
-import { computeStayWindow } from '@shared/recommendation';
-import { EXTRA_BED_PRICE_PER_NIGHT } from '@shared/constants';
+import { computeStayWindow, distributeGuests } from '@shared/recommendation';
+import {
+  calculateExtraBedsNeeded,
+  calculateFullStayPricing,
+  getSuggestedCapacityDefaults,
+  validateChildrenPerAdult,
+} from '@shared/index';
 import React, { useState, useEffect } from 'react';
 import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
@@ -56,19 +61,30 @@ export const RoomDetailPage: React.FC<RoomDetailPageProps> = ({
   const [selectedOptionKey, setSelectedOptionKey] = useState('');
   const [calendarOpen, setCalendarOpen] = useState(!searchParams?.checkIn);
   const [rangeAnchor, setRangeAnchor] = useState('');
-  const [extraMattress, setExtraMattress] = useState(false);
 
   // Gallery active photo
   const [activePhotoIdx, setActivePhotoIdx] = useState<number>(0);
 
   // Booking parameters - Sử dụng thông tin từ searchParams nếu có
-  // A direct visit to a room type has no booking dates until the guest chooses them.
-  // Preserve dates only when the guest arrived with an explicit search/selected basket.
   const [checkInDate, setCheckInDate] = useState(searchParams?.checkIn || '');
   const [checkOutDate, setCheckOutDate] = useState(searchParams?.checkOut || '');
-  const [guestCount, setGuestCount] = useState<number>(
-    searchParams ? (searchParams.adults || 1) + (searchParams.children || 0) : 2
-  );
+  const [adults, setAdults] = useState<number>(Math.max(1, searchParams?.adults || 2));
+  const [children, setChildren] = useState<number>(Math.max(0, searchParams?.children || 0));
+  const [manualRoomCount, setManualRoomCount] = useState<number | null>(searchParams?.rooms || null);
+  const [childAges, setChildAges] = useState<number[]>(() => {
+    const count = Math.max(0, searchParams?.children || 0);
+    const provided = searchParams?.childrenAges || [];
+    return Array.from({ length: count }, (_, i) => (provided[i] !== undefined ? provided[i] : 8));
+  });
+  const guestCount = adults + children;
+
+  useEffect(() => {
+    setChildAges((prev) => {
+      if (prev.length === children) return prev;
+      if (prev.length > children) return prev.slice(0, children);
+      return [...prev, ...Array.from({ length: children - prev.length }, () => 8)];
+    });
+  }, [children]);
 
   useEffect(()=>{
     if(!checkInDate||!checkOutDate)return;
@@ -90,7 +106,7 @@ export const RoomDetailPage: React.FC<RoomDetailPageProps> = ({
       setLoading(false);
       setSelectedOptionKey(String(cached.room_type_id));
       setActivePhotoIdx(0);
-      if (!searchParams) setGuestCount(2);
+      if (!searchParams) { setAdults(2); setChildren(0); }
       getRoomVariants(cached.room_type_id).then(rows => { if (active) setVariants(rows); }).catch(() => { if (active) setVariants([]); });
     } else {
       setLoading(true);
@@ -101,7 +117,7 @@ export const RoomDetailPage: React.FC<RoomDetailPageProps> = ({
       setSelectedOptionKey(String(rData.room_type_id));
       getRoomVariants(rData.room_type_id).then(rows => { if (active) setVariants(rows); }).catch(() => { if (active) setVariants([]); });
       setActivePhotoIdx(0);
-      if (!searchParams) setGuestCount(2);
+      if (!searchParams) { setAdults(2); setChildren(0); }
     }).catch(err => {
       console.error('Error fetching room detail:', err);
     }).finally(() => { if (active) setLoading(false); });
@@ -158,7 +174,32 @@ export const RoomDetailPage: React.FC<RoomDetailPageProps> = ({
   const nights = stayWindow.nightsOrDays;
 
   const rawChosenOption = options.find(option => option.variantKey === selectedOptionKey) || options[0];
-  const requiredRoomCount = (capacity: number) => Math.max(1, Math.ceil(guestCount / Math.max(1, capacity)));
+  const requiredRoomCount = (
+    capacity: number,
+    childCap?: number,
+    maxExtra?: number,
+    variantName?: string
+  ) => {
+    const def = getSuggestedCapacityDefaults(variantName || room?.room_type_name || '');
+    const aCap = Math.max(1, capacity || def.adult_capacity);
+    const cCap = childCap ?? def.child_capacity;
+    const mExtra = maxExtra ?? def.max_extra_beds;
+    const maxRoomsByAdults = Math.min(10, Math.max(1, adults));
+    for (let n = 1; n <= maxRoomsByAdults; n++) {
+      const slots = distributeGuests(adults, children, n);
+      const allOk = slots.every((s) =>
+        calculateExtraBedsNeeded({
+          adults: s.adults,
+          children: s.children,
+          adultCapacity: aCap,
+          childCapacity: cCap,
+          maxExtraBeds: mExtra,
+        }).valid
+      );
+      if (allOk) return n;
+    }
+    return maxRoomsByAdults;
+  };
   const hasFeasibleVariant = variants.some(variant => {
     const offer = options.find(option => option.roomTypeId === variant.roomTypeId);
     const needed = requiredRoomCount(variant.maxOccupancy);
@@ -195,10 +236,58 @@ export const RoomDetailPage: React.FC<RoomDetailPageProps> = ({
   const basePricePerNight = chosenOption ? chosenOption.basePricePerNight : 0;
   const roomPriceTotal = chosenOption?.totalPrice || 0;
 
-  const selectedRoomCount = requiredRoomCount(selectedVariant?.maxOccupancy || room?.max_occupancy || 1);
-  const servicesTotal = extraMattress ? EXTRA_BED_PRICE_PER_NIGHT * nights * selectedRoomCount : 0;
+  const suggestedRoomCount = requiredRoomCount(
+    selectedVariant?.maxOccupancy || room?.max_occupancy || 1,
+    (selectedVariant as any)?.childCapacity ?? room?.child_capacity,
+    (selectedVariant as any)?.maxExtraBeds ?? room?.max_extra_beds,
+    selectedVariant?.name || room?.room_type_name
+  );
+  const selectedRoomCount = Math.max(1, Math.min(10, manualRoomCount ?? suggestedRoomCount));
+  const activeCapDefaults = getSuggestedCapacityDefaults(selectedVariant?.name || room?.room_type_name || '');
+  const activeAdultCap = Number(selectedVariant?.maxOccupancy || room?.max_occupancy || activeCapDefaults.adult_capacity);
+  const activeChildCap = Number((selectedVariant as any)?.childCapacity ?? room?.child_capacity ?? activeCapDefaults.child_capacity);
+  const activeMaxExtraBeds = Number((selectedVariant as any)?.maxExtraBeds ?? room?.max_extra_beds ?? activeCapDefaults.max_extra_beds);
+  const activeExtraBedPrice = Number((selectedVariant as any)?.extraBedPrice ?? room?.extra_bed_price ?? activeCapDefaults.extra_bed_price);
+  const activeChildSurcharge = Number((selectedVariant as any)?.childSurcharge ?? room?.child_surcharge ?? activeCapDefaults.child_surcharge);
+
+  const ratioValidation = validateChildrenPerAdult(adults, children);
+  const perSlotChecks = distributeGuests(adults, children, selectedRoomCount).map((slot) =>
+    calculateExtraBedsNeeded({
+      adults: slot.adults,
+      children: slot.children,
+      adultCapacity: activeAdultCap,
+      childCapacity: activeChildCap,
+      maxExtraBeds: activeMaxExtraBeds,
+    })
+  );
+  const totalExtraBedsAcrossRooms = perSlotChecks.reduce((s, c) => s + c.extraBedsNeeded, 0);
+  const roomCountCapacityError =
+    selectedRoomCount > adults
+      ? `Mỗi phòng cần tối thiểu 1 người lớn (tối đa ${adults} phòng).`
+      : perSlotChecks.some((c) => !c.valid)
+      ? `Số người (${adults} NL, ${children} trẻ) vượt quá sức chứa của ${selectedRoomCount} phòng. Vui lòng tăng số phòng hoặc giảm số khách.`
+      : null;
+  const extraBedCheck = {
+    extraBedsNeeded: totalExtraBedsAcrossRooms,
+    valid: !roomCountCapacityError && ratioValidation.valid,
+    error: roomCountCapacityError || undefined,
+  };
+
+  const stayPricing = calculateFullStayPricing({
+    roomPricePerNight: basePricePerNight * selectedRoomCount || (roomPriceTotal * selectedRoomCount) / Math.max(1, nights),
+    nights,
+    adults,
+    childAges,
+    adultCapacity: activeAdultCap * selectedRoomCount,
+    childCapacity: activeChildCap * selectedRoomCount,
+    maxExtraBeds: activeMaxExtraBeds * selectedRoomCount,
+    extraBedPrice: activeExtraBedPrice,
+    childSurcharge: activeChildSurcharge,
+    discountAmount: 0,
+  });
+  const servicesTotal = stayPricing.extraBedTotal + stayPricing.childSurchargeTotal;
   const discountAmount = 0;
-  const totalPrice = roomPriceTotal * selectedRoomCount + servicesTotal;
+  const totalPrice = stayPricing.finalTotal;
 
   const handleProceedWithBasket = () => {
     if (!sourceBasket || !room) return;
@@ -251,6 +340,25 @@ export const RoomDetailPage: React.FC<RoomDetailPageProps> = ({
       slotIdx++;
     }
 
+    const extraBedFee = Number(sourceBasket.extraMattressTotal || sourceBasket.items.reduce((s, it) => s + Number(it.extraMattressFee || 0), 0));
+    const basketChildAges = Array.from({ length: numChildren }, (_, i) =>
+      searchParams?.childrenAges?.[i] !== undefined ? searchParams.childrenAges[i] : (childAges[i] ?? 8)
+    );
+    const basketChildSurcharge = calculateFullStayPricing({
+      roomPricePerNight: 0,
+      nights,
+      adults: numAdults,
+      childAges: basketChildAges,
+      adultCapacity: 99,
+      childCapacity: 99,
+      maxExtraBeds: 0,
+      extraBedPrice: 0,
+      childSurcharge: activeChildSurcharge,
+      discountAmount: 0,
+    }).childSurchargeTotal;
+    const basketRoomSubtotal = Math.max(0, sourceBasket.totalPrice - extraBedFee);
+    const basketTotalPrice = basketRoomSubtotal + extraBedFee + basketChildSurcharge;
+
     const draft: BookingDraft = {
       id: `draft_${Date.now()}`,
       booking_code: `BK-2026-${Math.floor(1000 + Math.random() * 9000)}`,
@@ -262,16 +370,16 @@ export const RoomDetailPage: React.FC<RoomDetailPageProps> = ({
       room_type_image: room.images[0] || '',
       num_rooms: sourceBasket.totalRooms,
       booking_rooms: selectedBookingRooms,
-      total_capacity: sourceBasket.totalCapacity + (sourceBasket.extraMattressTotal ? 1 : 0),
-      has_extra_bed: !!sourceBasket.extraMattressTotal,
-      extra_bed_fee: sourceBasket.extraMattressTotal || 0,
+      total_capacity: sourceBasket.totalCapacity + (extraBedFee > 0 ? 1 : 0),
+      has_extra_bed: extraBedFee > 0,
+      extra_bed_fee: extraBedFee,
       stay_type: (searchParams?.stayType || 'fullday') as BookingDraft['stay_type'],
       check_in_date: checkInDate,
       check_out_date: checkOutDate,
       nights,
       num_adults: numAdults,
       num_children: numChildren,
-      children_ages: [],
+      children_ages: basketChildAges,
       price_breakdown: [
         {
           date: checkInDate,
@@ -282,11 +390,11 @@ export const RoomDetailPage: React.FC<RoomDetailPageProps> = ({
           finalPricePerRoom: room.base_price,
         },
       ],
-      room_subtotal: sourceBasket.totalPrice - (sourceBasket.extraMattressTotal || 0),
-      extra_fee_total: sourceBasket.extraMattressTotal || 0,
+      room_subtotal: basketRoomSubtotal,
+      extra_fee_total: extraBedFee + basketChildSurcharge,
       service_total: 0,
       discount_amount: sourceBasket.discountAmount || 0,
-      total_price: sourceBasket.totalPrice,
+      total_price: basketTotalPrice,
       hold_expires_at: Date.now() + 30 * 60 * 1000,
       status: 'pending_info',
       booker: {
@@ -314,9 +422,9 @@ export const RoomDetailPage: React.FC<RoomDetailPageProps> = ({
     const nightly = option.basePricePerNight;
     const roomTotal = option.totalPrice;
     const stayNights = option.nights;
-    const hasExtraMattress = extraMattress;
-    const extraMattressFee = hasExtraMattress ? EXTRA_BED_PRICE_PER_NIGHT * stayNights * roomCount : 0;
-    const finalRoomPrice = roomTotal * roomCount + extraMattressFee;
+    const hasExtraMattress = stayPricing.extraBedsNeeded > 0;
+    const extraMattressFee = stayPricing.extraBedTotal;
+    const finalRoomPrice = roomTotal * roomCount + stayPricing.extraBedTotal + stayPricing.childSurchargeTotal;
 
     const draft: BookingDraft = {
       id: `draft_${Date.now()}`,
@@ -338,6 +446,7 @@ export const RoomDetailPage: React.FC<RoomDetailPageProps> = ({
           price: nightly,
           max_occupancy: capacity + (hasExtraMattress ? 1 : 0),
           has_extra_bed: hasExtraMattress,
+          extra_beds: stayPricing.extraBedsNeeded,
         },
       ],
       total_capacity: (capacity + (hasExtraMattress ? 1 : 0)) * roomCount,
@@ -347,9 +456,9 @@ export const RoomDetailPage: React.FC<RoomDetailPageProps> = ({
       check_in_date: checkInDate,
       check_out_date: checkOutDate,
       nights: stayNights,
-      num_adults: guestCount,
-      num_children: 0,
-      children_ages: [],
+      num_adults: adults,
+      num_children: children,
+      children_ages: childAges,
       price_breakdown: [
         {
           date: checkInDate,
@@ -361,7 +470,7 @@ export const RoomDetailPage: React.FC<RoomDetailPageProps> = ({
         },
       ],
       room_subtotal: roomTotal * roomCount,
-      extra_fee_total: extraMattressFee,
+      extra_fee_total: extraMattressFee + stayPricing.childSurchargeTotal,
       service_total: 0,
       discount_amount: discountAmount,
       total_price: finalRoomPrice,
@@ -375,19 +484,35 @@ export const RoomDetailPage: React.FC<RoomDetailPageProps> = ({
         email_verified: false,
         consent_data_protection: false,
       },
-      guests: Array.from({ length: guestCount }, (_, index) => ({
-        id: `slot-${index + 1}`,
-        slot_index: index + 1,
-        guest_type: 'adult' as const,
-        is_booker: index === 0,
-        is_foreigner: false,
-        full_name: '',
-        date_of_birth: '',
-        id_type: 'cccd' as const,
-        id_number: '',
-        slot_status: 'empty' as const,
-        retry_count: 0,
-      })),
+      guests: [
+        ...Array.from({ length: adults }, (_, index) => ({
+          id: `slot-${index + 1}`,
+          slot_index: index + 1,
+          guest_type: 'adult' as const,
+          is_booker: index === 0,
+          is_foreigner: false,
+          full_name: '',
+          date_of_birth: '',
+          id_type: 'cccd' as const,
+          id_number: '',
+          slot_status: 'empty' as const,
+          retry_count: 0,
+        })),
+        ...Array.from({ length: children }, (_, cIdx) => ({
+          id: `slot-${adults + cIdx + 1}`,
+          slot_index: adults + cIdx + 1,
+          guest_type: 'child' as const,
+          is_booker: false,
+          is_foreigner: false,
+          full_name: '',
+          date_of_birth: '',
+          age: childAges[cIdx] ?? 8,
+          id_type: 'cccd' as const,
+          id_number: '',
+          slot_status: 'empty' as const,
+          retry_count: 0,
+        })),
+      ],
     };
 
     onProceedToCheckout(draft);
@@ -598,11 +723,72 @@ export const RoomDetailPage: React.FC<RoomDetailPageProps> = ({
                     <span className="block text-sm font-semibold text-[#3E2C23]">{checkOutDate ? checkOutDate.split('-').reverse().join('/') : 'Chọn ngày'}</span>
                   </button>
                 </div>
-                <div className="flex items-center gap-2">
-                  <label className="text-xs font-semibold text-[#3E2C23]">Số khách</label>
-                  <select value={guestCount} onChange={(e) => setGuestCount(Number(e.target.value))} className="flex-1 bg-[#FAF7F2] border border-[#E8DFD1] rounded-xl px-3 py-2 text-xs">
-                    {Array.from({ length: 30 }, (_, i) => i + 1).map(n => (<option key={n} value={n}>{n} khách</option>))}
-                  </select>
+                {/* Chọn khách: Người lớn, Trẻ em & Tuổi từng bé */}
+                <div className="space-y-2.5 bg-[#FAF7F2] border border-[#E8DFD1] rounded-xl p-3">
+                  <div className="flex items-center justify-between text-xs">
+                    <div>
+                      <span className="font-semibold text-[#3E2C23] block">Người lớn</span>
+                      <span className="text-[10px] text-[#8C7A70]">Từ 15 tuổi trở lên</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button type="button" onClick={() => { setAdults(a => Math.max(1, a - 1)); setManualRoomCount(null); }} className="w-7 h-7 rounded-lg border border-[#E8DFD1] bg-white font-bold text-[#3E2C23] hover:bg-[#F2ECE1]">-</button>
+                      <span className="w-6 text-center font-bold">{adults}</span>
+                      <button type="button" onClick={() => { setAdults(a => Math.min(20, a + 1)); setManualRoomCount(null); }} className="w-7 h-7 rounded-lg border border-[#E8DFD1] bg-white font-bold text-[#3E2C23] hover:bg-[#F2ECE1]">+</button>
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between text-xs border-t border-[#E8DFD1] pt-2">
+                    <div>
+                      <span className="font-semibold text-[#3E2C23] block">Trẻ em</span>
+                      <span className="text-[10px] text-[#8C7A70]">Dưới 15 tuổi (tối đa {adults * 2} bé)</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button type="button" onClick={() => { setChildren(c => Math.max(0, c - 1)); setManualRoomCount(null); }} className="w-7 h-7 rounded-lg border border-[#E8DFD1] bg-white font-bold text-[#3E2C23] hover:bg-[#F2ECE1]">-</button>
+                      <span className="w-6 text-center font-bold">{children}</span>
+                      <button type="button" onClick={() => { setChildren(c => Math.min(20, c + 1)); setManualRoomCount(null); }} className="w-7 h-7 rounded-lg border border-[#E8DFD1] bg-white font-bold text-[#3E2C23] hover:bg-[#F2ECE1]">+</button>
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between text-xs border-t border-[#E8DFD1] pt-2">
+                    <div>
+                      <span className="font-semibold text-[#3E2C23] block">Số phòng</span>
+                      <span className="text-[10px] text-[#8C7A70]">Hệ thống đề xuất: {suggestedRoomCount} phòng (có thể chỉnh)</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button type="button" onClick={() => setManualRoomCount(Math.max(1, selectedRoomCount - 1))} className="w-7 h-7 rounded-lg border border-[#E8DFD1] bg-white font-bold text-[#3E2C23] hover:bg-[#F2ECE1]">-</button>
+                      <span className="w-6 text-center font-bold">{selectedRoomCount}</span>
+                      <button type="button" onClick={() => setManualRoomCount(Math.min(10, selectedRoomCount + 1))} className="w-7 h-7 rounded-lg border border-[#E8DFD1] bg-white font-bold text-[#3E2C23] hover:bg-[#F2ECE1]">+</button>
+                    </div>
+                  </div>
+                  {children > 0 && (
+                    <div className="border-t border-[#E8DFD1] pt-2 space-y-1.5">
+                      <span className="text-[11px] font-semibold text-[#5C534B] block">Tuổi từng bé tại ngày check-in:</span>
+                      <div className="grid grid-cols-2 gap-2">
+                        {childAges.map((age, cIdx) => (
+                          <div key={cIdx} className="flex items-center justify-between bg-white border border-[#E8DFD1] rounded-lg px-2 py-1 text-xs">
+                            <span className="text-[#5C534B]">Bé {cIdx + 1}</span>
+                            <select
+                              value={age}
+                              onChange={(e) => {
+                                const val = Number(e.target.value);
+                                setChildAges(prev => prev.map((a, idx) => idx === cIdx ? val : a));
+                              }}
+                              className="font-semibold text-[#3E2C23] bg-transparent focus:outline-none"
+                            >
+                              {Array.from({ length: 15 }, (_, y) => (
+                                <option key={y} value={y}>{y} tuổi</option>
+                              ))}
+                            </select>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  {!ratioValidation.valid && (
+                    <p className="text-xs text-red-600 font-semibold">⚠️ {ratioValidation.error}</p>
+                  )}
+                  {ratioValidation.valid && !extraBedCheck.valid && extraBedCheck.error && (
+                    <p className="text-xs text-red-600 font-semibold">⚠️ {extraBedCheck.error}</p>
+                  )}
+                  <p className="text-[10px] text-[#8C7A70]">Giấy tờ tùy thân không bắt buộc lúc đặt (có thể bổ sung khi check-in).</p>
                 </div>
                 {(!checkInDate || !checkOutDate) && <p className="text-xs bg-[#FFF4E8] border border-[#E8C9A8] text-[#8A5A2B] rounded-lg px-3 py-2">Chọn ngày nhận rồi ngày trả trên lịch để xem giá trọn kỳ và phòng trống.</p>}
                 {calendarOpen && (
@@ -689,9 +875,27 @@ export const RoomDetailPage: React.FC<RoomDetailPageProps> = ({
                 )}
                 {(!hasSelectedStay || availability === 'checking') && (<p className="rounded-xl border border-[#E8DFD1] bg-[#FAF7F2] p-3 text-xs text-[#795341]">{availability === 'checking' ? 'Đang kiểm tra các hạng phòng còn trống…' : 'Chọn ngày nhận và trả phòng để xem hạng phòng còn đặt được.'}</p>)}{hasSelectedStay && availability !== 'checking' && availability !== 'error' && displayedVariants.length === 0 && (<div className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-semibold text-red-700">Hết phòng cho khoảng ngày và số khách đã chọn.</div>)}{displayedVariants.map(variant => {
                   const offer = options.find(o => o.roomTypeId === variant.roomTypeId);
-                  const roomsNeeded = requiredRoomCount(variant.maxOccupancy);
+                  const roomsNeeded = manualRoomCount ?? requiredRoomCount(
+                    variant.maxOccupancy,
+                    (variant as any).childCapacity,
+                    (variant as any).maxExtraBeds,
+                    variant.variantLabel
+                  );
                   const roomsAvailable = offer?.availableCount || 0;
-                  const canReserve = availability === 'available' && roomsNeeded <= 10 && !!offer?.roomIds?.length && roomsAvailable >= roomsNeeded;
+                  const variantSlots = distributeGuests(adults, children, roomsNeeded);
+                  const variantDef = getSuggestedCapacityDefaults(variant.variantLabel || '');
+                  const variantCapOk =
+                    roomsNeeded <= adults &&
+                    variantSlots.every((s) =>
+                      calculateExtraBedsNeeded({
+                        adults: s.adults,
+                        children: s.children,
+                        adultCapacity: variant.maxOccupancy || variantDef.adult_capacity,
+                        childCapacity: (variant as any).childCapacity ?? variantDef.child_capacity,
+                        maxExtraBeds: (variant as any).maxExtraBeds ?? variantDef.max_extra_beds,
+                      }).valid
+                    );
+                  const canReserve = availability === 'available' && ratioValidation.valid && variantCapOk && roomsNeeded <= 10 && !!offer?.roomIds?.length && roomsAvailable >= roomsNeeded;
                   return (
                     <div key={variant.roomTypeId} className={`border rounded-xl p-3 space-y-2 ${chosenOption?.roomTypeId === variant.roomTypeId ? 'border-[#C85A32] ring-1 ring-[#C85A32]' : 'border-[#E8DFD1]'} ${!checkInDate || !checkOutDate ? 'opacity-70' : ''}`}>
                       <div className="flex items-start justify-between gap-2">
@@ -702,11 +906,11 @@ export const RoomDetailPage: React.FC<RoomDetailPageProps> = ({
                           <span className="inline-block mt-1 text-[10px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">Hủy trước nhận phòng · hoàn 50% (duyệt)</span>
                         </div>
                         <div className="text-right">
-                          {availability === 'checking' ? <span className="block text-xs font-semibold text-stone-500">Đang kiểm tra tồn phòng…</span> : availability === 'error' ? <span className="block text-xs font-semibold text-amber-700">Chưa tải được tồn phòng</span> : offer && checkInDate && checkOutDate ? (<><span className="block text-lg font-serif font-bold text-[#C85A32]">{(offer.totalPrice * roomsNeeded + (extraMattress ? EXTRA_BED_PRICE_PER_NIGHT * offer.nights * roomsNeeded : 0)).toLocaleString('vi-VN')}đ</span><span className="block text-[10px] text-[#795341]">{roomsNeeded} phòng · {offer.nights} đêm</span></>) : (<span className="block text-xs font-semibold text-stone-500">Chọn ngày để xem giá</span>)}
+                          {availability === 'checking' ? <span className="block text-xs font-semibold text-stone-500">Đang kiểm tra tồn phòng…</span> : availability === 'error' ? <span className="block text-xs font-semibold text-amber-700">Chưa tải được tồn phòng</span> : offer && checkInDate && checkOutDate ? (<><span className="block text-lg font-serif font-bold text-[#C85A32]">{(offer.totalPrice * roomsNeeded + stayPricing.extraBedTotal + stayPricing.childSurchargeTotal).toLocaleString('vi-VN')}đ</span><span className="block text-[10px] text-[#795341]">{roomsNeeded} phòng · {offer.nights} đêm</span></>) : (<span className="block text-xs font-semibold text-stone-500">Chọn ngày để xem giá</span>)}
                         </div>
                       </div>
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[11px] text-[#B4532A] font-semibold">{availability === 'checking' ? 'Đang kiểm tra tồn phòng…' : availability === 'error' ? <span className="text-amber-700 font-normal">Không tải được tồn phòng</span> : offer && canReserve ? `Cần ${roomsNeeded} phòng · còn ${roomsAvailable} phòng` : <span className="text-red-500 font-normal">Không đủ phòng trống</span>}</span>
+                        <span className="text-[11px] text-[#B4532A] font-semibold">{availability === 'checking' ? 'Đang kiểm tra tồn phòng…' : availability === 'error' ? <span className="text-amber-700 font-normal">Không tải được tồn phòng</span> : !variantCapOk ? <span className="text-red-600 font-semibold">Vượt quá sức chứa của {roomsNeeded} phòng</span> : offer && canReserve ? `Cần ${roomsNeeded} phòng · còn ${roomsAvailable} phòng` : <span className="text-red-500 font-normal">Không đủ phòng trống</span>}</span>
                         <button type="button" disabled={!canReserve} onClick={() => { setSelectedOptionKey(String(variant.roomTypeId)); handleProceedSingleRoom(offer); }} className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors ${canReserve ? 'bg-[#C85A32] text-white hover:bg-[#A8481F] cursor-pointer' : 'bg-stone-200 text-stone-400 cursor-not-allowed'}`}>Đặt {roomsNeeded} phòng</button>
                       </div>
                     </div>
@@ -714,15 +918,35 @@ export const RoomDetailPage: React.FC<RoomDetailPageProps> = ({
                 })}
               </div>
 
-              <label className="flex items-center gap-2 text-sm border-t pt-3">
-                <input type="checkbox" checked={extraMattress} onChange={e => setExtraMattress(e.target.checked)} />
-                <span>Nệm phụ <span className="text-[#795341]">(+{EXTRA_BED_PRICE_PER_NIGHT.toLocaleString('vi-VN')}đ/đêm/phòng)</span></span>
-              </label>
+              {/* Nệm phụ tự động (không cho khách tự tick) */}
+              <div className="border-t pt-3 space-y-1.5">
+                <label className="flex items-center gap-2 text-xs text-[#3E2C23] opacity-90 cursor-not-allowed">
+                  <input type="checkbox" checked={stayPricing.extraBedsNeeded > 0} disabled readOnly />
+                  <span>
+                    Nệm phụ tự động{' '}
+                    <span className="text-[#795341]">(+{activeExtraBedPrice.toLocaleString('vi-VN')}đ/đêm)</span>
+                  </span>
+                </label>
+                {stayPricing.extraBedsNeeded > 0 && (
+                  <p className="text-[11px] bg-[#FFF4E8] border border-[#E8C9A8] text-[#8A5A2B] rounded-lg px-2.5 py-1.5">
+                    Đã tự thêm <strong>{stayPricing.extraBedsNeeded} nệm phụ</strong> (+{activeExtraBedPrice.toLocaleString('vi-VN')}đ/đêm) vì vượt sức chứa gốc của phòng. Muốn bỏ nệm thì giảm số người.
+                  </p>
+                )}
+              </div>
+
+              {/* Hóa đơn từng dòng */}
               {chosenOption && checkInDate && checkOutDate && displayedVariants.length > 0 && (
-                <div className="space-y-1 rounded-xl border border-[#E8DFD1] bg-[#FAF7F2] px-3 py-2.5">
-                  {extraMattress && <div className="flex items-center justify-between gap-3 text-xs text-[#795341]"><span>Phụ thu nệm phụ ({EXTRA_BED_PRICE_PER_NIGHT.toLocaleString('vi-VN')}đ × {selectedRoomCount} phòng × {chosenOption.nights} đêm)</span><strong>+{servicesTotal.toLocaleString('vi-VN')}đ</strong></div>}
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="text-xs font-semibold text-[#5C534B]">Tổng tiền · {selectedRoomCount} phòng · {chosenOption.nights} đêm</span>
+                <div className="space-y-1.5 rounded-xl border border-[#E8DFD1] bg-[#FAF7F2] px-3 py-2.5">
+                  {stayPricing.invoiceLines.map((line) => (
+                    <div key={line.key} className="flex items-center justify-between gap-3 text-xs text-[#5C534B]">
+                      <span>{line.label}</span>
+                      <span className={line.amount === 0 ? 'font-semibold text-emerald-700' : 'font-mono font-semibold text-[#3E2C23]'}>
+                        {line.amount === 0 ? 'Miễn phí' : `${line.amount.toLocaleString('vi-VN')}đ`}
+                      </span>
+                    </div>
+                  ))}
+                  <div className="flex items-center justify-between gap-3 pt-1.5 border-t border-dashed border-[#E8DFD1]">
+                    <span className="text-xs font-semibold text-[#5C534B]">Tổng cộng · {selectedRoomCount} phòng · {chosenOption.nights} đêm</span>
                     <strong className="text-base font-serif text-[#C85A32]">{totalPrice.toLocaleString('vi-VN')}đ</strong>
                   </div>
                 </div>

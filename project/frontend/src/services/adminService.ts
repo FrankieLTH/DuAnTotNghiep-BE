@@ -9,6 +9,8 @@ import {
   buildBatchPlan,
   suggestFloor,
   normalizeRoomNumber,
+  calculateAgeAtCheckIn,
+  validateGuestDocumentsUnique,
 } from '@shared/index';
 
 export type { DateView, DateSub };
@@ -215,6 +217,10 @@ export interface RoomTypeItem {
   apartment_name: string;
   base_price: number;
   max_occupancy: number;
+  child_capacity?: number;
+  max_extra_beds?: number;
+  extra_bed_price?: number;
+  child_surcharge?: number;
   description?: string;
   bed_config?: string;
   area?: number;
@@ -978,6 +984,7 @@ export const adminApi = {
       new_room_id?: number | null;
       new_room_number?: string | null;
       new_base_price?: number;
+      rooms?: Array<{ booking_room_id?: number; room_type_id: number; room_id?: number | null }>;
       new_check_in?: string;
       new_check_out?: string;
       added_services: Array<{ service_id: string; service_name: string; unit: string; price: number; quantity: number; amount: number }>;
@@ -1297,6 +1304,10 @@ export const adminApi = {
         apartment_name: apt?.name || `Chi nhánh #${data.apartment_id}`,
         base_price: Number(data.base_price || 0),
         max_occupancy: Number(data.max_occupancy || 2),
+        child_capacity: Number(data.child_capacity ?? 1),
+        max_extra_beds: Number(data.max_extra_beds ?? 1),
+        extra_bed_price: Number(data.extra_bed_price ?? 200000),
+        child_surcharge: Number(data.child_surcharge ?? 150000),
         description: data.description || '',
         bed_config: data.bed_config || '1 giường đôi',
         area: Number(data.area || 30),
@@ -2126,7 +2137,7 @@ export const adminApi = {
     return list as any;
   },
 
-  getDateCounts: async (apartmentId?: number, role: StaffRole = 'admin'): Promise<{ today: number; upcoming: number }> => {
+  getDateCounts: async (apartmentId?: number, role: StaffRole = 'admin'): Promise<{ today: number; checkin_today?: number; checkout_today?: number; upcoming: number }> => {
     try {
       const q = apartmentId ? `?apartment_id=${apartmentId}` : '';
       const res = await api.get(`/admin/bookings/date-counts${q}`, getHeaders(role));
@@ -2193,6 +2204,22 @@ export const adminApi = {
         max_occupancy: rt?.max_occupancy || 2,
       };
     }
+  },
+
+  previewBookingVoucher: async (code: string, orderValue: number, role: StaffRole) => {
+    const res = await api.post(
+      '/admin/bookings/voucher-preview',
+      { code, order_value: orderValue },
+      getHeaders(role),
+    );
+    return res.data as {
+      voucher_id: number;
+      code: string;
+      title: string;
+      discount_amount: number;
+      final_price: number;
+      order_value: number;
+    };
   },
 
   manualHoldBooking: async (body: any, role: StaffRole) => {
@@ -2335,6 +2362,19 @@ export const adminApi = {
     }
   },
 
+  updateBookingGuests: async (id: number, guests: any[], role: StaffRole) => {
+    try {
+      const res = await api.put(`/admin/bookings/${id}/guests`, { guests }, getHeaders(role));
+      return res.data;
+    } catch (error: any) {
+      if (error?.response) {
+        const message = error.response.data?.message;
+        throw new Error(Array.isArray(message) ? message.join(', ') : message || 'Không thể cập nhật danh sách khách.');
+      }
+      throw error;
+    }
+  },
+
   editBooking: async (id: number, body: any, role: StaffRole) => {
     try {
       const res = await api.put(`/admin/bookings/${id}`, body, getHeaders(role));
@@ -2416,14 +2456,58 @@ export const adminApi = {
     }
   },
 
+  toggleGuestBirthCert: async (bookingId: number, guestId: number, verified: boolean, role: StaffRole) => {
+    try {
+      const res = await api.put(
+        `/admin/bookings/${bookingId}/guests/${guestId}/birth-cert`,
+        { verified },
+        getHeaders(role),
+      );
+      return res.data;
+    } catch (error: any) {
+      if (error?.response) {
+        const message = error.response.data?.message;
+        throw new Error(Array.isArray(message) ? message.join(', ') : message || 'Không thể cập nhật trạng thái giấy khai sinh.');
+      }
+      return { success: true, guest_id: guestId, birth_cert_verified: verified };
+    }
+  },
+
   checkInBooking: async (id: number, role: StaffRole) => {
     try {
       const res = await api.post(`/admin/bookings/${id}/check-in`, {}, getHeaders(role));
       return res.data;
-    } catch {
+    } catch (error: any) {
+      if (error?.response) {
+        const data = error.response.data || {};
+        const err: any = new Error(Array.isArray(data.message) ? data.message.join(', ') : data.message || 'Không thể Check-in.');
+        err.guest_errors = data.guest_errors || [];
+        err.response = error.response;
+        throw err;
+      }
       const list = getSimBookings();
       const idx = list.findIndex(b => b.id === id);
       if (idx !== -1) {
+        const guests: any[] = (list[idx] as any).guests || [];
+        const guestErrors: Array<{ guest_id: number; index: number; name: string; message: string }> = [];
+        const docInputs: Array<{ index: number; name: string; docNumber?: string | null; age?: number | null }> = [];
+        guests.forEach((g, gi) => {
+          const name = String(g.full_name || '').trim() || `Khách #${gi + 1}`;
+          const age = g.age_at_checkin ?? calculateAgeAtCheckIn(g.date_of_birth, list[idx].booked_start_time);
+          if (!String(g.full_name || '').trim()) guestErrors.push({ guest_id: g.id || gi, index: gi + 1, name, message: `${name}: Thiếu họ tên.` });
+          if (!g.date_of_birth) guestErrors.push({ guest_id: g.id || gi, index: gi + 1, name, message: `${name}: Thiếu ngày sinh.` });
+          if (!(age !== null && age < 15 && g.birth_cert_verified)) {
+            docInputs.push({ index: gi, name, docNumber: g.doc_number, age });
+          }
+        });
+        for (const de of validateGuestDocumentsUnique(docInputs, true)) {
+          guestErrors.push({ guest_id: guests[de.index]?.id || de.index, index: de.index + 1, name: `Khách #${de.index + 1}`, message: de.message });
+        }
+        if (guestErrors.length > 0) {
+          const err: any = new Error(guestErrors.map(e => e.message).join(' | '));
+          err.guest_errors = guestErrors;
+          throw err;
+        }
         list[idx].booking_status = 'checked_in';
         list[idx].check_in_actual = new Date().toISOString();
         // Phòng → occupied
@@ -2441,11 +2525,19 @@ export const adminApi = {
     }
   },
 
-  checkOutBooking: async (id: number, role: StaffRole) => {
+  checkOutBooking: async (
+    id: number,
+    role: StaffRole,
+    payload?: { compensation_amount?: number; compensation_reason?: string; payment_method?: 'counter_cash' | 'bank_transfer' | 'wallet' },
+  ) => {
     try {
-      const res = await api.post(`/admin/bookings/${id}/check-out`, {}, getHeaders(role));
+      const res = await api.post(`/admin/bookings/${id}/check-out`, payload || {}, getHeaders(role));
       return res.data;
-    } catch {
+    } catch (error: any) {
+      if (error?.response) {
+        const message = error.response.data?.message;
+        throw new Error(Array.isArray(message) ? message.join(', ') : message || 'Không thể thực hiện check-out.');
+      }
       const list = getSimBookings();
       const idx = list.findIndex(b => b.id === id);
       if (idx !== -1) {
@@ -2714,6 +2806,26 @@ export const adminApi = {
 
   saveService: async (data: any, role: StaffRole) => {
     const res = await api.post('/admin/catalog/services', data, getHeaders(role));
+    return res.data;
+  },
+
+  getReviews: async (params: { apartment_id?: number; rating?: number; search?: string; include_hidden?: boolean }, role: StaffRole) => {
+    const q = new URLSearchParams();
+    if (params.apartment_id && params.apartment_id > 0) q.set('apartment_id', String(params.apartment_id));
+    if (params.rating && params.rating > 0) q.set('rating', String(params.rating));
+    if (params.search?.trim()) q.set('search', params.search.trim());
+    if (params.include_hidden) q.set('include_hidden', 'true');
+    const res = await api.get(`/admin/reviews?${q.toString()}`, getHeaders(role));
+    return res.data;
+  },
+
+  replyReview: async (id: number, staffReply: string, role: StaffRole) => {
+    const res = await api.put(`/admin/reviews/${id}/reply`, { staff_reply: staffReply }, getHeaders(role));
+    return res.data;
+  },
+
+  toggleReviewVisibility: async (id: number, isHidden: boolean, role: StaffRole) => {
+    const res = await api.put(`/admin/reviews/${id}/visibility`, { is_hidden: isHidden }, getHeaders(role));
     return res.data;
   },
 

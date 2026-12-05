@@ -100,14 +100,14 @@ export class CustomerManagementService {
       if (data.type !== 'refund' && (!active || booking.booked_end_time <= new Date())) {
         throw new BadRequestException('Booking không còn được gửi yêu cầu thay đổi.');
       }
-      if (data.type === 'cancel' && (booking.booking_status === 'checked_in' || booking.booked_start_time <= new Date())) {
-        throw new BadRequestException('Đã đến thời gian lưu trú. Vui lòng liên hệ lễ tân để xử lý.');
+      if (data.type === 'cancel' && booking.booking_status === 'checked_in') {
+        throw new BadRequestException('Đơn đã nhận phòng. Vui lòng liên hệ lễ tân để xử lý.');
       }
       if (['extend', 'change_room'].includes(data.type) && !['confirmed', 'checked_in'].includes(booking.booking_status)) {
         throw new BadRequestException('Chỉ booking đã xác nhận hoặc đang lưu trú mới được yêu cầu đổi phòng/gia hạn.');
       }
       if (data.type === 'refund') {
-        if (!['confirmed', 'cancelled'].includes(booking.booking_status) || booking.booked_start_time <= new Date()) throw new BadRequestException('Yêu cầu hoàn tiền chỉ áp dụng cho đơn đã thanh toán trước ngày nhận phòng.');
+        if (!['confirmed', 'cancelled'].includes(booking.booking_status)) throw new BadRequestException('Yêu cầu hoàn tiền chỉ áp dụng cho đơn đã thanh toán hoặc đã hủy trước khi nhận phòng.');
         const transactions = await manager.getRepository(Transaction).findBy({ booking_id: bookingId });
         const payments = await manager.getRepository(Payment).findBy({ booking_id: bookingId, payment_status: 'paid' });
         const refunds = await manager.getRepository(Refund).findBy({ booking_id: bookingId });

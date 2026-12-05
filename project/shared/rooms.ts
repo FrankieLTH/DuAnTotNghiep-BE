@@ -75,11 +75,20 @@ export interface AggregatedFeature {
 }
 
 // ============================================================================
-// 1. normalizeRoomNumber – trim + viết hoa
+// 1. normalizeRoomNumber – trim + bỏ khoảng trắng + viết hoa
 // ============================================================================
 
 export function normalizeRoomNumber(s: string): string {
-  return s.trim().toUpperCase();
+  return String(s || '').trim().replace(/\s+/g, '').toUpperCase();
+}
+
+/**
+ * Chuẩn hóa số phòng về khóa so khớp trùng lặp (VD: "P102", "p 102", "102" -> "102").
+ */
+export function roomNumberCanonicalKey(s: string): string {
+  const norm = normalizeRoomNumber(s);
+  const m = norm.match(/^[A-Z]+(\d+)$/);
+  return m ? m[1] : norm;
 }
 
 // ============================================================================

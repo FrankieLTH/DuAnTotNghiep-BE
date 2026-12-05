@@ -9,6 +9,8 @@ import {
   BookingGuestSlot,
 } from '../services/dataService';
 import { suggestRoomTypes, SuggestedRoomType } from '../../../shared/helpers/roomSuggestion';
+import { guestOccupancy } from '@shared/helpers/clientBooking';
+import { calculateChildSurcharges, getSuggestedCapacityDefaults } from '@shared/occupancy';
 import { RoomBasketList } from '../components/room-list/RoomBasketList';
 import type { Basket } from '@shared/index';
 
@@ -82,10 +84,8 @@ export const SearchResultPage: React.FC<SearchResultPageProps> = ({
   // Tổng số người trong đoàn (người lớn + trẻ em)
   const totalPeople = (currentParams.adults || 1) + (currentParams.children || 0);
 
-  // Quy tắc mới cho trẻ em:
-  // - Dưới 10 tuổi: Không cần CCCD & Không tính 1 khách vào sức chứa
-  // - 10 đến 15 tuổi: Cần CCCD & Không tính 1 khách vào sức chứa
-  // - Trên 15 tuổi: Cần CCCD & Tính là 1 khách vào sức chứa
+  // Quy tắc tính sức chứa & phụ thu:
+  // - Người lớn (>=15t) tính 1 suất; trẻ 10-14t tính vào sức chứa + phụ thu 50%; trẻ <10t miễn phí tối đa 1 bé/NL.
   const childrenAges = currentParams.childrenAges || [];
   let childrenOver15Count = 0;
   let children10To15Count = 0;
@@ -93,7 +93,7 @@ export const SearchResultPage: React.FC<SearchResultPageProps> = ({
 
   for (let i = 0; i < (currentParams.children || 0); i++) {
     const age = childrenAges[i] !== undefined ? childrenAges[i] : 8;
-    if (age > 15) {
+    if (age >= 15) {
       childrenOver15Count++;
     } else if (age >= 10) {
       children10To15Count++;
@@ -102,8 +102,13 @@ export const SearchResultPage: React.FC<SearchResultPageProps> = ({
     }
   }
 
-  // Số khách tính vào sức chứa phòng: chỉ người lớn và trẻ em trên 15 tuổi
-  const countableGuests = (currentParams.adults || 1) + childrenOver15Count;
+  const occupancyInfo = guestOccupancy(
+    currentParams.adults || 1,
+    Array.from({ length: currentParams.children || 0 }, (_, i) => childrenAges[i] !== undefined ? childrenAges[i] : 8),
+    currentParams.children || 0
+  );
+  // Số khách tính vào sức chứa phòng gồm người lớn + trẻ từ 10t trở lên (và trẻ <10t vượt định mức miễn phí)
+  const countableGuests = occupancyInfo.capacityGuests + childrenOver15Count;
   const totalGuests = countableGuests; // Giữ biến tương thích
 
   // State lưu số lượng phòng được chọn: { [roomId]: count }
@@ -671,6 +676,20 @@ export const SearchResultPage: React.FC<SearchResultPageProps> = ({
       slotIdx++;
     }
 
+    const extraBedFee = Number(basket.extraMattressTotal || selectedItems.reduce((s, it) => s + Number(it.extraMattressFee || 0), 0));
+    const childAgesList = Array.from({ length: currentParams.children || 0 }, (_, i) =>
+      currentParams.childrenAges?.[i] !== undefined ? currentParams.childrenAges[i] : 8
+    );
+    const primarySurchargeRate = getSuggestedCapacityDefaults(firstItem.roomTypeName || '').child_surcharge;
+    const childSurchargeFee = calculateChildSurcharges({
+      adults: currentParams.adults || 1,
+      childAges: childAgesList,
+      childSurchargePerNight: primarySurchargeRate,
+      nights: calculatedNights,
+    }).totalChildSurcharge;
+    const roomSubtotal = Math.max(0, basket.totalPrice - extraBedFee);
+    const finalTotal = roomSubtotal + extraBedFee + childSurchargeFee;
+
     const draft: BookingDraft = {
       id: `draft_${Date.now()}`,
       booking_code: `BK-2026-${Math.floor(1000 + Math.random() * 9000)}`,
@@ -683,15 +702,15 @@ export const SearchResultPage: React.FC<SearchResultPageProps> = ({
       num_rooms: basket.totalRooms,
       booking_rooms: selectedBookingRooms,
       total_capacity: basket.totalCapacity,
-      has_extra_bed: !!basket.extraMattressTotal,
-      extra_bed_fee: basket.extraMattressTotal || 0,
+      has_extra_bed: extraBedFee > 0,
+      extra_bed_fee: extraBedFee,
       stay_type: (currentParams.stayType || 'fullday') as BookingDraft['stay_type'],
       check_in_date: currentParams.checkIn,
       check_out_date: currentParams.checkOut,
       nights: calculatedNights,
       num_adults: currentParams.adults,
       num_children: currentParams.children,
-      children_ages: currentParams.childrenAges,
+      children_ages: childAgesList,
       price_breakdown: [
         {
           date: currentParams.checkIn,
@@ -702,11 +721,11 @@ export const SearchResultPage: React.FC<SearchResultPageProps> = ({
           finalPricePerRoom: firstItem.basePrice || Math.round(firstItem.unitPrice / calculatedNights),
         },
       ],
-      room_subtotal: basket.totalPrice - (basket.extraMattressTotal || 0),
-      extra_fee_total: basket.extraMattressTotal || 0,
+      room_subtotal: roomSubtotal,
+      extra_fee_total: extraBedFee + childSurchargeFee,
       service_total: 0,
       discount_amount: basket.discountAmount || 0,
-      total_price: basket.totalPrice,
+      total_price: finalTotal,
       hold_expires_at: Date.now() + 30 * 60 * 1000,
       status: 'pending_info',
       booker: {

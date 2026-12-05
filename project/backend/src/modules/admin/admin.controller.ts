@@ -469,7 +469,7 @@ export class AdminController {
     @Query('limit') limit?: number,
     @Query('sort_by') sortBy?: string,
     @Query('sort_order') sortOrder?: 'ASC' | 'DESC',
-    @Query('dateView') dateView?: 'all' | 'today' | 'upcoming',
+    @Query('dateView') dateView?: 'all' | 'today' | 'checkin_today' | 'checkout_today' | 'upcoming',
     @Query('dateSub') dateSub?: any,
     @Query('from') from?: string,
     @Query('to') to?: string,
@@ -531,6 +531,12 @@ export class AdminController {
       children: Number(body.children || 0),
       booking_type: body.booking_type,
     });
+  }
+
+  @Post('bookings/voucher-preview')
+  @RequirePermissions(Permission.BOOKINGS_VIEW)
+  async previewBookingVoucher(@Body() body: { code: string; order_value: number }) {
+    return this.bookingService.previewWalkInVoucher(body?.code, Number(body?.order_value || 0));
   }
 
   @Post('bookings/manual-hold')
@@ -613,6 +619,22 @@ export class AdminController {
       full_name: staff?.actor || 'Staff',
     };
     return this.bookingService.fillGuestInfo(id, guests || [], staffInfo);
+  }
+
+  @Put('bookings/:id/guests')
+  @RequirePermissions(Permission.BOOKINGS_VIEW)
+  async updateBookingGuests(
+    @Param('id', ParseIntPipe) id: number,
+    @Body('guests') guests: any[],
+    @CurrentStaff() staff: StaffContext,
+  ) {
+    const staffInfo = {
+      id: staff?.staffId || 1,
+      role: (staff?.role || 'admin') as any,
+      apartment_id: staff?.apartmentId ?? null,
+      full_name: staff?.actor || 'Staff',
+    };
+    return this.bookingService.updateBookingGuests(id, guests || [], staffInfo);
   }
 
   @Put('bookings/:id')
@@ -710,6 +732,23 @@ export class AdminController {
     return this.bookingService.extendHold(id, staffInfo);
   }
 
+  @Put('bookings/:id/guests/:guestId/birth-cert')
+  @RequirePermissions(Permission.BOOKINGS_VIEW)
+  async toggleGuestBirthCert(
+    @Param('id', ParseIntPipe) id: number,
+    @Param('guestId', ParseIntPipe) guestId: number,
+    @Body() body: { verified: boolean },
+    @CurrentStaff() staff: StaffContext,
+  ) {
+    const staffInfo = {
+      id: staff?.staffId || 1,
+      role: (staff?.role || 'admin') as any,
+      apartment_id: staff?.apartmentId ?? null,
+      full_name: staff?.actor || 'Staff',
+    };
+    return this.bookingService.toggleGuestBirthCert(id, guestId, Boolean(body?.verified), staffInfo);
+  }
+
   @Post('bookings/:id/check-in')
   @RequirePermissions(Permission.BOOKINGS_VIEW)
   async checkIn(@Param('id', ParseIntPipe) id: number, @CurrentStaff() staff: StaffContext) {
@@ -724,14 +763,18 @@ export class AdminController {
 
   @Post('bookings/:id/check-out')
   @RequirePermissions(Permission.BOOKINGS_VIEW)
-  async checkOut(@Param('id', ParseIntPipe) id: number, @CurrentStaff() staff: StaffContext) {
+  async checkOut(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: { compensation_amount?: number; compensation_reason?: string; payment_method?: 'counter_cash' | 'bank_transfer' | 'wallet' },
+    @CurrentStaff() staff: StaffContext,
+  ) {
     const staffInfo = {
       id: staff?.staffId || 1,
       role: (staff?.role || 'admin') as any,
       apartment_id: staff?.apartmentId ?? null,
       full_name: staff?.actor || 'Staff',
     };
-    return this.bookingService.checkOut(id, staffInfo);
+    return this.bookingService.checkOut(id, staffInfo, body);
   }
 
   @Post('bookings/expire-overdue-holds')
@@ -1120,6 +1163,44 @@ export class AdminController {
     const role: StaffRole = req.staffRole || 'admin';
     const actor: string = req.staffActor || 'admin_user';
     return this.catalogStaffService.updateStaffRoleOrBlock(id, body, role, actor);
+  }
+
+  @Get('reviews')
+  @RequirePermissions(Permission.BOOKINGS_VIEW)
+  async getReviews(
+    @Query('apartment_id') apartmentId?: number,
+    @Query('rating') rating?: number,
+    @Query('search') search?: string,
+    @Query('include_hidden') includeHidden?: string,
+    @CurrentStaff() staff?: StaffContext,
+  ) {
+    const scopedApt = staff?.role === 'manager' ? (staff.apartmentId || 1) : (apartmentId ? Number(apartmentId) : undefined);
+    return this.catalogStaffService.getReviews({
+      apartment_id: scopedApt,
+      rating: rating ? Number(rating) : undefined,
+      search,
+      include_hidden: includeHidden === 'true' || includeHidden === '1',
+    });
+  }
+
+  @Put('reviews/:id/reply')
+  @RequirePermissions(Permission.BOOKINGS_VIEW)
+  async replyReview(
+    @Param('id', ParseIntPipe) id: number,
+    @Body('staff_reply') staffReply: string,
+    @CurrentStaff() staff: StaffContext,
+  ) {
+    return this.catalogStaffService.replyReview(id, staffReply, staff?.staffId || 1, staff?.actor || 'Staff');
+  }
+
+  @Put('reviews/:id/visibility')
+  @RequirePermissions(Permission.BOOKINGS_VIEW)
+  async toggleReviewVisibility(
+    @Param('id', ParseIntPipe) id: number,
+    @Body('is_hidden') isHidden: boolean,
+    @CurrentStaff() staff: StaffContext,
+  ) {
+    return this.catalogStaffService.toggleReviewVisibility(id, Boolean(isHidden), staff?.actor || 'Staff');
   }
 
   @Get('audit-logs')

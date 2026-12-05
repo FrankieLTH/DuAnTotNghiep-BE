@@ -36,6 +36,7 @@ import {
   suggestFloor,
   computeRoomDisplayStatus,
   normalizeRoomNumber,
+  roomNumberCanonicalKey,
 } from '@shared/index';
 
 import { BatchCreateModal } from './rooms/BatchCreateModal';
@@ -54,6 +55,10 @@ const emptyRoomTypeForm = {
   apartment_id: 0,
   base_price: 600000,
   max_occupancy: 2,
+  child_capacity: 1,
+  max_extra_beds: 1,
+  extra_bed_price: 200000,
+  child_surcharge: 150000,
   description: '',
   bed_config: '1 giường đôi',
   area: 30,
@@ -259,9 +264,52 @@ export const RoomsScreen: React.FC<RoomsScreenProps> = ({
     });
   };
 
+  const getNextSuggestedRoomNumber = useCallback(
+    (apartmentId: number): string => {
+      const branchRooms = rooms.filter((r) => Number(r.apartment_id) === Number(apartmentId));
+      const usedKeys = new Set(branchRooms.map((r) => roomNumberCanonicalKey(r.room_number)));
+      const numericRooms = branchRooms
+        .map((r) => ({
+          id: Number(r.room_id || 0),
+          num: parseInt(roomNumberCanonicalKey(r.room_number), 10),
+        }))
+        .filter((x) => !Number.isNaN(x.num) && x.num > 0);
+
+      if (numericRooms.length === 0) return '101';
+      numericRooms.sort((a, b) => b.id - a.id || b.num - a.num);
+      let candidate = numericRooms[0].num + 1;
+      while (usedKeys.has(String(candidate))) {
+        candidate += 1;
+      }
+      return String(candidate);
+    },
+    [rooms]
+  );
+
+  const duplicateRoomMatch = useMemo(() => {
+    const raw = roomForm.room_number.trim();
+    if (!raw || !roomForm.apartment_id) return null;
+    const targetKey = roomNumberCanonicalKey(raw);
+    return (
+      rooms.find(
+        (r) =>
+          Number(r.apartment_id) === Number(roomForm.apartment_id) &&
+          Number(r.room_id) !== Number(roomForm.id || 0) &&
+          roomNumberCanonicalKey(r.room_number) === targetKey
+      ) || null
+    );
+  }, [roomForm.room_number, roomForm.apartment_id, roomForm.id, rooms]);
+
   const handleSaveRoom = async () => {
     if (!roomForm.room_number.trim()) {
       onShowToast('Vui lòng nhập số phòng.', 'error');
+      return;
+    }
+    if (duplicateRoomMatch) {
+      onShowToast(
+        `Số phòng "${normalizeRoomNumber(roomForm.room_number)}" bị trùng với phòng "${duplicateRoomMatch.room_number}" đã có tại chi nhánh này.`,
+        'error'
+      );
       return;
     }
     if (!roomForm.room_type_id) {
@@ -551,10 +599,13 @@ export const RoomsScreen: React.FC<RoomsScreenProps> = ({
                   setIsNewRoom(true);
                   const bId = effectiveBranchId > 0 ? effectiveBranchId : branches[0]?.id || 1;
                   const avTypes = roomTypes.filter((rt) => rt.apartment_id === bId);
+                  const suggested = getNextSuggestedRoomNumber(bId);
                   setRoomForm({
                     ...emptyRoomForm,
                     apartment_id: bId,
                     room_type_id: avTypes[0]?.id || 0,
+                    room_number: suggested,
+                    floor: suggestFloor(suggested) ?? 1,
                     feature_ids: [],
                   });
                   setShowRoomDrawer(true);
@@ -574,7 +625,8 @@ export const RoomsScreen: React.FC<RoomsScreenProps> = ({
             <tr>
               <th className="py-3 px-3.5">Tên loại phòng</th>
               <th className="py-3 px-3.5">Chi nhánh</th>
-              <th className="py-3 px-3.5">Sức chứa</th>
+              <th className="py-3 px-3.5">Người lớn (từ 15t)</th>
+              <th className="py-3 px-3.5">Trẻ em tối đa</th>
               <th className="py-3 px-3.5">Cấu hình giường</th>
               <th className="py-3 px-3.5 text-center">Số phòng</th>
               <th className="py-3 px-3.5 text-right">Giá / đêm</th>
@@ -584,13 +636,13 @@ export const RoomsScreen: React.FC<RoomsScreenProps> = ({
           <tbody>
             {rtLoading ? (
               <tr>
-                <td colSpan={7} className="py-10 text-center text-xs text-[#78716C]">
+                <td colSpan={8} className="py-10 text-center text-xs text-[#78716C]">
                   Đang tải...
                 </td>
               </tr>
             ) : filteredRoomTypes.length === 0 ? (
               <tr>
-                <td colSpan={7} className="py-10 text-center text-xs text-[#78716C]">
+                <td colSpan={8} className="py-10 text-center text-xs text-[#78716C]">
                   Không có loại phòng nào phù hợp với chi nhánh đã chọn.
                 </td>
               </tr>
@@ -608,7 +660,11 @@ export const RoomsScreen: React.FC<RoomsScreenProps> = ({
                   <td className="py-2.5 px-3.5 text-xs text-[#78716C]">{rt.apartment_name}</td>
                   <td className="py-2.5 px-3.5 text-xs">
                     <span className="font-bold text-[#1C1917]">{rt.max_occupancy}</span>
-                    <span className="text-[#78716C]"> suất (&gt;15t)</span>
+                    <span className="text-[#78716C]"> người</span>
+                  </td>
+                  <td className="py-2.5 px-3.5 text-xs">
+                    <span className="font-bold text-[#1C1917]">{rt.child_capacity ?? 1}</span>
+                    <span className="text-[#78716C]"> trẻ</span>
                   </td>
                   <td className="py-2.5 px-3.5 text-xs text-[#78716C]">{rt.bed_config || '—'}</td>
                   <td className="py-2.5 px-3.5 text-center font-mono font-bold text-xs text-[#1C1917]">
@@ -630,6 +686,10 @@ export const RoomsScreen: React.FC<RoomsScreenProps> = ({
                           apartment_id: rt.apartment_id,
                           base_price: rt.base_price,
                           max_occupancy: rt.max_occupancy,
+                          child_capacity: rt.child_capacity ?? 1,
+                          max_extra_beds: rt.max_extra_beds ?? 1,
+                          extra_bed_price: rt.extra_bed_price ?? 200000,
+                          child_surcharge: rt.child_surcharge ?? 150000,
                           description: rt.description || '',
                           bed_config: rt.bed_config || '',
                           area: rt.area || 0,
@@ -1072,11 +1132,48 @@ export const RoomsScreen: React.FC<RoomsScreenProps> = ({
           />
           <div className="grid grid-cols-2 gap-3">
             <Input
-              label="Sức chứa tối đa (suất >15t)"
+              label="Sức chứa người lớn (từ 15t)"
               type="number"
+              min={1}
               value={rtForm.max_occupancy}
               disabled={currentUser.role === 'manager'}
               onChange={(e) => setRtForm({ ...rtForm, max_occupancy: Number(e.target.value) })}
+            />
+            <Input
+              label="Sức chứa trẻ em"
+              type="number"
+              min={0}
+              value={rtForm.child_capacity}
+              disabled={currentUser.role === 'manager'}
+              onChange={(e) => setRtForm({ ...rtForm, child_capacity: Number(e.target.value) })}
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <Input
+              label="Số nệm phụ tối đa"
+              type="number"
+              min={0}
+              value={rtForm.max_extra_beds}
+              disabled={currentUser.role === 'manager'}
+              onChange={(e) => setRtForm({ ...rtForm, max_extra_beds: Number(e.target.value) })}
+            />
+            <Input
+              label="Giá nệm phụ / đêm (đ)"
+              type="number"
+              min={0}
+              value={rtForm.extra_bed_price}
+              disabled={currentUser.role === 'manager'}
+              onChange={(e) => setRtForm({ ...rtForm, extra_bed_price: Number(e.target.value) })}
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <Input
+              label="Phụ thu trẻ em / người / đêm (đ)"
+              type="number"
+              min={0}
+              value={rtForm.child_surcharge}
+              disabled={currentUser.role === 'manager'}
+              onChange={(e) => setRtForm({ ...rtForm, child_surcharge: Number(e.target.value) })}
             />
             <Input
               label="Cấu hình giường"
@@ -1084,6 +1181,23 @@ export const RoomsScreen: React.FC<RoomsScreenProps> = ({
               disabled={currentUser.role === 'manager'}
               onChange={(e) => setRtForm({ ...rtForm, bed_config: e.target.value })}
             />
+          </div>
+
+          {/* Khung xanh tự tính sức chứa tối đa khi dùng hết nệm */}
+          <div className="p-3 bg-[#F0FDF4] border border-[#86EFAC] rounded-[6px] text-[#166534] space-y-1">
+            <div className="font-semibold text-xs">
+              Sức chứa tối đa khi dùng hết {Number(rtForm.max_extra_beds || 0)} nệm phụ:
+            </div>
+            <div className="flex flex-wrap gap-4 text-xs">
+              <span>
+                • Nhiều người lớn nhất:{' '}
+                <strong>{Math.max(1, Number(rtForm.max_occupancy || 0)) + Math.max(0, Number(rtForm.max_extra_beds || 0))}</strong> người
+              </span>
+              <span>
+                • Nhiều trẻ nhất:{' '}
+                <strong>{Math.max(0, Number(rtForm.child_capacity || 0)) + Math.max(0, Number(rtForm.max_extra_beds || 0)) * 2}</strong> trẻ
+              </span>
+            </div>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <Input
@@ -1133,7 +1247,7 @@ export const RoomsScreen: React.FC<RoomsScreenProps> = ({
               variant="primary"
               size="md"
               onClick={handleSaveRoom}
-              disabled={roomSaving}
+              disabled={roomSaving || Boolean(duplicateRoomMatch)}
             >
               {roomSaving ? 'Đang lưu...' : 'Lưu phòng'}
             </Button>
@@ -1153,10 +1267,13 @@ export const RoomsScreen: React.FC<RoomsScreenProps> = ({
                 onChange={(e) => {
                   const bId = Number(e.target.value);
                   const avTypes = roomTypes.filter((rt) => rt.apartment_id === bId);
+                  const suggested = getNextSuggestedRoomNumber(bId);
                   setRoomForm({
                     ...roomForm,
                     apartment_id: bId,
                     room_type_id: avTypes[0]?.id || 0,
+                    room_number: suggested,
+                    floor: suggestFloor(suggested) ?? 1,
                   });
                 }}
               >
@@ -1229,8 +1346,25 @@ export const RoomsScreen: React.FC<RoomsScreenProps> = ({
                 label="Số phòng (mã phòng) *"
                 value={roomForm.room_number}
                 onChange={(e) => handleRoomNumberChange(e.target.value)}
-                placeholder="VD: 203, P102"
+                placeholder="VD: 101, 203"
               />
+              {isNewRoom && roomForm.apartment_id > 0 && (() => {
+                const suggested = getNextSuggestedRoomNumber(roomForm.apartment_id);
+                return (
+                  <button
+                    type="button"
+                    onClick={() => handleRoomNumberChange(suggested)}
+                    className="mt-1 text-[11px] text-[#B4532A] hover:underline font-medium cursor-pointer"
+                  >
+                    💡 Đề xuất số phòng mới nhất +1: <span className="font-mono font-bold">{suggested}</span> (Bấm để điền)
+                  </button>
+                );
+              })()}
+              {duplicateRoomMatch && (
+                <span className="text-[11px] text-[#DC2626] font-medium block mt-1">
+                  ⚠️ Số phòng bị trùng với phòng "{duplicateRoomMatch.room_number}" đã có tại chi nhánh này.
+                </span>
+              )}
             </div>
             <div>
               <Input

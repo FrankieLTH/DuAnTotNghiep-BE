@@ -10,6 +10,7 @@ import { AuditLogService } from './audit-log.service';
 import { StaffContext } from '../../common/config/permissions.config';
 import {
   normalizeRoomNumber,
+  roomNumberCanonicalKey,
   suggestFloor,
   buildBatchPlan,
   computeRoomDisplayStatus,
@@ -20,6 +21,10 @@ export interface CreateRoomTypeDto {
   apartment_id: number;
   base_price: number;
   max_occupancy: number;
+  child_capacity?: number;
+  max_extra_beds?: number;
+  extra_bed_price?: number;
+  child_surcharge?: number;
   description?: string;
   bed_config?: string;
   area?: number;
@@ -32,6 +37,10 @@ export interface UpdateRoomTypeDto {
   name?: string;
   base_price?: number;
   max_occupancy?: number;
+  child_capacity?: number;
+  max_extra_beds?: number;
+  extra_bed_price?: number;
+  child_surcharge?: number;
   description?: string;
   bed_config?: string;
   area?: number;
@@ -155,6 +164,10 @@ export class AdminRoomService {
         a.name AS apartment_name,
         rt.base_price,
         rt.max_occupancy,
+        rt.child_capacity,
+        rt.max_extra_beds,
+        rt.extra_bed_price,
+        rt.child_surcharge,
         rt.description,
         rt.bed_config,
         rt.area,
@@ -257,12 +270,16 @@ export class AdminRoomService {
     }
 
     const res = await this.dataSource.query(
-      `INSERT INTO room_types (name, base_price, max_occupancy, apartment_id, description, bed_config, area, is_active, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW())`,
+      `INSERT INTO room_types (name, base_price, max_occupancy, child_capacity, max_extra_beds, extra_bed_price, child_surcharge, apartment_id, description, bed_config, area, is_active, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())`,
       [
         dto.name.trim(),
         Number(dto.base_price || 0),
         Number(dto.max_occupancy || 2),
+        Number(dto.child_capacity ?? 1),
+        Number(dto.max_extra_beds ?? 1),
+        Number(dto.extra_bed_price ?? 200000),
+        Number(dto.child_surcharge ?? 150000),
         dto.apartment_id,
         dto.description || '',
         dto.bed_config || '1 giường đôi',
@@ -319,6 +336,10 @@ export class AdminRoomService {
       name: dto.name !== undefined ? dto.name.trim() : rt.name,
       base_price: dto.base_price !== undefined ? Number(dto.base_price) : rt.base_price,
       max_occupancy: dto.max_occupancy !== undefined ? Number(dto.max_occupancy) : rt.max_occupancy,
+      child_capacity: dto.child_capacity !== undefined ? Number(dto.child_capacity) : Number(rt.child_capacity ?? 1),
+      max_extra_beds: dto.max_extra_beds !== undefined ? Number(dto.max_extra_beds) : Number(rt.max_extra_beds ?? 1),
+      extra_bed_price: dto.extra_bed_price !== undefined ? Number(dto.extra_bed_price) : Number(rt.extra_bed_price ?? 200000),
+      child_surcharge: dto.child_surcharge !== undefined ? Number(dto.child_surcharge) : Number(rt.child_surcharge ?? 150000),
       description: dto.description !== undefined ? dto.description : rt.description,
       bed_config: dto.bed_config !== undefined ? dto.bed_config : rt.bed_config,
       area: dto.area !== undefined ? Number(dto.area) : rt.area,
@@ -327,12 +348,16 @@ export class AdminRoomService {
 
     await this.dataSource.query(
       `UPDATE room_types 
-       SET name = ?, base_price = ?, max_occupancy = ?, description = ?, bed_config = ?, area = ?, is_active = ?
+       SET name = ?, base_price = ?, max_occupancy = ?, child_capacity = ?, max_extra_beds = ?, extra_bed_price = ?, child_surcharge = ?, description = ?, bed_config = ?, area = ?, is_active = ?
        WHERE id = ?`,
       [
         updated.name,
         updated.base_price,
         updated.max_occupancy,
+        updated.child_capacity,
+        updated.max_extra_beds,
+        updated.extra_bed_price,
+        updated.child_surcharge,
         updated.description,
         updated.bed_config,
         updated.area,
@@ -628,14 +653,18 @@ export class AdminRoomService {
       throw new BadRequestException('Bắt buộc nhập lý do bảo trì (initial_block_reason) khi chọn trạng thái ban đầu là Bảo trì.');
     }
 
-    // Kiểm tra UNIQUE (apartment_id, room_number)
-    const [duplicate] = await this.dataSource.query(
-      `SELECT room_id FROM ROOMS WHERE apartment_id = ? AND LOWER(room_number) = LOWER(?) AND deleted_at IS NULL`,
-      [dto.apartment_id, normalizedRoomNumber],
+    // Kiểm tra UNIQUE (apartment_id, room_number) kể cả biến thể tiền tố chữ (VD: P102 vs 102)
+    const targetCanonical = roomNumberCanonicalKey(normalizedRoomNumber);
+    const existingBranchRooms = await this.dataSource.query(
+      `SELECT room_id, room_number FROM ROOMS WHERE apartment_id = ? AND deleted_at IS NULL`,
+      [dto.apartment_id],
+    );
+    const duplicate = existingBranchRooms.find(
+      (r: any) => roomNumberCanonicalKey(r.room_number) === targetCanonical,
     );
     if (duplicate) {
       throw new BadRequestException(
-        `Số phòng "${normalizedRoomNumber}" đã tồn tại tại chi nhánh này. Vui lòng chọn số phòng khác.`,
+        `Số phòng "${normalizedRoomNumber}" đã tồn tại tại chi nhánh này (trùng với phòng "${duplicate.room_number}"). Vui lòng chọn số phòng khác.`,
       );
     }
 
@@ -865,12 +894,18 @@ export class AdminRoomService {
     let finalRoomNumber = room.room_number;
     if (dto.room_number) {
       finalRoomNumber = normalizeRoomNumber(dto.room_number);
-      const [duplicate] = await this.dataSource.query(
-        `SELECT room_id FROM ROOMS WHERE apartment_id = ? AND LOWER(room_number) = LOWER(?) AND room_id != ? AND deleted_at IS NULL`,
-        [targetAptId, finalRoomNumber, roomId],
+      const targetCanonical = roomNumberCanonicalKey(finalRoomNumber);
+      const existingBranchRooms = await this.dataSource.query(
+        `SELECT room_id, room_number FROM ROOMS WHERE apartment_id = ? AND room_id != ? AND deleted_at IS NULL`,
+        [targetAptId, roomId],
+      );
+      const duplicate = existingBranchRooms.find(
+        (r: any) => roomNumberCanonicalKey(r.room_number) === targetCanonical,
       );
       if (duplicate) {
-        throw new BadRequestException(`Số phòng "${finalRoomNumber}" đã được sử dụng tại chi nhánh này.`);
+        throw new BadRequestException(
+          `Số phòng "${finalRoomNumber}" đã được sử dụng tại chi nhánh này (trùng với phòng "${duplicate.room_number}").`,
+        );
       }
     }
 
@@ -1832,20 +1867,24 @@ export class AdminRoomService {
       }
     }
 
-    // 4. Kiểm tra trùng với các phòng đã có trong DB
+    // 4. Kiểm tra trùng với các phòng đã có trong DB (so khớp cả biến thể tiền tố chữ)
     const existingRooms = await this.dataSource.query(
       `SELECT room_number FROM ROOMS WHERE apartment_id = ? AND deleted_at IS NULL`,
       [dto.apartment_id],
     );
-    const existingNumbers = new Set(existingRooms.map((r: any) => normalizeRoomNumber(r.room_number)));
+    const existingByCanonical = new Map<string, string>();
+    for (const r of existingRooms) {
+      existingByCanonical.set(roomNumberCanonicalKey(r.room_number), r.room_number);
+    }
 
     for (const r of planResult.plan) {
-      if (existingNumbers.has(r.roomNumber)) {
+      const matchedExisting = existingByCanonical.get(roomNumberCanonicalKey(r.roomNumber));
+      if (matchedExisting) {
         errors.push({
           group: r.label,
           roomNumber: r.roomNumber,
           code: 'DUPLICATE_EXISTING',
-          message: `Số phòng ${r.roomNumber} đã tồn tại tại chi nhánh này.`,
+          message: `Số phòng ${r.roomNumber} đã tồn tại tại chi nhánh này (${matchedExisting}).`,
         });
       }
     }

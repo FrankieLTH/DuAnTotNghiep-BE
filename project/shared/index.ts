@@ -2,12 +2,14 @@ export * from './enums';
 export * from './constants';
 export * from './helpers';
 export * from './interfaces';
+export * from './occupancy';
 export * from './recommendation';
 export * from './date-filters';
 export * from './helpers/roomSuggestion';
 export * from './helpers/roomNumbering';
 export {
   normalizeRoomNumber,
+  roomNumberCanonicalKey,
   suggestFloor,
   parseRoomNumberInput,
   generateRoomNumbers,

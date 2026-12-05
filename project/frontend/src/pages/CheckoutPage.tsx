@@ -6,11 +6,13 @@ import { FixedTopBookingBar } from '../components/ui/FixedTopBookingBar';
 import {
   BookingDraft,
   BookingGuestSlot,
+  GuestDeclaration,
   SlotStatus,
 } from '../services/dataService';
 import { customerService, customerError, type CustomerProfile, type CustomerScope } from '../services/customerService';
 import { getCustomerToken } from '../services/customerSession';
 import { EXTRA_BED_PRICE_PER_NIGHT } from '@shared/constants';
+import { validateGuestDocument, validateGuestDocumentsUnique } from '@shared/index';
 
 interface CheckoutPageProps {
   bookingData?: BookingDraft | any;
@@ -256,6 +258,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
     return () => { active = false; };
   }, [currentStage, bookingScope, draft.server_booking_id]);
   const [otpError, setOtpError] = useState<string | null>(null);
+  const [guestDeclaration, setGuestDeclaration] = useState<GuestDeclaration>(draft.guest_declaration ?? 'online');
   const [savingBooker, setSavingBooker] = useState(false);
   const [bookerError, setBookerError] = useState<string | null>(null);
   const [accountProfile, setAccountProfile] = useState<CustomerProfile | null>(null);
@@ -498,7 +501,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
       const selected = draft.booking_rooms?.length ? draft.booking_rooms.map(r => ({ room_type_id: r.room_type_id, quantity: r.count, room_ids:r.room_ids, extra_beds: r.extra_beds ?? (r.has_extra_bed ? 1 : 0) })) : [{ room_type_id: draft.room_type_id, quantity: draft.num_rooms || 1 }];
       const saved = draft.server_booking_id
         ? await customerService.updateBooker(draft.server_booking_id, { full_name: bookerName, phone: bookerPhone.replace(/[\s.-]/g, ''), is_staying: isStaying }, bookingScope)
-        : await customerService.startDraft({ email: bookerEmail, full_name: bookerName, phone: bookerPhone.replace(/[\s.-]/g, ''), is_staying: isStaying, selected_rooms: selected, stay_type: draft.stay_type || 'fullday', adults: draft.num_adults, children: draft.num_children, check_in_date: draft.check_in_date, check_out_date: draft.check_out_date }, bookingScope);
+        : await customerService.startDraft({ email: bookerEmail, full_name: bookerName, phone: bookerPhone.replace(/[\s.-]/g, ''), is_staying: isStaying, selected_rooms: selected, stay_type: draft.stay_type || 'fullday', adults: draft.num_adults, children: draft.num_children, child_ages: draft.children_ages, check_in_date: draft.check_in_date, check_out_date: draft.check_out_date }, bookingScope);
       const next: BookingDraft = { ...draft, server_booking_id: saved.booking_id, booking_code: saved.booking_code, total_price: saved.total_price, room_subtotal: saved.total_price, hold_expires_at: Date.parse(saved.hold_expires_at), customer_scope: bookingScope, resume_stage: 'guests', booker: { full_name: bookerName, email: bookerEmail, phone: bookerPhone, is_staying: isStaying, email_verified: true, consent_data_protection: consentDataProtection }, guests: slots };
       setDraft(next); onDraftChange?.(next);
       setCurrentStage('guests'); window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -591,12 +594,17 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
       return;
     }
 
-    const isAdultOrRequiredDoc =
-      slot.guest_type === 'adult' || (slot.age !== undefined && slot.age >= 10);
-
-    if (isAdultOrRequiredDoc) {
-      if (!slot.id_number.trim()) {
-        alert('Khách từ 10 tuổi trở lên bắt buộc cần số CCCD hoặc Hộ chiếu.');
+    const age = slot.age ?? (slot.guest_type === 'child' ? 8 : 25);
+    const requiresDoc = slot.guest_type === 'adult' || age >= 10;
+    const docTrimmed = (slot.id_number || '').trim();
+    if (requiresDoc && !docTrimmed) {
+      alert('Người lớn và trẻ từ 10 tuổi trở lên bắt buộc nhập đủ 12 chữ số CCCD/Mã định danh (hoặc chọn Khai báo tại lễ tân).');
+      return;
+    }
+    if (docTrimmed) {
+      const check = validateGuestDocument(docTrimmed, age, false);
+      if (!check.valid) {
+        alert(check.error || 'Số giấy tờ phải gồm đúng 12 chữ số.');
         return;
       }
     }
@@ -613,44 +621,55 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   // Kiểm tra trước khi sang thanh toán
   const validateGuestsStage = (): boolean => {
     setGuestsError(null);
+    if (guestDeclaration === 'reception') {
+      return true;
+    }
 
     const adultConfirmed = slots.some(
       (s) => s.guest_type === 'adult' && (s.slot_status === 'confirmed' || s.slot_status === 'pending_admin')
     );
     if (!adultConfirmed) {
-      setGuestsError('Đoàn lưu trú cần ít nhất 1 người lớn đã được xác nhận thông tin.');
+      setGuestsError('Đoàn lưu trú cần ít nhất 1 người lớn đã được xác nhận thông tin (hoặc chọn Khai báo tại lễ tân).');
       return false;
     }
 
-    // Kiểm tra trùng lặp số CCCD
-    const idMap: Record<string, string[]> = {};
-    slots.forEach((s) => {
-      if (s.id_number && s.id_number.trim()) {
-        const num = s.id_number.trim();
-        idMap[num] = idMap[num] || [];
-        idMap[num].push(s.id);
-      }
-    });
-
-    let hasDuplicate = false;
-    for (const [idNum, slotIds] of Object.entries(idMap)) {
-      if (slotIds.length > 1) {
-        hasDuplicate = true;
-        setGuestsError(`Số giấy tờ ${idNum} bị trùng lặp giữa các thành viên trong đoàn.`);
-        setSlots((prev) =>
-          prev.map((s) =>
-            slotIds.includes(s.id)
-              ? {
-                  ...s,
-                  slot_status: 'error',
-                  error_message: 'Số giấy tờ bị trùng lặp với thành viên khác.',
-                }
-              : s
-          )
-        );
+    // Kiểm tra bắt buộc 12 số với người lớn & trẻ >= 10t; trẻ < 10t được để trống; chống trùng lặp
+    for (let idx = 0; idx < slots.length; idx++) {
+      const s = slots[idx];
+      const age = s.age ?? (s.guest_type === 'child' ? 8 : 25);
+      const docTrimmed = (s.id_number || '').trim();
+      if ((s.guest_type === 'adult' || age >= 10) && !docTrimmed) {
+        const msg = `${s.full_name || `Khách #${idx + 1}`}: Bắt buộc nhập 12 chữ số giấy tờ (hoặc chọn Khai báo tại lễ tân).`;
+        setGuestsError(msg);
+        return false;
       }
     }
-    if (hasDuplicate) return false;
+
+    const docErrors = validateGuestDocumentsUnique(
+      slots.map((s, idx) => ({
+        index: idx,
+        name: s.full_name || `Khách #${idx + 1}`,
+        docNumber: s.id_number,
+        age: s.age ?? (s.guest_type === 'child' ? 8 : 25),
+      })),
+      false
+    );
+    if (docErrors.length > 0) {
+      setGuestsError(docErrors.map((e) => e.message).join(' | '));
+      const errIdxSet = new Set(docErrors.map((e) => e.index));
+      setSlots((prev) =>
+        prev.map((s, idx) =>
+          errIdxSet.has(idx)
+            ? {
+                ...s,
+                slot_status: 'error',
+                error_message: docErrors.find((e) => e.index === idx)?.message,
+              }
+            : s
+        )
+      );
+      return false;
+    }
 
     // Toàn bộ slot phải confirmed hoặc pending_admin
     const allConfirmed = slots.every(
@@ -670,7 +689,24 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
     if (!draft.server_booking_id) { setGuestsError('Vui lòng quay lại bước người đặt để lưu đơn trước.'); return; }
     setSavingGuests(true);
     try {
-      const saved = await customerService.completeCheckout(draft.server_booking_id, slots.map(g => ({ full_name: g.full_name, date_of_birth: g.date_of_birth, guest_type: g.guest_type, is_booker: g.is_booker, is_foreigner: g.is_foreigner, id_type: g.id_type, id_number: g.id_number })), bookingScope);
+      await customerService.completeCheckout(
+        draft.server_booking_id,
+        guestDeclaration === 'reception'
+          ? { guest_declaration: 'reception', guests: [] }
+          : {
+              guest_declaration: 'online',
+              guests: slots.map(g => ({
+                full_name: g.full_name,
+                date_of_birth: g.date_of_birth,
+                guest_type: g.guest_type,
+                is_booker: g.is_booker,
+                is_foreigner: g.is_foreigner,
+                id_type: g.id_type,
+                id_number: g.id_number,
+              })),
+            },
+        bookingScope
+      );
       const next = await customerService.checkout(draft.server_booking_id, bookingScope);
       setDraft(next); onDraftChange?.(next); setCurrentStage('payment'); window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (error) { setGuestsError(customerError(error)); }
@@ -1064,6 +1100,28 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                   </div>
                 )}
 
+                {/* Tùy chọn khai báo tại lễ tân */}
+                <label className="flex items-start gap-3 p-4 rounded-xl border border-[#E2DDD5] bg-[#FAF6F0] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={guestDeclaration === 'reception'}
+                    disabled={savingGuests}
+                    onChange={(event) => {
+                      setGuestDeclaration(event.target.checked ? 'reception' : 'online');
+                      setGuestsError(null);
+                    }}
+                    className="mt-0.5 h-5 w-5 shrink-0 accent-[#9E472A]"
+                  />
+                  <span>
+                    <span className="block text-sm font-bold text-[#1A1615]">Khai báo tại lễ tân</span>
+                    <span className="mt-1 block text-xs text-[#736B63]">
+                      Bỏ qua bước điền thông tin khách hàng và CCCD trên web để thanh toán ngay. Vui lòng mang giấy tờ tùy thân đến lễ tân khi nhận phòng.
+                    </span>
+                  </span>
+                </label>
+
+                {guestDeclaration === 'online' && (
+                <>
                 {/* Ghi chú tải ảnh - Chỉ tải 1 ảnh mặt trước từ máy, không chụp camera */}
                 <div className="bg-[#F8F6F0] p-4 rounded-xl border border-[#E2DDD5] text-xs text-[#736B63] space-y-1">
                   <span className="font-bold text-[#1A1615] block">
@@ -1316,6 +1374,8 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                     );
                   })}
                 </div>
+                </>
+                )}
 
                 {/* Nút điều hướng tiếp tục (không ghi số bước) */}
                 <div className="pt-4 flex items-center justify-between border-t border-[#EBE6DE]">
@@ -1348,6 +1408,11 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                     <p className="text-xs text-[#736B63] mt-1">
                       Thanh toán bằng số dư ví tài khoản hoặc quét mã VietQR qua PayOS
                     </p>
+                    {draft.guest_declaration === 'reception' && (
+                      <p className="mt-2 text-xs font-medium text-[#9E472A]">
+                        ✓ Đã chọn khai báo tại lễ tân. Vui lòng mang giấy tờ tùy thân khi nhận phòng.
+                      </p>
+                    )}
                   </div>
 
                   {/* PHƯƠNG THỨC 1: SỐ DƯ VÍ TÀI KHOẢN (ĐỒI BÔNG GÒN CREDITS) */}

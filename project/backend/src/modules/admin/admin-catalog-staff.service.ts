@@ -198,23 +198,24 @@ export class AdminCatalogStaffService {
   // 5. DANH MỤC: DỊCH VỤ (services)
   // ============================================================
   async getServices() {
-    return await this.dataSource.query(`SELECT * FROM services ORDER BY services_id DESC LIMIT 100`);
+    return await this.dataSource.query(`SELECT *, id AS services_id FROM services ORDER BY id DESC LIMIT 100`);
   }
 
   async saveService(data: any, actor: string) {
-    if (data.services_id) {
+    const svcId = data.id || data.services_id;
+    if (svcId) {
       await this.dataSource.query(
-        `UPDATE services SET name = ?, price = ?, description = ?, is_active = ? WHERE services_id = ?`,
-        [data.name, data.price, data.description, data.is_active ? 1 : 0, data.services_id],
+        `UPDATE services SET name = ?, price = ?, description = ?, is_active = ? WHERE id = ?`,
+        [data.name, data.price, data.description, data.is_active ? 1 : 0, svcId],
       );
       await this.auditLogService.log({
         actor,
         action: 'UPDATE_SERVICE',
         entity_type: 'services',
-        entity_id: data.services_id,
+        entity_id: svcId,
         new_value: data,
       });
-      return { success: true, services_id: data.services_id };
+      return { success: true, id: svcId, services_id: svcId };
     } else {
       const res = await this.dataSource.query(
         `INSERT INTO services (name, price, description, is_active) VALUES (?, ?, ?, ?)`,
@@ -395,5 +396,106 @@ export class AdminCatalogStaffService {
     });
 
     return { success: true, message: `Đã cập nhật nhân viên #${staffId} thành công.` };
+  }
+
+  // ============================================================
+  // 7. QUẢN LÝ ĐÁNH GIÁ KHÁCH HÀNG (REVIEWS)
+  // ============================================================
+  async getReviews(query: { apartment_id?: number; rating?: number; search?: string; include_hidden?: boolean }) {
+    let whereSql = 'WHERE 1=1';
+    const params: any[] = [];
+
+    if (query.apartment_id && Number(query.apartment_id) > 0) {
+      whereSql += ' AND rv.apartment_id = ?';
+      params.push(Number(query.apartment_id));
+    }
+    if (query.rating && Number(query.rating) > 0) {
+      whereSql += ' AND rv.rating = ?';
+      params.push(Number(query.rating));
+    }
+    if (!query.include_hidden) {
+      whereSql += ' AND rv.is_hidden = 0';
+    }
+    if (query.search && query.search.trim()) {
+      const pattern = `%${query.search.trim()}%`;
+      whereSql += ' AND (rv.comment LIKE ? OR c.full_name LIKE ? OR b.booking_code LIKE ?)';
+      params.push(pattern, pattern, pattern);
+    }
+
+    const items = await this.dataSource.query(
+      `SELECT rv.*,
+              a.name AS apartment_name,
+              c.full_name AS customer_name,
+              c.email AS customer_email,
+              b.booking_code,
+              s.full_name AS replier_name
+       FROM reviews rv
+       LEFT JOIN apartments a ON a.id = rv.apartment_id
+       LEFT JOIN customer c ON c.customer_id = rv.customer_id
+       LEFT JOIN bookings b ON b.id = rv.booking_id
+       LEFT JOIN staff s ON s.staff_id = rv.replied_by
+       ${whereSql}
+       ORDER BY rv.created_at DESC
+       LIMIT 100`,
+      params,
+    );
+
+    const [stats] = await this.dataSource.query(
+      `SELECT COUNT(*) AS total_count,
+              ROUND(AVG(rating), 2) AS avg_rating,
+              SUM(CASE WHEN rating = 5 THEN 1 ELSE 0 END) AS star_5,
+              SUM(CASE WHEN rating = 4 THEN 1 ELSE 0 END) AS star_4,
+              SUM(CASE WHEN rating = 3 THEN 1 ELSE 0 END) AS star_3,
+              SUM(CASE WHEN rating = 2 THEN 1 ELSE 0 END) AS star_2,
+              SUM(CASE WHEN rating = 1 THEN 1 ELSE 0 END) AS star_1
+       FROM reviews rv
+       WHERE 1=1 ${query.apartment_id && Number(query.apartment_id) > 0 ? 'AND rv.apartment_id = ?' : ''}`,
+      query.apartment_id && Number(query.apartment_id) > 0 ? [Number(query.apartment_id)] : [],
+    );
+
+    return {
+      items: items.map((r: any) => ({ ...r, is_hidden: Boolean(r.is_hidden) })),
+      stats: {
+        total_count: Number(stats?.total_count || 0),
+        avg_rating: Number(stats?.avg_rating || 0),
+        star_5: Number(stats?.star_5 || 0),
+        star_4: Number(stats?.star_4 || 0),
+        star_3: Number(stats?.star_3 || 0),
+        star_2: Number(stats?.star_2 || 0),
+        star_1: Number(stats?.star_1 || 0),
+      },
+    };
+  }
+
+  async replyReview(reviewId: number, replyText: string, staffId: number, actor: string) {
+    const clean = String(replyText || '').trim();
+    if (!clean) throw new BadRequestException('Vui lòng nhập nội dung phản hồi.');
+    await this.dataSource.query(
+      `UPDATE reviews SET staff_reply = ?, replied_by = ?, replied_at = NOW() WHERE id = ?`,
+      [clean, staffId, reviewId],
+    );
+    await this.auditLogService.log({
+      actor,
+      action: 'REPLY_REVIEW',
+      entity_type: 'reviews',
+      entity_id: reviewId,
+      new_value: { staff_reply: clean },
+    });
+    return { success: true, id: reviewId, staff_reply: clean };
+  }
+
+  async toggleReviewVisibility(reviewId: number, isHidden: boolean, actor: string) {
+    await this.dataSource.query(
+      `UPDATE reviews SET is_hidden = ? WHERE id = ?`,
+      [isHidden ? 1 : 0, reviewId],
+    );
+    await this.auditLogService.log({
+      actor,
+      action: isHidden ? 'HIDE_REVIEW' : 'SHOW_REVIEW',
+      entity_type: 'reviews',
+      entity_id: reviewId,
+      new_value: { is_hidden: isHidden ? 1 : 0 },
+    });
+    return { success: true, id: reviewId, is_hidden: isHidden };
   }
 }

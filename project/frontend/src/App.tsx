@@ -1,4 +1,4 @@
-import { CustomerScope } from './services/customerService';
+import { CustomerBooking, CustomerScope } from './services/customerService';
 import { getCustomerToken } from './services/customerSession';
 import { BookingDetailPage } from './pages/BookingDetailPage';
 import React, { useState, useEffect } from 'react';
@@ -66,6 +66,7 @@ function App() {
   const [selectedBasket, setSelectedBasket] = useState<Basket | null>(null);
   const [selectedRoomPreview, setSelectedRoomPreview] = useState<any>(null);
   const [previousView, setPreviousView] = useState<ViewState | null>(null);
+  const [checkoutSourceView, setCheckoutSourceView] = useState<'room-detail' | 'search-results' | 'room-list'>('room-list');
   const [searchParams, setSearchParams] = useState<SearchParams | undefined>(undefined);
   const [bookingData, setBookingData] = useState<BookingDraft | any>(null);
 
@@ -134,14 +135,84 @@ function App() {
 
   const handleSelectRoomType = (draft: BookingDraft) => {
     setBookingData(draft);
+    setCheckoutSourceView('search-results');
     setCurrentView('checkout');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleProceedToCheckoutFromDetail = (data: any) => {
     setBookingData(data);
+    setCheckoutSourceView('room-detail');
     setCurrentView('checkout');
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleRebook = (booking: CustomerBooking) => {
+    const toDateStr = (d: Date) => {
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    };
+    const now = new Date();
+    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const origStart = new Date(booking.booked_start_time);
+    const origEnd = new Date(booking.booked_end_time);
+    const origNights = Number.isFinite(origStart.getTime()) && Number.isFinite(origEnd.getTime())
+      ? Math.max(1, Math.round((origEnd.getTime() - origStart.getTime()) / (24 * 60 * 60 * 1000)))
+      : 1;
+
+    let checkIn: string;
+    let checkOut: string;
+    if (Number.isFinite(origStart.getTime()) && origStart >= todayStart) {
+      checkIn = toDateStr(origStart);
+      checkOut = Number.isFinite(origEnd.getTime()) && origEnd > origStart
+        ? toDateStr(origEnd)
+        : toDateStr(new Date(origStart.getTime() + origNights * 24 * 60 * 60 * 1000));
+    } else {
+      const tomorrow = new Date(todayStart.getTime() + 24 * 60 * 60 * 1000);
+      const end = new Date(tomorrow.getTime() + origNights * 24 * 60 * 60 * 1000);
+      checkIn = toDateStr(tomorrow);
+      checkOut = toDateStr(end);
+    }
+
+    const nextParams: SearchParams = {
+      branchId: booking.apartment_id || 1,
+      checkIn,
+      checkOut,
+      adults: booking.adults || 2,
+      children: booking.children || 0,
+      childrenAges: Array.from({ length: booking.children || 0 }, () => 8),
+      rooms: Math.max(1, booking.rooms?.length || 1),
+      stayType: (booking.stay_type as SearchParams['stayType']) || 'fullday',
+    };
+    setSearchParams(nextParams);
+
+    const uniqueRoomTypeIds = Array.from(
+      new Set(
+        (booking.rooms || [])
+          .map(r => r.room_type_id)
+          .filter((id): id is number => typeof id === 'number' && id > 0),
+      ),
+    );
+
+    if (uniqueRoomTypeIds.length === 1) {
+      if (typeof window !== 'undefined' && window.location.pathname !== '/') {
+        window.history.pushState(null, '', '/');
+      }
+      handleSelectRoom(uniqueRoomTypeIds[0]);
+      return;
+    }
+    if (uniqueRoomTypeIds.length > 1 || booking.apartment_id) {
+      setPreviousView('my-account');
+      setCurrentView('search-results');
+      if (typeof window !== 'undefined' && window.location.pathname !== '/') {
+        window.history.pushState(null, '', '/');
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    handleNavigate('room-list');
   };
 
   // NẾU LÀ CỔNG ADMIN (/admin): Hiển thị giao diện Admin Simulator riêng biệt
@@ -236,7 +307,27 @@ function App() {
             <CheckoutPage
               bookingData={bookingData}
               onDraftChange={setBookingData}
-              onGoBack={() => handleNavigate(searchParams ? 'search-results' : 'room-list')}
+              onGoBack={() => {
+                if (bookingData?.check_in_date && bookingData?.check_out_date) {
+                  setSearchParams({
+                    branchId: bookingData.apartment_id || searchParams?.branchId || 1,
+                    checkIn: bookingData.check_in_date,
+                    checkOut: bookingData.check_out_date,
+                    adults: bookingData.num_adults || 1,
+                    children: bookingData.num_children || 0,
+                    childrenAges: bookingData.children_ages || [],
+                    rooms: bookingData.num_rooms || 1,
+                    stayType: bookingData.stay_type || searchParams?.stayType || 'fullday',
+                  });
+                }
+                if (checkoutSourceView === 'room-detail' && selectedRoomId) {
+                  handleNavigate('room-detail');
+                } else if (checkoutSourceView === 'search-results' || searchParams) {
+                  handleNavigate('search-results');
+                } else {
+                  handleNavigate('room-list');
+                }
+              }}
               onCompleteBooking={() => handleNavigate('my-account')}
             />
           </div>
@@ -251,6 +342,7 @@ function App() {
               onResumeCheckout={handleResumeCheckout}
               onGoHome={() => handleNavigate('home')}
               onBookRoom={() => handleNavigate('room-list')}
+              onRebook={handleRebook}
             />
           </div>
         )}

@@ -26,6 +26,154 @@ export interface AuditLogItem {
   newValue: string;
 }
 
+const ACTION_LABELS: Record<string, string> = {
+  RUN_PHOTO_CLEANUP_JOB: 'Dọn dẹp ảnh lưu trữ định kỳ',
+  TRANSITION_PENDING_PAYMENT_TO_EXPIRED: 'Hết hạn chờ thanh toán',
+  TRANSITION_DRAFT_TO_EXPIRED: 'Hết hạn đơn nháp',
+  TRANSITION_PENDING_PAYMENT_TO_CANCELLED: 'Hủy đơn chưa thanh toán',
+  TRANSITION_CONFIRMED_TO_CANCELLED: 'Hủy đơn đã xác nhận',
+  TRANSITION_CONFIRMED_TO_CHECKED_IN: 'Nhận phòng (Check-in)',
+  TRANSITION_CHECKED_IN_TO_CHECKED_OUT: 'Trả phòng (Check-out)',
+  PAYMENT_CONFIRMED: 'Xác nhận thanh toán',
+  CUSTOMER_VIEW_PIN: 'Khách hàng xem mã PIN',
+  CREATE_ROOM_BLOCK: 'Tạo lịch bảo trì / khóa phòng',
+  END_ROOM_MAINTENANCE: 'Kết thúc bảo trì phòng',
+  CREATE_VOUCHER: 'Tạo mã giảm giá',
+  UPDATE_VOUCHER: 'Cập nhật mã giảm giá',
+  CUSTOMER_BOOKING_REQUEST: 'Khách gửi yêu cầu sửa/hủy đơn',
+  REVIEW_CUSTOMER_REQUEST: 'Duyệt yêu cầu của khách',
+  CREATE_MANUAL_HOLD_BOOKING: 'Tạo đơn đặt tại quầy',
+  AUTO_ASSIGN_ROOMS_SUCCESS: 'Tự động gán phòng thành công',
+  UPDATE_BOOKING_GUESTS: 'Cập nhật thông tin khách lưu trú',
+  EDIT_BOOKING_DETAILS: 'Chỉnh sửa thông tin đơn',
+  BLOCK_CUSTOMER: 'Chặn tài khoản khách hàng',
+  UNBLOCK_CUSTOMER: 'Bỏ chặn khách hàng',
+  CREATE_ROOM: 'Tạo phòng mới',
+  UPDATE_ROOM: 'Cập nhật thông tin phòng',
+  DELETE_ROOM: 'Xóa phòng',
+  BATCH_CREATE_ROOMS_V2: 'Tạo nhiều phòng hàng loạt',
+  REPLY_REVIEW: 'Phản hồi đánh giá khách hàng',
+  SHOW_REVIEW: 'Hiển thị đánh giá khách hàng',
+  HIDE_REVIEW: 'Ẩn đánh giá khách hàng',
+  XEM_MA_PIN: 'Xem mã PIN phòng',
+  THU_HOI_MA_PIN: 'Thu hồi mã PIN phòng',
+  HUY_BOOKING: 'Hủy đơn đặt phòng',
+  KHOA_TAI_KHOAN: 'Khóa tài khoản',
+  DUYET_HOAN_TIEN: 'Duyệt hoàn tiền',
+};
+
+const ENTITY_LABELS: Record<string, string> = {
+  BOOKINGS: 'Đơn đặt phòng',
+  ROOMS: 'Phòng',
+  CUSTOMER: 'Khách hàng',
+  vouchers: 'Mã giảm giá',
+  room_blocks: 'Lịch bảo trì',
+  DATA_RETENTION: 'Hệ thống lưu trữ',
+  reviews: 'Đánh giá',
+  staff: 'Nhân viên',
+};
+
+const FIELD_LABELS: Record<string, string> = {
+  booking_status: 'Trạng thái đơn',
+  status: 'Trạng thái',
+  booking_code: 'Mã đơn',
+  room_number: 'Số phòng',
+  rooms: 'Danh sách phòng',
+  createdCount: 'Số phòng đã tạo',
+  reason: 'Lý do',
+  block_reason: 'Lý do chặn',
+  is_blocked: 'Bị chặn',
+  compensation_amount: 'Tiền đền bù',
+  compensation_reason: 'Lý do đền bù',
+  total_price: 'Tổng tiền',
+  discount_amount: 'Giảm giá',
+  code: 'Mã',
+  title: 'Tiêu đề',
+  customer_id: 'Mã KH',
+  hold_expires_at: 'Giữ chỗ đến',
+  note: 'Ghi chú',
+  reply: 'Phản hồi',
+  is_visible: 'Hiển thị',
+  amount: 'Số tiền',
+  payment_method: 'Phương thức',
+};
+
+const VALUE_LABELS: Record<string, string> = {
+  pending_payment: 'Chờ thanh toán',
+  confirmed: 'Đã xác nhận',
+  checked_in: 'Đang lưu trú',
+  checked_out: 'Đã trả phòng',
+  cancelled: 'Đã hủy',
+  expired: 'Hết hạn',
+  draft: 'Đơn nháp',
+  available: 'Sẵn sàng',
+  occupied: 'Đang có khách',
+  cleaning: 'Đang dọn dẹp',
+  maintenance: 'Bảo trì',
+  inactive: 'Ngừng hoạt động',
+  active: 'Đang hoạt động',
+  revoked: 'Đã thu hồi',
+};
+
+function formatActionLabel(code: string, fallback: string): string {
+  if (!code) return fallback || 'Thao tác hệ thống';
+  if (ACTION_LABELS[code]) return ACTION_LABELS[code];
+  if (code.startsWith('TRANSITION_') && code.includes('_TO_')) {
+    const [, rest] = code.split('TRANSITION_');
+    const [fromRaw, toRaw] = rest.split('_TO_');
+    const fromLabel = VALUE_LABELS[fromRaw.toLowerCase()] || fromRaw;
+    const toLabel = VALUE_LABELS[toRaw.toLowerCase()] || toRaw;
+    return `Chuyển trạng thái: ${fromLabel} → ${toLabel}`;
+  }
+  return fallback || code.replace(/_/g, ' ');
+}
+
+function formatEntityLabel(entityType: string, entityIdRaw: string): string {
+  const label = ENTITY_LABELS[entityType] || entityType || 'Đối tượng';
+  const idPart = entityIdRaw.includes('#') ? `#${entityIdRaw.split('#').pop()}` : entityIdRaw;
+  return `${label} ${idPart}`.trim();
+}
+
+function formatAuditValue(raw: string): string[] {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed || trimmed === 'null' || trimmed === 'none' || trimmed === 'undefined') {
+    return ['Không có'];
+  }
+  if (VALUE_LABELS[trimmed.toLowerCase()]) {
+    return [VALUE_LABELS[trimmed.toLowerCase()]];
+  }
+  if ((trimmed.startsWith('{') && trimmed.endsWith('}')) || (trimmed.startsWith('[') && trimmed.endsWith(']'))) {
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (Array.isArray(parsed)) {
+        return parsed.length === 0 ? ['Không có'] : [parsed.join(', ')];
+      }
+      if (parsed && typeof parsed === 'object') {
+        const entries = Object.entries(parsed).filter(([, v]) => v !== null && v !== undefined && v !== '');
+        if (entries.length === 0) return ['Không có'];
+        return entries.map(([k, v]) => {
+          const kLabel = FIELD_LABELS[k] || k.replace(/_/g, ' ');
+          let vStr = '';
+          if (Array.isArray(v)) {
+            vStr = v.join(', ');
+          } else if (typeof v === 'boolean') {
+            vStr = v ? 'Có' : 'Không';
+          } else if (typeof v === 'number' && /(price|amount|total|surcharge)/i.test(k)) {
+            vStr = `${v.toLocaleString('vi-VN')}đ`;
+          } else {
+            const s = String(v);
+            vStr = VALUE_LABELS[s.toLowerCase()] || s;
+          }
+          return `${kLabel}: ${vStr}`;
+        });
+      }
+    } catch {
+      // Fallback to raw string
+    }
+  }
+  return [trimmed];
+}
+
 interface AuditLogsScreenProps {
   currentUser: AdminUser;
   onShowToast: (msg: string, type?: 'success' | 'error' | 'warning' | 'info') => void;
@@ -78,8 +226,8 @@ export const AuditLogsScreen: React.FC<AuditLogsScreenProps> = ({
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase().trim();
       const matchActor = log.actorName.toLowerCase().includes(q);
-      const matchAction = log.action.toLowerCase().includes(q);
-      const matchEntity = log.entityId.toLowerCase().includes(q);
+      const matchAction = formatActionLabel(log.actionCode, log.action).toLowerCase().includes(q);
+      const matchEntity = formatEntityLabel(log.entityType, log.entityId).toLowerCase().includes(q);
       if (!matchActor && !matchAction && !matchEntity) return false;
     }
     return true;
@@ -106,7 +254,11 @@ export const AuditLogsScreen: React.FC<AuditLogsScreenProps> = ({
             className="h-9 px-3 bg-[#FAF9F7] text-xs font-medium text-[#1C1917] border border-[#DDD7CE] rounded-[6px] focus:outline-none focus:ring-1 focus:ring-[#B4532A]"
           >
             <option value="all">Tất cả hành động</option>
-            {actionOptions.map((action) => <option key={action} value={action}>{action.replace(/_/g, ' ')}</option>)}
+            {actionOptions.map((action) => (
+              <option key={action} value={action}>
+                {formatActionLabel(action, action)}
+              </option>
+            ))}
           </select>
 
           {/* Actor Filter */}
@@ -189,35 +341,44 @@ export const AuditLogsScreen: React.FC<AuditLogsScreenProps> = ({
                 <td className="py-2.5 px-3.5 text-xs">
                   <Badge
                     variant={
-                      log.actionCode === 'XEM_MA_PIN'
+                      log.actionCode === 'XEM_MA_PIN' || log.actionCode === 'CUSTOMER_VIEW_PIN'
                         ? 'terracotta'
-                        : log.actionCode === 'HUY_BOOKING' || log.actionCode === 'KHOA_TAI_KHOAN'
+                        : log.actionCode.includes('CANCEL') ||
+                          log.actionCode.includes('BLOCK_CUSTOMER') ||
+                          log.actionCode === 'HUY_BOOKING' ||
+                          log.actionCode === 'KHOA_TAI_KHOAN'
                         ? 'danger'
-                        : log.actionCode === 'DUYET_HOAN_TIEN'
+                        : log.actionCode === 'DUYET_HOAN_TIEN' ||
+                          log.actionCode === 'PAYMENT_CONFIRMED' ||
+                          log.actionCode === 'UNBLOCK_CUSTOMER'
                         ? 'success'
                         : 'neutral'
                     }
                     size="sm"
                   >
-                    {log.action}
+                    {formatActionLabel(log.actionCode, log.action)}
                   </Badge>
                 </td>
 
                 {/* Đối tượng */}
-                <td className="py-2.5 px-3.5 font-mono text-xs font-semibold text-[#1C1917]">
-                  {log.entityId}
+                <td className="py-2.5 px-3.5 text-xs font-semibold text-[#1C1917]">
+                  {formatEntityLabel(log.entityType, log.entityId)}
                 </td>
 
                 {/* Giá trị cũ -> mới */}
                 <td className="py-2.5 px-3.5 text-xs">
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono bg-[#FDF2F2] text-[#A83232] px-2 py-0.5 rounded border border-[#F5C2C2]">
-                      {log.oldValue || 'none'}
-                    </span>
-                    <span className="text-[#A8A29E] font-bold">&rarr;</span>
-                    <span className="font-mono bg-[#EDF5F1] text-[#2A694E] px-2 py-0.5 rounded border border-[#C6E7D2]">
-                      {log.newValue}
-                    </span>
+                  <div className="flex flex-wrap items-start gap-2">
+                    <div className="bg-[#FDF2F2] text-[#A83232] px-2.5 py-1 rounded border border-[#F5C2C2] space-y-0.5 max-w-[260px]">
+                      {formatAuditValue(log.oldValue).map((line, i) => (
+                        <div key={i} className="leading-snug">{line}</div>
+                      ))}
+                    </div>
+                    <span className="text-[#A8A29E] font-bold self-center">&rarr;</span>
+                    <div className="bg-[#EDF5F1] text-[#2A694E] px-2.5 py-1 rounded border border-[#C6E7D2] space-y-0.5 max-w-[260px]">
+                      {formatAuditValue(log.newValue).map((line, i) => (
+                        <div key={i} className="leading-snug">{line}</div>
+                      ))}
+                    </div>
                   </div>
                 </td>
               </TableRow>

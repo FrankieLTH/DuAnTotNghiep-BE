@@ -15,6 +15,7 @@ import {
   buildBatchPlan,
   suggestFloor,
   normalizeRoomNumber,
+  roomNumberCanonicalKey,
   BatchRoomGroup,
   BatchRoomPlan,
 } from '@shared/index';
@@ -81,7 +82,6 @@ export const BatchCreateModal: React.FC<BatchCreateModalProps> = ({
   // Sub-popover: Sinh theo cấu hình tầng cho 1 nhóm
   const [showGenModal, setShowGenModal] = useState(false);
   const [genTargetGroupId, setGenTargetGroupId] = useState<string | null>(null);
-  const [genPrefix, setGenPrefix] = useState('P');
   const [genFloorFrom, setGenFloorFrom] = useState(1);
   const [genFloorTo, setGenFloorTo] = useState(3);
   const [genPerFloor, setGenPerFloor] = useState(5);
@@ -93,9 +93,21 @@ export const BatchCreateModal: React.FC<BatchCreateModalProps> = ({
   const [isValidating, setIsValidating] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [planRooms, setPlanRooms] = useState<BatchRoomPlan[]>([]);
+  const [openFeatureRowIdx, setOpenFeatureRowIdx] = useState<number | null>(null);
   const [validationErrors, setValidationErrors] = useState<
     Array<{ group: string; roomNumber: string; code: string; message: string }>
   >([]);
+
+  // Tập khóa chuẩn hóa của các phòng đã có tại chi nhánh đang chọn
+  const branchExistingRoomMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const r of existingRooms) {
+      if (Number(r.apartment_id) === Number(branchId)) {
+        map.set(roomNumberCanonicalKey(r.room_number), r.room_number);
+      }
+    }
+    return map;
+  }, [existingRooms, branchId]);
 
   // Lọc room types theo chi nhánh đã chọn
   const branchRoomTypes = useMemo(() => {
@@ -201,7 +213,7 @@ export const BatchCreateModal: React.FC<BatchCreateModalProps> = ({
     if (genSkip13) skipList.push('13');
 
     const generated = generateRoomNumbers({
-      prefix: genPrefix.trim(),
+      prefix: '',
       floorFrom: Number(genFloorFrom),
       floorTo: Number(genFloorTo),
       perFloor: Number(genPerFloor),
@@ -268,31 +280,138 @@ export const BatchCreateModal: React.FC<BatchCreateModalProps> = ({
     }
   };
 
-  // Lưu thật ở bước 2
+  // Kiểm tra lại toàn bộ danh sách phòng ở Bước 2 sau khi chỉnh sửa
+  const revalidatePlanRooms = (nextPlan: BatchRoomPlan[]) => {
+    const errs: Array<{ group: string; roomNumber: string; code: string; message: string }> = [];
+    if (nextPlan.length === 0) {
+      errs.push({
+        group: 'Danh sách',
+        roomNumber: '-',
+        code: 'EMPTY',
+        message: 'Danh sách phòng không được để trống.',
+      });
+    }
+    if (nextPlan.length > 100) {
+      errs.push({
+        group: 'Toàn đợt',
+        roomNumber: '-',
+        code: 'LIMIT_EXCEEDED',
+        message: `Tổng số phòng (${nextPlan.length}) vượt quá giới hạn tối đa 100 phòng.`,
+      });
+    }
+    const seenKeys = new Map<string, string>();
+    for (const r of nextPlan) {
+      const rn = normalizeRoomNumber(r.roomNumber || '');
+      if (!rn) {
+        errs.push({
+          group: r.label || 'Phòng',
+          roomNumber: '-',
+          code: 'EMPTY_ROOM_NUMBER',
+          message: 'Có dòng đang để trống số phòng.',
+        });
+        continue;
+      }
+      const key = roomNumberCanonicalKey(rn);
+      if (seenKeys.has(key)) {
+        errs.push({
+          group: r.label || 'Phòng',
+          roomNumber: rn,
+          code: 'DUPLICATE_IN_BATCH',
+          message: `Số phòng ${rn} bị trùng lặp trong danh sách.`,
+        });
+      } else {
+        seenKeys.set(key, rn);
+      }
+      const existingMatch = branchExistingRoomMap.get(key);
+      if (existingMatch) {
+        errs.push({
+          group: r.label || 'Phòng',
+          roomNumber: rn,
+          code: 'DUPLICATE_EXISTING',
+          message: `Số phòng ${rn} đã tồn tại tại chi nhánh này (${existingMatch}).`,
+        });
+      }
+      if (!r.roomTypeId) {
+        errs.push({
+          group: r.label || 'Phòng',
+          roomNumber: rn,
+          code: 'INVALID_ROOM_TYPE',
+          message: `Phòng ${rn} chưa chọn loại phòng.`,
+        });
+      }
+    }
+    setValidationErrors(errs);
+  };
+
+  const handleUpdatePlanRoom = (idx: number, patch: Partial<BatchRoomPlan>) => {
+    setPlanRooms((prev) => {
+      const next = prev.map((row, i) => {
+        if (i !== idx) return row;
+        const updated = { ...row, ...patch };
+        if (patch.roomNumber !== undefined) {
+          const norm = normalizeRoomNumber(patch.roomNumber);
+          updated.roomNumber = norm;
+          const inferred = suggestFloor(norm);
+          if (inferred !== null) updated.floor = inferred;
+        }
+        return updated;
+      });
+      revalidatePlanRooms(next);
+      return next;
+    });
+  };
+
+  const handleTogglePlanFeature = (idx: number, featId: number) => {
+    setPlanRooms((prev) => {
+      const next = prev.map((row, i) => {
+        if (i !== idx) return row;
+        const exists = row.featureIds.includes(featId);
+        return {
+          ...row,
+          featureIds: exists
+            ? row.featureIds.filter((id) => id !== featId)
+            : [...row.featureIds, featId],
+        };
+      });
+      revalidatePlanRooms(next);
+      return next;
+    });
+  };
+
+  const handleRemovePlanRoom = (idx: number) => {
+    setPlanRooms((prev) => {
+      const next = prev.filter((_, i) => i !== idx);
+      revalidatePlanRooms(next);
+      return next;
+    });
+  };
+
+  // Lưu thật ở bước 2 (sử dụng danh sách planRooms đã chỉnh sửa ở Bước 2)
   const handleConfirmSave = async () => {
+    if (planRooms.length === 0) {
+      onShowToast('Danh sách phòng trống. Vui lòng thêm ít nhất 1 phòng.', 'error');
+      return;
+    }
     if (validationErrors.length > 0) {
-      onShowToast('Vẫn còn lỗi trong danh sách xem trước. Vui lòng quay lại sửa trước khi tạo.', 'error');
+      onShowToast('Vẫn còn lỗi trong danh sách. Vui lòng sửa trực tiếp hoặc quay lại Bước 1.', 'error');
       return;
     }
 
     setIsSubmitting(true);
     try {
-      const payloadGroups = groups.map((g) => {
-        const parsed = parseRoomNumberInput(g.roomNumbersText, '');
-        return {
-          label: g.label,
-          roomGroupId: g.roomGroupId || null,
-          roomTypeId: g.roomTypeId,
-          featureIds: g.featureIds,
-          note: g.note,
-          roomNumbers: parsed.roomNumbers,
-        };
-      });
+      const payloadGroups = planRooms.map((r) => ({
+        label: r.label || 'Phòng',
+        roomGroupId: r.roomGroupId ? Number(r.roomGroupId) : null,
+        roomTypeId: r.roomTypeId,
+        featureIds: r.featureIds || [],
+        note: '',
+        roomNumbers: [normalizeRoomNumber(r.roomNumber)],
+      }));
 
       const payload = {
         apartment_id: branchId,
         default_status: defaultStatus,
-        common_feature_ids: commonFeatureIds,
+        common_feature_ids: [],
         groups: payloadGroups,
         dry_run: false,
       };
@@ -605,24 +724,45 @@ export const BatchCreateModal: React.FC<BatchCreateModalProps> = ({
                       />
 
                       {/* LIVE PREVIEW PHÂN TÍCH SỐ PHÒNG */}
-                      <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px]">
-                        {parsed.errors.length > 0 ? (
-                          <span className="text-[#DC2626] flex items-center gap-1">
-                            <IconAlertTriangle className="w-3.5 h-3.5" /> {parsed.errors[0]}
-                          </span>
-                        ) : parsed.roomNumbers.length > 0 ? (
-                          <span className="text-[#2A694E] font-medium flex items-center gap-1">
-                            <IconCheck className="w-3.5 h-3.5" />
-                            Đã nhận diện: {parsed.roomNumbers.length} phòng (
-                            {parsed.roomNumbers.slice(0, 8).join(', ')}
-                            {parsed.roomNumbers.length > 8 ? '...' : ''})
-                          </span>
-                        ) : (
-                          <span className="text-[#78716C] italic">
-                            Chưa có số phòng hợp lệ
-                          </span>
-                        )}
-                      </div>
+                      {(() => {
+                        const dupExisting = parsed.roomNumbers.filter((rn) =>
+                          branchExistingRoomMap.has(roomNumberCanonicalKey(rn))
+                        );
+                        return (
+                          <div className="mt-1 space-y-1 text-[11px]">
+                            {parsed.errors.length > 0 ? (
+                              <span className="text-[#DC2626] flex items-center gap-1">
+                                <IconAlertTriangle className="w-3.5 h-3.5" /> {parsed.errors[0]}
+                              </span>
+                            ) : parsed.roomNumbers.length > 0 ? (
+                              <span className="text-[#2A694E] font-medium flex items-center gap-1">
+                                <IconCheck className="w-3.5 h-3.5" />
+                                Đã nhận diện: {parsed.roomNumbers.length} phòng (
+                                {parsed.roomNumbers.slice(0, 8).join(', ')}
+                                {parsed.roomNumbers.length > 8 ? '...' : ''})
+                              </span>
+                            ) : (
+                              <span className="text-[#78716C] italic">
+                                Chưa có số phòng hợp lệ
+                              </span>
+                            )}
+                            {dupExisting.length > 0 && (
+                              <div className="text-[#DC2626] font-medium flex items-center gap-1">
+                                <IconAlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                                Trùng phòng đã có tại chi nhánh:{' '}
+                                {dupExisting
+                                  .slice(0, 8)
+                                  .map((rn) => {
+                                    const matched = branchExistingRoomMap.get(roomNumberCanonicalKey(rn));
+                                    return matched && matched !== rn ? `${rn} (${matched})` : rn;
+                                  })
+                                  .join(', ')}
+                                {dupExisting.length > 8 ? ` (+${dupExisting.length - 8} phòng nữa)` : ''}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })()}
                     </div>
 
                     {/* ĐẶC ĐIỂM RIÊNG CỦA NHÓM */}
@@ -654,18 +794,6 @@ export const BatchCreateModal: React.FC<BatchCreateModalProps> = ({
                       </div>
                     </div>
 
-                    {/* GHI CHÚ NỘI BỘ CỦA NHÓM */}
-                    <div>
-                      <input
-                        type="text"
-                        value={group.note}
-                        onChange={(e) =>
-                          handleUpdateGroup(group.id, 'note', e.target.value)
-                        }
-                        placeholder="Ghi chú nội bộ cho nhóm này (vd: cạnh cầu thang thoát hiểm, gần kho chăn ga)"
-                        className="w-full border border-[#E5E0D8] rounded-[6px] px-3 py-1.5 text-xs text-[#1C1917] bg-white focus:outline-none focus:ring-1 focus:ring-[#B4532A]"
-                      />
-                    </div>
                   </div>
                 );
               })}
@@ -712,79 +840,119 @@ export const BatchCreateModal: React.FC<BatchCreateModalProps> = ({
               <div className="p-2.5 bg-[#F4F2EE] border-b border-[#E5E0D8] font-semibold text-xs text-[#1C1917] flex items-center justify-between">
                 <span>Bảng danh sách phòng tổng hợp ({planRooms.length} phòng)</span>
                 <span className="text-[11px] text-[#78716C] font-normal">
-                  Đặc điểm = Chung cả đợt ∪ Riêng của nhóm
+                  Có thể sửa trực tiếp Số phòng, Tầng, Loại phòng, Đặc điểm hoặc Xóa dòng trước khi xác nhận
                 </span>
               </div>
-              <div className="overflow-x-auto max-h-[45vh]">
-                <table className="w-full text-xs text-left">
-                  <thead className="bg-[#FAF9F7] text-[#78716C] border-b border-[#E5E0D8] sticky top-0">
+              <div className="overflow-y-auto max-h-[48vh]">
+                <table className="w-full text-xs text-left table-fixed">
+                  <thead className="bg-[#FAF9F7] text-[#78716C] border-b border-[#E5E0D8] sticky top-0 z-10">
                     <tr>
-                      <th className="py-2 px-3">Số phòng</th>
-                      <th className="py-2 px-3 text-center">Tầng</th>
-                      <th className="py-2 px-3">Nhóm / Thẻ</th>
+                      <th className="py-2 px-2 w-[95px]">Số phòng</th>
+                      <th className="py-2 px-2 w-[58px] text-center">Tầng</th>
                       {currentUserRole === 'admin' && (
-                        <th className="py-2 px-3">Vị trí (nhóm)</th>
+                        <th className="py-2 px-2 w-[130px]">Vị trí</th>
                       )}
-                      <th className="py-2 px-3">Loại phòng</th>
-                      <th className="py-2 px-3">Đặc điểm gộp</th>
-                      <th className="py-2 px-3">Ghi chú</th>
-                      <th className="py-2 px-3 text-center">Trạng thái</th>
+                      <th className="py-2 px-2 w-[160px]">Loại phòng</th>
+                      <th className="py-2 px-2">Đặc điểm</th>
+                      <th className="py-2 px-2 w-[85px] text-center">Trạng thái</th>
+                      <th className="py-2 px-1 w-[40px] text-center">Xóa</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#E5E0D8]">
                     {planRooms.map((r, idx) => {
                       const hasError = validationErrors.some(
-                        (e) => e.roomNumber === r.roomNumber
+                        (e) => e.roomNumber === r.roomNumber || (!r.roomNumber && e.code === 'EMPTY_ROOM_NUMBER')
                       );
-                      const groupObj = groups.find((g) => g.label === r.label);
+                      const isFeatOpen = openFeatureRowIdx === idx;
 
                       return (
+                        <React.Fragment key={idx}>
                         <tr
-                          key={idx}
                           className={hasError ? 'bg-[#FEF2F2] text-[#991B1B]' : 'hover:bg-[#FAF9F7]'}
                         >
-                          <td className="py-2 px-3 font-mono font-bold">
-                            {r.roomNumber}
+                          <td className="py-1.5 px-2">
+                            <input
+                              type="text"
+                              value={r.roomNumber}
+                              onChange={(e) =>
+                                handleUpdatePlanRoom(idx, { roomNumber: e.target.value })
+                              }
+                              className={`w-full border rounded px-2 py-1 text-xs font-mono font-bold bg-white focus:outline-none focus:ring-1 ${
+                                hasError
+                                  ? 'border-[#DC2626] focus:ring-[#DC2626]'
+                                  : 'border-[#E5E0D8] focus:ring-[#B4532A]'
+                              }`}
+                            />
                             {hasError && (
-                              <span className="text-[10px] text-[#DC2626] block font-sans font-normal">
-                                (Lỗi trùng/cú pháp)
+                              <span className="text-[10px] text-[#DC2626] block font-sans font-normal mt-0.5 truncate">
+                                Trùng / trống
                               </span>
                             )}
                           </td>
-                          <td className="py-2 px-3 text-center font-mono">
-                            {r.floor ?? suggestFloor(r.roomNumber) ?? 0}
+                          <td className="py-1.5 px-2 text-center">
+                            <input
+                              type="number"
+                              value={r.floor ?? suggestFloor(r.roomNumber) ?? 0}
+                              onChange={(e) =>
+                                handleUpdatePlanRoom(idx, { floor: Number(e.target.value) })
+                              }
+                              className="w-full border border-[#E5E0D8] rounded px-1 py-1 text-xs text-center font-mono bg-white focus:outline-none focus:ring-1 focus:ring-[#B4532A]"
+                            />
                           </td>
-                          <td className="py-2 px-3 text-[#78716C]">{r.label}</td>
                           {currentUserRole === 'admin' && (
-                            <td className="py-2 px-3">
-                              {getRoomGroupName(r.roomGroupId)}
+                            <td className="py-1.5 px-2">
+                              <select
+                                value={r.roomGroupId ?? ''}
+                                onChange={(e) =>
+                                  handleUpdatePlanRoom(idx, {
+                                    roomGroupId: e.target.value ? Number(e.target.value) : null,
+                                  })
+                                }
+                                className="w-full border border-[#E5E0D8] rounded px-1.5 py-1 text-xs bg-white focus:outline-none focus:ring-1 focus:ring-[#B4532A]"
+                              >
+                                <option value="">-- Không --</option>
+                                {roomGroups
+                                  .filter((rg) => rg.is_active)
+                                  .map((rg) => (
+                                    <option key={rg.id} value={rg.id}>
+                                      {rg.name}
+                                    </option>
+                                  ))}
+                              </select>
                             </td>
                           )}
-                          <td className="py-2 px-3 font-medium">
-                            {getRoomTypeName(r.roomTypeId)}
+                          <td className="py-1.5 px-2">
+                            <select
+                              value={r.roomTypeId}
+                              onChange={(e) =>
+                                handleUpdatePlanRoom(idx, { roomTypeId: Number(e.target.value) })
+                              }
+                              className="w-full border border-[#E5E0D8] rounded px-1.5 py-1 text-xs bg-white font-medium focus:outline-none focus:ring-1 focus:ring-[#B4532A]"
+                            >
+                              {branchRoomTypes.map((rt) => (
+                                <option key={rt.id} value={rt.id}>
+                                  {rt.name}
+                                </option>
+                              ))}
+                            </select>
                           </td>
-                          <td className="py-2 px-3">
-                            <div className="flex flex-wrap gap-1">
-                              {r.featureIds.length > 0 ? (
-                                r.featureIds.map((fId) => (
-                                  <span
-                                    key={fId}
-                                    className="px-1.5 py-0.5 bg-[#FAF9F7] border border-[#E5E0D8] rounded text-[10px] text-[#44403C]"
-                                  >
-                                    {getFeatureName(fId)}
-                                  </span>
-                                ))
-                              ) : (
-                                <span className="text-[#A8A29E] italic text-[11px]">
-                                  Không có
-                                </span>
-                              )}
-                            </div>
+                          <td className="py-1.5 px-2">
+                            <button
+                              type="button"
+                              onClick={() => setOpenFeatureRowIdx(isFeatOpen ? null : idx)}
+                              className={`w-full text-left px-2 py-1 rounded border text-[11px] truncate cursor-pointer transition-colors ${
+                                r.featureIds.length > 0
+                                  ? 'bg-[#EDF5F1] border-[#86EFAC] text-[#166534] font-medium'
+                                  : 'bg-white border-[#E5E0D8] text-[#78716C]'
+                              }`}
+                              title={r.featureIds.map(getFeatureName).join(', ')}
+                            >
+                              {r.featureIds.length > 0
+                                ? `${r.featureIds.length} đặc điểm: ${r.featureIds.map(getFeatureName).join(', ')}`
+                                : '+ Chọn đặc điểm'}
+                            </button>
                           </td>
-                          <td className="py-2 px-3 text-[#78716C] max-w-[150px] truncate">
-                            {r.note || groupObj?.note || '—'}
-                          </td>
-                          <td className="py-2 px-3 text-center">
+                          <td className="py-1.5 px-2 text-center">
                             <Badge
                               variant={defaultStatus === 'available' ? 'success' : 'danger'}
                               size="sm"
@@ -792,7 +960,56 @@ export const BatchCreateModal: React.FC<BatchCreateModalProps> = ({
                               {defaultStatus === 'available' ? 'Sẵn sàng' : 'Bảo trì'}
                             </Badge>
                           </td>
+                          <td className="py-1.5 px-1 text-center">
+                            <button
+                              type="button"
+                              onClick={() => handleRemovePlanRoom(idx)}
+                              className="text-[#DC2626] hover:bg-[#FEE2E2] p-1 rounded cursor-pointer"
+                              title="Bỏ phòng này"
+                            >
+                              <IconX className="w-3.5 h-3.5" />
+                            </button>
+                          </td>
                         </tr>
+                        {isFeatOpen && (
+                          <tr className="bg-[#FAF9F7]">
+                            <td colSpan={currentUserRole === 'admin' ? 7 : 6} className="px-3 py-2 border-b border-[#E5E0D8]">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="text-[11px] font-semibold text-[#44403C] mr-1">
+                                  Đặc điểm phòng {r.roomNumber}:
+                                </span>
+                                {roomFeatures
+                                  .filter((f) => f.is_active)
+                                  .map((f) => {
+                                    const selected = r.featureIds.includes(f.id);
+                                    return (
+                                      <button
+                                        key={f.id}
+                                        type="button"
+                                        onClick={() => handleTogglePlanFeature(idx, f.id)}
+                                        className={`px-2 py-0.5 rounded text-[11px] border transition-colors cursor-pointer ${
+                                          selected
+                                            ? 'bg-[#2A694E] text-white border-[#2A694E]'
+                                            : 'bg-white text-[#78716C] border-[#E5E0D8] hover:bg-[#F0ECE1]'
+                                        }`}
+                                      >
+                                        {selected ? '✓ ' : '+ '}
+                                        {f.name}
+                                      </button>
+                                    );
+                                  })}
+                                <button
+                                  type="button"
+                                  onClick={() => setOpenFeatureRowIdx(null)}
+                                  className="ml-auto text-[11px] font-semibold text-[#B4532A] hover:underline cursor-pointer"
+                                >
+                                  Thu gọn
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        )}
+                        </React.Fragment>
                       );
                     })}
                   </tbody>
@@ -821,13 +1038,7 @@ export const BatchCreateModal: React.FC<BatchCreateModalProps> = ({
             </div>
 
             <div className="space-y-3 text-xs">
-              <div className="grid grid-cols-2 gap-2">
-                <Input
-                  label="Tiền tố (prefix)"
-                  value={genPrefix}
-                  onChange={(e) => setGenPrefix(e.target.value)}
-                  placeholder="VD: P, B, A"
-                />
+              <div>
                 <Input
                   label="Số bắt đầu mỗi tầng"
                   type="number"

@@ -6,6 +6,7 @@ import {
   Badge,
   Button,
   Drawer,
+  Modal,
   Select,
   ConfirmDialog,
   formatMoney,
@@ -14,7 +15,7 @@ import {
 } from '../AdminUI';
 import { IconSearch, IconLock, IconUnlock, IconEye, IconEyeOff, IconEdit, IconPlus } from '../AdminIcons';
 import { AdminUser } from '../AdminLayout';
-import { adminApi, AdminCustomerItem, isValidEmail, isValidPhoneNumber } from '../../../services/adminService';
+import { adminApi, adminService, AdminCustomerItem, isValidEmail, isValidPhoneNumber } from '../../../services/adminService';
 
 type CustomerDetail = AdminCustomerItem;
 
@@ -125,6 +126,22 @@ export const CustomersScreen: React.FC<CustomersScreenProps> = ({ currentUser, o
       onShowToast(err?.response?.data?.message || 'Lỗi khi thao tác tài khoản.', 'error');
     } finally {
       setActionSaving(false);
+    }
+  };
+
+  const [selectedBookingDetail, setSelectedBookingDetail] = useState<any | null>(null);
+  const [loadingBookingDetail, setLoadingBookingDetail] = useState(false);
+
+  const openHistoryBookingDetail = async (bookingId: number) => {
+    if (!bookingId) return;
+    setLoadingBookingDetail(true);
+    try {
+      const detail = await adminService.getBookingDetail(bookingId, currentUser.role);
+      setSelectedBookingDetail(detail);
+    } catch (err: any) {
+      onShowToast(err?.message || 'Không tải được chi tiết đơn đặt phòng.', 'error');
+    } finally {
+      setLoadingBookingDetail(false);
     }
   };
 
@@ -312,7 +329,14 @@ export const CustomersScreen: React.FC<CustomersScreenProps> = ({ currentUser, o
                 <td className="py-2.5 px-3.5 text-xs text-[#78716C]">{formatDate(c.created_at)}</td>
                 <td className="py-2.5 px-3.5 text-center">
                   {c.is_blocked ? (
-                    <Badge variant="danger" size="sm">Bị chặn</Badge>
+                    <div className="inline-flex flex-col items-center gap-0.5">
+                      <Badge variant="danger" size="sm">Bị chặn</Badge>
+                      {(c as any).block_reason && (
+                        <span className="text-[10px] text-[#DC2626] max-w-[140px] truncate" title={(c as any).block_reason}>
+                          {(c as any).block_reason}
+                        </span>
+                      )}
+                    </div>
                   ) : h.is_hidden ? (
                     <Badge variant="neutral" size="sm">Đã ẩn</Badge>
                   ) : (
@@ -444,6 +468,15 @@ export const CustomersScreen: React.FC<CustomersScreenProps> = ({ currentUser, o
               </div>
             </div>
 
+            {selectedCustomer.is_blocked && (
+              <div className="bg-[#FDF2F2] border border-[#FECACA] rounded-[6px] p-2.5 text-xs">
+                <div className="font-semibold text-[#DC2626]">Tài khoản đang bị chặn</div>
+                <div className="text-[#78716C] mt-0.5">
+                  Lý do chặn: <span className="text-[#1C1917] font-medium">{(selectedCustomer as any).block_reason || 'Không ghi nhận lý do cụ thể'}</span>
+                </div>
+              </div>
+            )}
+
             {/* Lịch sử đặt phòng */}
             <div className="border-t border-[#E5E0D8] pt-3">
               <h4 className="font-semibold text-[#1C1917] mb-2">
@@ -452,16 +485,34 @@ export const CustomersScreen: React.FC<CustomersScreenProps> = ({ currentUser, o
               {selectedCustomer.bookings && selectedCustomer.bookings.length > 0 ? (
                 <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
                   {selectedCustomer.bookings.map((b: any, idx: number) => (
-                    <div key={idx} className="flex items-center justify-between p-2.5 bg-[#F8F6F1] rounded-[4px] border border-[#E5E0D8]">
-                      <div>
+                    <div
+                      key={b.id || idx}
+                      className="flex items-center justify-between gap-2 p-2.5 bg-[#F8F6F1] rounded-[4px] border border-[#E5E0D8] hover:border-[#B4532A]/60 transition-colors"
+                    >
+                      <div className="min-w-0">
                         <div className="font-mono font-bold text-[#1C1917]">{b.booking_code || b.code}</div>
-                        <div className="text-[#78716C] mt-0.5">{b.booked_start_time || b.checkIn}</div>
+                        <div className="text-[#78716C] mt-0.5">
+                          {b.room_type_name ? `${b.room_type_name} · ` : ''}
+                          {b.check_in ? formatDate(b.check_in) : (b.booked_start_time || b.checkIn)}
+                        </div>
                       </div>
-                      <div className="text-right">
-                        <div className="font-bold text-[#B4532A]">{formatMoney(b.total_amount || b.totalAmount || 0)}</div>
-                        <Badge variant={b.booking_status === 'confirmed' || b.status === 'confirmed' ? 'success' : 'neutral'} size="sm">
-                          {b.booking_status || b.status}
-                        </Badge>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <div className="text-right">
+                          <div className="font-bold text-[#B4532A]">{formatMoney(b.total_amount || b.totalAmount || 0)}</div>
+                          <Badge variant={b.booking_status === 'confirmed' || b.status === 'confirmed' ? 'success' : 'neutral'} size="sm">
+                            {b.booking_status || b.status}
+                          </Badge>
+                        </div>
+                        {b.id && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            disabled={loadingBookingDetail}
+                            onClick={() => void openHistoryBookingDetail(b.id)}
+                          >
+                            Chi tiết
+                          </Button>
+                        )}
                       </div>
                     </div>
                   ))}
@@ -579,6 +630,95 @@ export const CustomersScreen: React.FC<CustomersScreenProps> = ({ currentUser, o
             helperText="CCCD 9 hoặc 12 chữ số; hộ chiếu 6–15 chữ cái hoặc chữ số." />
         </div>
       </Drawer>
+
+      {/* Modal: Chi tiết đơn đặt phòng trong lịch sử khách hàng */}
+      <Modal
+        isOpen={selectedBookingDetail !== null}
+        onClose={() => setSelectedBookingDetail(null)}
+        title={`Chi tiết đơn ${selectedBookingDetail?.booking_code || ''}`}
+        maxWidth="lg"
+        footer={
+          <div className="flex justify-end w-full">
+            <Button variant="outline" size="md" onClick={() => setSelectedBookingDetail(null)}>Đóng</Button>
+          </div>
+        }
+      >
+        {selectedBookingDetail && (
+          <div className="space-y-4 text-xs max-h-[75vh] overflow-y-auto pr-1">
+            <div className="grid grid-cols-2 gap-3 p-3 bg-[#FAF8F5] rounded-[6px] border border-[#E5E0D8]">
+              <div><span className="text-[#78716C]">Chi nhánh:</span> <div className="font-semibold text-[#1C1917]">{selectedBookingDetail.apartment_name || '—'}</div></div>
+              <div><span className="text-[#78716C]">Trạng thái:</span> <div className="mt-0.5"><Badge variant="info" size="sm">{selectedBookingDetail.booking_status}</Badge></div></div>
+              <div><span className="text-[#78716C]">Nhận phòng:</span> <div className="font-medium">{new Date(selectedBookingDetail.booked_start_time).toLocaleString('vi-VN')}</div></div>
+              <div><span className="text-[#78716C]">Trả phòng:</span> <div className="font-medium">{new Date(selectedBookingDetail.booked_end_time).toLocaleString('vi-VN')}</div></div>
+              <div><span className="text-[#78716C]">Số khách:</span> <div className="font-medium">{selectedBookingDetail.adults} người lớn, {selectedBookingDetail.children || 0} trẻ em</div></div>
+              <div><span className="text-[#78716C]">Nguồn:</span> <div className="font-medium">{selectedBookingDetail.source === 'admin' ? 'Tại quầy' : 'Online'}</div></div>
+            </div>
+
+            {selectedBookingDetail.rooms?.length > 0 && (
+              <div>
+                <div className="font-semibold text-[#44403C] mb-1.5">Phòng đã đặt</div>
+                <div className="space-y-1.5">
+                  {selectedBookingDetail.rooms.map((r: any, i: number) => (
+                    <div key={i} className="flex justify-between items-center p-2 bg-[#F8F6F1] rounded border border-[#E5E0D8]">
+                      <div>
+                        <span className="font-medium">{r.room_type_name}</span>
+                        {r.room_number && <span className="ml-2 font-mono text-[#B4532A]">({r.room_number})</span>}
+                      </div>
+                      <span className="font-mono font-semibold">{formatMoney(r.unit_price || r.base_price || 0)}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {selectedBookingDetail.guests?.length > 0 && (
+              <div>
+                <div className="font-semibold text-[#44403C] mb-1.5">Danh sách người ở ({selectedBookingDetail.guests.length})</div>
+                <div className="space-y-1.5">
+                  {selectedBookingDetail.guests.map((g: any, i: number) => (
+                    <div key={g.id || i} className="flex justify-between items-center p-2 bg-[#FAF8F5] rounded border border-[#E5E0D8]">
+                      <div>
+                        <span className="font-medium">{g.full_name || `Khách #${i + 1}`}</span>
+                        {g.date_of_birth && <span className="ml-2 text-[#78716C]">({g.date_of_birth})</span>}
+                      </div>
+                      <span className="font-mono text-[#44403C]">{g.doc_number || 'Chưa có giấy tờ'}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {selectedBookingDetail.services?.length > 0 && (
+              <div>
+                <div className="font-semibold text-[#44403C] mb-1.5">Dịch vụ thêm</div>
+                <div className="space-y-1">
+                  {selectedBookingDetail.services.map((s: any, i: number) => (
+                    <div key={s.id || i} className="flex justify-between py-1 border-b border-[#F4F2EE] last:border-0">
+                      <span>{s.service_name} × {s.quantity}</span>
+                      <span className="font-mono font-medium">{formatMoney(s.total_price)}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="border-t border-[#E5E0D8] pt-3 space-y-1">
+              <div className="flex justify-between font-bold">
+                <span>Tổng giá trị đơn</span>
+                <span className="font-mono text-[#B4532A]">{formatMoney(selectedBookingDetail.total_price ?? selectedBookingDetail.total_amount ?? 0)}</span>
+              </div>
+              <div className="flex justify-between text-[#78716C]">
+                <span>Đã thanh toán</span>
+                <span className="font-mono text-[#2A694E]">{formatMoney(selectedBookingDetail.paid_amount || 0)}</span>
+              </div>
+              <div className="flex justify-between text-[#78716C]">
+                <span>Còn cần thu</span>
+                <span className="font-mono font-semibold text-[#B4532A]">{formatMoney(selectedBookingDetail.remaining_amount || 0)}</span>
+              </div>
+            </div>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 };
