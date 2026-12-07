@@ -1,0 +1,62 @@
+{
+  "device": "cpu",
+  "seed": 42,
+  "threads": 2,
+  "batch_size": 24,
+  "parameters": 341752,
+  "versions": {
+    "python": "3.12.16",
+    "torch": "2.9.1+cpu",
+    "tokenizers": "0.22.2"
+  },
+  "splits": {
+    "train": {
+      "rows": 816,
+      "tasks": {
+        "tim_phong": 190,
+        "hoi_du_lich": 110,
+        "lap_lich_trinh": 190,
+        "chao_hoi": 176,
+        "ngoai_pham_vi": 150
+      },
+      "sha256": "aa904d6fde11d5453d65f272f131f0cb3b50e7e18187f4dd33eef7ffa06732c5"
+    },
+    "validation": {
+      "rows": 10,
+      "tasks": {
+        "tim_phong": 2,
+        "hoi_du_lich": 2,
+        "lap_lich_trinh": 2,
+        "chao_hoi": 2,
+        "ngoai_pham_vi": 2
+      },
+      "sha256": "101283792f01bd3e1d4193c2db9d4dfb92c88eff813a71059d241dc8156450c3"
+    },
+    "test": {
+      "rows": 20,
+      "tasks": {
+        "tim_phong": 4,
+        "hoi_du_lich": 4,
+        "lap_lich_trinh": 4,
+        "chao_hoi": 4,
+        "ngoai_pham_vi": 4
+      },
+      "sha256": "aeaf4e5232f86ece8d51691d5df9be18877f25acad5536d7ee0d484a692291b8"
+    }
+  },
+  "best_epoch": 5,
+  "epochs_run": 15,
+  "epoch_seconds_median": 1.9352,
+  "training_seconds": 30.831,
+  "best_validation_loss": 2.4133,
+  "test": {
+    "rows": 20,
+    "completed": 20,
+    "exact_text": 0,
+    "mean_string_similarity": 0.6134,
+    "cases_requiring_references": 6,
+    "exact_references_when_required": 5,
+    "with_unsupported_references": 0,
+    "seconds_median": 0.0078
+  }
+}

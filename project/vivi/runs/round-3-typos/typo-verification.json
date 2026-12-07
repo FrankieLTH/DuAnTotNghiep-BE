@@ -1,0 +1,741 @@
+{
+  "evaluation_sha256": "4cb57d23f13af2e33f6579ceed2e2626de092a1690db0cee2805b9fd32f89ac1",
+  "generator_sha256": "b795a920d9001beeeb79509accd664f28f6d8d3eb2868e37e31174159c5be9f7",
+  "router_sha256": "7245c799b69f79df4677138e31d6f0366098f881feef462c7e2facb1b4a8a725",
+  "summary": {
+    "clean": {
+      "passed": 19,
+      "total": 20,
+      "pass_sources": {
+        "model": 12,
+        "fallback": 4,
+        "fixed": 3
+      }
+    },
+    "typo": {
+      "passed": 18,
+      "total": 20,
+      "pass_sources": {
+        "model": 12,
+        "fallback": 3,
+        "fixed": 3
+      }
+    }
+  },
+  "results": [
+    {
+      "id": "v01",
+      "clean": "Vivi xem giúp có phòng nghỉ để mình đưa bố mẹ đi hai đêm không?",
+      "typo": "Vivi xme giup có phòg nghĩ đễ mình đua bô me đi 2 dêm ko?",
+      "expect": {
+        "intent": "tim_phong",
+        "scenario": "ask_dates",
+        "mentions": [
+          [
+            "nhan"
+          ],
+          [
+            "tra"
+          ],
+          [
+            "ngay"
+          ]
+        ]
+      },
+      "clean_result": {
+        "intent": "tim_phong",
+        "confidence": 0.929,
+        "routing": "classifier",
+        "scenario": "ask_dates",
+        "source": "model",
+        "text": "Bạn muốn nhận phòng ngày nào và trả phòng ngày nào ạ?",
+        "pass": true
+      },
+      "typo_result": {
+        "intent": "tim_phong",
+        "confidence": 0.906,
+        "routing": "classifier",
+        "scenario": "ask_dates",
+        "source": "model",
+        "text": "Bạn muốn nhận phòng ngày nào và trả phòng ngày nào ạ?",
+        "pass": true
+      }
+    },
+    {
+      "id": "v02",
+      "clean": "Cho mình hỏi ở Đồi Bông Gòn có phòng trống cho cặp đôi chứ?",
+      "typo": "Choo minh hoỉ ở Đòi Bông Gòn có phògn trôg cho căp đôi chứ?",
+      "expect": {
+        "intent": "tim_phong",
+        "scenario": "ask_dates",
+        "mentions": [
+          [
+            "nhan"
+          ],
+          [
+            "tra"
+          ],
+          [
+            "ngay"
+          ]
+        ]
+      },
+      "clean_result": {
+        "intent": "tim_phong",
+        "confidence": 0.802,
+        "routing": "classifier",
+        "scenario": "ask_dates",
+        "source": "model",
+        "text": "Bạn muốn nhận phòng ngày nào và trả phòng ngày nào ạ?",
+        "pass": true
+      },
+      "typo_result": {
+        "intent": "tim_phong",
+        "confidence": 0.551,
+        "routing": "classifier",
+        "scenario": "ask_dates",
+        "source": "model",
+        "text": "Bạn muốn nhận phòng ngày nào và trả phòng ngày nào ạ?",
+        "pass": true
+      }
+    },
+    {
+      "id": "v03",
+      "clean": "Mình muốn book chỗ lưu trú gần biển cho hai chị em.",
+      "typo": "Mình muốnn bôok chô lưu tru gầnn biễn cho 2 chị em.",
+      "expect": {
+        "intent": "tim_phong",
+        "scenario": "ask_dates",
+        "mentions": [
+          [
+            "nhan"
+          ],
+          [
+            "tra"
+          ],
+          [
+            "ngay"
+          ]
+        ]
+      },
+      "clean_result": {
+        "intent": "tim_phong",
+        "confidence": 0.876,
+        "routing": "classifier",
+        "scenario": "ask_dates",
+        "source": "model",
+        "text": "Bạn muốn nhận phòng ngày nào và trả phòng ngày nào ạ?",
+        "pass": true
+      },
+      "typo_result": {
+        "intent": "tim_phong",
+        "confidence": 0.765,
+        "routing": "classifier",
+        "scenario": "ask_dates",
+        "source": "model",
+        "text": "Bạn muốn nhận phòng ngày nào và trả phòng ngày nào ạ?",
+        "pass": true
+      }
+    },
+    {
+      "id": "v04",
+      "clean": "Tìm một phòng giúp mình, nhận 12/01/2027 và trả 14/01/2027.",
+      "typo": "Tim môt phhòng jup mk, nhann 12/01/2027 và trã 14/01/2027.",
+      "expect": {
+        "intent": "tim_phong",
+        "scenario": "ask_guest_breakdown",
+        "mentions": [
+          [
+            "nguoi lon"
+          ],
+          [
+            "tre",
+            "be"
+          ]
+        ]
+      },
+      "clean_result": {
+        "intent": "tim_phong",
+        "confidence": 0.758,
+        "routing": "classifier",
+        "scenario": "ask_guest_breakdown",
+        "source": "model",
+        "text": "Bạn cho Vivi biết có bao nhiêu người lớn và mấy trẻ em ạ?",
+        "pass": true
+      },
+      "typo_result": {
+        "intent": "tim_phong",
+        "confidence": 0.572,
+        "routing": "classifier",
+        "scenario": "ask_guest_breakdown",
+        "source": "model",
+        "text": "Bạn cho Vivi biết có bao nhiêu người lớn và mấy trẻ em ạ?",
+        "pass": true
+      }
+    },
+    {
+      "id": "v05",
+      "clean": "Muốn biết có chỗ nào đáng đi chơi ở Vũng Tàu, bạn gợi ý giúp nhé.",
+      "typo": "Muón biêt co chô nèo đáng đi chơi ở Vũg Tàu, bạn gơi y jup nghen.",
+      "expect": {
+        "intent": "hoi_du_lich",
+        "scenario": "ask_travel_interest",
+        "mentions": [
+          [
+            "ban thich",
+            "ban muon"
+          ],
+          [
+            "bien",
+            "canh",
+            "van hoa"
+          ]
+        ]
+      },
+      "clean_result": {
+        "intent": "hoi_du_lich",
+        "confidence": 0.968,
+        "routing": "classifier",
+        "scenario": "ask_travel_interest",
+        "source": "model",
+        "text": "Bạn thích dạo biển, ngắm cảnh hay tham quan điểm văn hóa?",
+        "pass": true
+      },
+      "typo_result": {
+        "intent": "hoi_du_lich",
+        "confidence": 0.925,
+        "routing": "classifier",
+        "scenario": "ask_travel_interest",
+        "source": "model",
+        "text": "Bạn thích dạo biển, ngắm cảnh hay tham quan điểm văn hóa?",
+        "pass": true
+      }
+    },
+    {
+      "id": "v06",
+      "clean": "Mình tính tham quan ngọn Hải Đăng, có thể gợi ý ghé điểm đó không?",
+      "typo": "Mk tíh thăm qân ngọn Hãi Đan, có thê gơi ý gé điễm đó khong?",
+      "expect": {
+        "intent": "hoi_du_lich",
+        "scenario": "suggest_place",
+        "mentions": [
+          [
+            "hai dang"
+          ]
+        ]
+      },
+      "clean_result": {
+        "intent": "hoi_du_lich",
+        "confidence": 0.977,
+        "routing": "classifier",
+        "scenario": "suggest_place",
+        "source": "model",
+        "text": "Bạn có thể cân nhắc ghé Ngọn Hải Đăng Vũng Tàu.",
+        "pass": true
+      },
+      "typo_result": {
+        "intent": "hoi_du_lich",
+        "confidence": 0.926,
+        "routing": "classifier",
+        "scenario": "suggest_place",
+        "source": "model",
+        "text": "Bạn có thể cân nhắc ghé Ngọn Hải Đăng Vũng Tàu.",
+        "pass": true
+      }
+    },
+    {
+      "id": "v07",
+      "clean": "Cho mình hỏi Bạch Dinh mở cửa tới giờ nào vào Chủ nhật?",
+      "typo": "Cho m hoĩ Bạc Dinh mỡ cữa tơi giơ nào vao Chũ nhât?",
+      "expect": {
+        "intent": "hoi_du_lich",
+        "scenario": "unverified_hours",
+        "mentions": [
+          [
+            "bach dinh"
+          ],
+          [
+            "chua co",
+            "chua xac thuc",
+            "chua xac nhan"
+          ],
+          [
+            "gio mo cua",
+            "gio hoat dong",
+            "gio dong cua"
+          ]
+        ]
+      },
+      "clean_result": {
+        "intent": "hoi_du_lich",
+        "confidence": 0.859,
+        "routing": "classifier",
+        "scenario": "unverified_hours",
+        "source": "fallback",
+        "text": "Vivi chưa có giờ mở cửa đã xác thực cho Bạch Dinh. Bạn kiểm tra với địa điểm trước khi ghé nhé.",
+        "pass": true
+      },
+      "typo_result": {
+        "intent": "hoi_du_lich",
+        "confidence": 0.716,
+        "routing": "classifier",
+        "scenario": "unverified_hours",
+        "source": "fallback",
+        "text": "Vivi chưa có giờ mở cửa đã xác thực cho Bạch Dinh. Bạn kiểm tra với địa điểm trước khi ghé nhé.",
+        "pass": true
+      }
+    },
+    {
+      "id": "v08",
+      "clean": "Ngọn Hải Đăng có giá vé tham quan hiện tại chưa?",
+      "typo": "Ngoọn Hãi Đăgn co já ve tham quann hiên tai chua?",
+      "expect": {
+        "intent": "hoi_du_lich",
+        "scenario": "unverified_ticket",
+        "mentions": [
+          [
+            "hai dang"
+          ],
+          [
+            "chua co",
+            "chua xac thuc",
+            "chua xac nhan"
+          ],
+          [
+            "ve"
+          ]
+        ]
+      },
+      "clean_result": {
+        "intent": "hoi_du_lich",
+        "confidence": 0.993,
+        "routing": "classifier",
+        "scenario": "unverified_ticket",
+        "source": "fallback",
+        "text": "Vivi chưa có giá vé đã xác thực cho Ngọn Hải Đăng Vũng Tàu. Bạn kiểm tra với địa điểm trước chuyến đi nhé.",
+        "pass": true
+      },
+      "typo_result": {
+        "intent": "hoi_du_lich",
+        "confidence": 0.962,
+        "routing": "classifier",
+        "scenario": "unverified_ticket",
+        "source": "fallback",
+        "text": "Vivi chưa có giá vé đã xác thực cho Ngọn Hải Đăng Vũng Tàu. Bạn kiểm tra với địa điểm trước chuyến đi nhé.",
+        "pass": true
+      }
+    },
+    {
+      "id": "v09",
+      "clean": "Dùng đơn đặt phòng mình có sẵn để lập lịch trình cho cả nhóm nhé.",
+      "typo": "Dug đơn đătt phòg miinh co sẵn đễ lâp lich trnìh cho cả nhom nhé.",
+      "expect": {
+        "intent": "lap_lich_trinh",
+        "scenario": "request_verified_booking",
+        "mentions": [
+          [
+            "tra cuu don"
+          ],
+          [
+            "xac thuc"
+          ],
+          [
+            "chi tiet don"
+          ]
+        ]
+      },
+      "clean_result": {
+        "intent": "lap_lich_trinh",
+        "confidence": 0.943,
+        "routing": "classifier",
+        "scenario": "request_verified_booking",
+        "source": "model",
+        "text": "Bạn vào Tra cứu đơn để xác thực trước. Vivi sẽ lên lịch từ Chi tiết đơn của bạn.",
+        "pass": true
+      },
+      "typo_result": {
+        "intent": "lap_lich_trinh",
+        "confidence": 0.791,
+        "routing": "classifier",
+        "scenario": "request_verified_booking",
+        "source": "model",
+        "text": "Bạn vào Tra cứu đơn để xác thực trước. Vivi sẽ lên lịch từ Chi tiết đơn của bạn.",
+        "pass": true
+      }
+    },
+    {
+      "id": "v10",
+      "clean": "Mình đặt homestay xong, xếp lịch đi tham quan dựa theo booking nhé.",
+      "typo": "Mìh đăt hometsay xog, xêp lịc đi thăm quann dưa theo bôking nha.",
+      "expect": {
+        "intent": "lap_lich_trinh",
+        "scenario": "request_verified_booking",
+        "mentions": [
+          [
+            "tra cuu don"
+          ],
+          [
+            "xac thuc"
+          ],
+          [
+            "chi tiet don"
+          ]
+        ]
+      },
+      "clean_result": {
+        "intent": "lap_lich_trinh",
+        "confidence": 0.999,
+        "routing": "classifier",
+        "scenario": "request_verified_booking",
+        "source": "model",
+        "text": "Bạn vào Tra cứu đơn để xác thực trước. Vivi sẽ lên lịch từ Chi tiết đơn của bạn.",
+        "pass": true
+      },
+      "typo_result": {
+        "intent": "lap_lich_trinh",
+        "confidence": 0.986,
+        "routing": "classifier",
+        "scenario": "request_verified_booking",
+        "source": "model",
+        "text": "Bạn vào Tra cứu đơn để xác thực trước. Vivi sẽ lên lịch từ Chi tiết đơn của bạn.",
+        "pass": true
+      }
+    },
+    {
+      "id": "v11",
+      "clean": "Có thể lên lịch dựa vào thời gian nhận và trả trong đơn của mình không?",
+      "typo": "Co thê lên lick dưa vao thơi jan nhạn và trã trg đon cua mk ko?",
+      "expect": {
+        "intent": "lap_lich_trinh",
+        "scenario": "request_verified_booking",
+        "mentions": [
+          [
+            "tra cuu don"
+          ],
+          [
+            "xac thuc"
+          ],
+          [
+            "chi tiet don"
+          ]
+        ]
+      },
+      "clean_result": {
+        "intent": "lap_lich_trinh",
+        "confidence": 0.85,
+        "routing": "classifier",
+        "scenario": "request_verified_booking",
+        "source": "model",
+        "text": "Bạn vào Tra cứu đơn để xác thực trước. Vivi sẽ lên lịch từ Chi tiết đơn của bạn.",
+        "pass": true
+      },
+      "typo_result": {
+        "intent": "lap_lich_trinh",
+        "confidence": 0.665,
+        "routing": "classifier",
+        "scenario": "request_verified_booking",
+        "source": "model",
+        "text": "Bạn vào Tra cứu đơn để xác thực trước. Vivi sẽ lên lịch từ Chi tiết đơn của bạn.",
+        "pass": true
+      }
+    },
+    {
+      "id": "v12",
+      "clean": "Xin chào trợ lý Vivi, chúc bạn buổi tối tốt lành.",
+      "typo": "Xinn chàoo trơ ly Vvi, chuc ban buôi tôi tôt lành.",
+      "expect": {
+        "intent": "chao_hoi",
+        "scenario": "greet",
+        "mentions": [
+          [
+            "chao"
+          ]
+        ]
+      },
+      "clean_result": {
+        "intent": "chao_hoi",
+        "confidence": 0.943,
+        "routing": "classifier",
+        "scenario": "greet",
+        "source": "model",
+        "text": "Chào bạn! Bạn muốn tìm phòng hay xem gợi ý tham quan ở Vũng Tàu?",
+        "pass": true
+      },
+      "typo_result": {
+        "intent": "chao_hoi",
+        "confidence": 0.825,
+        "routing": "classifier",
+        "scenario": "greet",
+        "source": "model",
+        "text": "Chào bạn! Bạn muốn tìm phòng hay xem gợi ý tham quan ở Vũng Tàu?",
+        "pass": true
+      }
+    },
+    {
+      "id": "v13",
+      "clean": "Mình muốn biết Vivi hỗ trợ những gì trong chuyến đi.",
+      "typo": "Mìh muôn biêt Vivi hô trơ nhữg gi trg chuyến di.",
+      "expect": {
+        "intent": "nang_luc",
+        "scenario": "explain_capabilities",
+        "mentions": [
+          [
+            "tim phong"
+          ],
+          [
+            "lich"
+          ],
+          [
+            "du lich",
+            "dia diem",
+            "tham quan"
+          ]
+        ]
+      },
+      "clean_result": {
+        "intent": "nang_luc",
+        "confidence": 0.941,
+        "routing": "classifier",
+        "scenario": "explain_capabilities",
+        "source": "model",
+        "text": "Bạn có thể nhờ Vivi tìm phòng, hỏi địa điểm ở Vũng Tàu hoặc lên lịch từ đơn đã xác thực.",
+        "pass": true
+      },
+      "typo_result": {
+        "intent": "nang_luc",
+        "confidence": 0.883,
+        "routing": "classifier",
+        "scenario": "explain_capabilities",
+        "source": "model",
+        "text": "Bạn có thể nhờ Vivi tìm phòng, hỏi địa điểm ở Vũng Tàu hoặc lên lịch từ đơn đã xác thực.",
+        "pass": true
+      }
+    },
+    {
+      "id": "v14",
+      "clean": "Bạn có thể nói ai là đội ngũ xây dựng và lập trình Vivi không?",
+      "typo": "Bn co thê noí aii la đôi ngu xâyy dượng và lâp trinh Vvii khong?",
+      "expect": {
+        "intent": "nguoi_tao",
+        "scenario": "identify_creator",
+        "exact": "creator"
+      },
+      "clean_result": {
+        "intent": "nguoi_tao",
+        "confidence": 0.959,
+        "routing": "classifier",
+        "scenario": "identify_creator",
+        "source": "fixed",
+        "text": "Vivi được xây dựng bởi code team: Dasani. Bao gồm 4 thành viên:\n\n- Lê Trung Hiếu (leader)\n- Mai Thị Thu Hà\n- Nguyễn Nhật Huy\n- Y Sảo",
+        "pass": true
+      },
+      "typo_result": {
+        "intent": "nguoi_tao",
+        "confidence": 0.843,
+        "routing": "classifier",
+        "scenario": "identify_creator",
+        "source": "fixed",
+        "text": "Vivi được xây dựng bởi code team: Dasani. Bao gồm 4 thành viên:\n\n- Lê Trung Hiếu (leader)\n- Mai Thị Thu Hà\n- Nguyễn Nhật Huy\n- Y Sảo",
+        "pass": true
+      }
+    },
+    {
+      "id": "v15",
+      "clean": "Xin tên bốn thành viên của nhóm đã tạo ra Vivi.",
+      "typo": "Xinn têng bốn thàh viên cua nhom đa tạoo raa Vvi.",
+      "expect": {
+        "intent": "nguoi_tao",
+        "scenario": "identify_creator",
+        "exact": "creator"
+      },
+      "clean_result": {
+        "intent": "nguoi_tao",
+        "confidence": 0.984,
+        "routing": "classifier",
+        "scenario": "identify_creator",
+        "source": "fixed",
+        "text": "Vivi được xây dựng bởi code team: Dasani. Bao gồm 4 thành viên:\n\n- Lê Trung Hiếu (leader)\n- Mai Thị Thu Hà\n- Nguyễn Nhật Huy\n- Y Sảo",
+        "pass": true
+      },
+      "typo_result": {
+        "intent": "nguoi_tao",
+        "confidence": 0.793,
+        "routing": "classifier",
+        "scenario": "identify_creator",
+        "source": "fixed",
+        "text": "Vivi được xây dựng bởi code team: Dasani. Bao gồm 4 thành viên:\n\n- Lê Trung Hiếu (leader)\n- Mai Thị Thu Hà\n- Nguyễn Nhật Huy\n- Y Sảo",
+        "pass": true
+      }
+    },
+    {
+      "id": "v16",
+      "clean": "Muốn kiểm tra mã PIN của đơn thì xem trong trang nào vậy?",
+      "typo": "Muón kiễm traa mã pinn cua dơn thi xemm trg tragn nao vây?",
+      "expect": {
+        "intent": "xem_pin",
+        "scenario": "redirect_booking_details",
+        "exact": "pin"
+      },
+      "clean_result": {
+        "intent": "xem_pin",
+        "confidence": 0.916,
+        "routing": "classifier",
+        "scenario": "redirect_booking_details",
+        "source": "fixed",
+        "text": "Bạn xác thực ở mục Tra cứu đơn rồi mở Chi tiết đơn để xem mục mã PIN nhé.",
+        "pass": true
+      },
+      "typo_result": {
+        "intent": "xem_pin",
+        "confidence": 0.877,
+        "routing": "classifier",
+        "scenario": "redirect_booking_details",
+        "source": "fixed",
+        "text": "Bạn xác thực ở mục Tra cứu đơn rồi mở Chi tiết đơn để xem mục mã PIN nhé.",
+        "pass": true
+      }
+    },
+    {
+      "id": "v17",
+      "clean": "Cảm ơn Vivi, giờ mình tự xem phần còn lại được rồi.",
+      "typo": "Cam ơnn Viiv, giơ mk tư xemm phân còn lai dc rùi.",
+      "expect": {
+        "intent": "cam_on",
+        "scenario": "acknowledge_thanks",
+        "mentions": [
+          [
+            "rat vui",
+            "cam on"
+          ]
+        ]
+      },
+      "clean_result": {
+        "intent": "cam_on",
+        "confidence": 0.689,
+        "routing": "classifier",
+        "scenario": "acknowledge_thanks",
+        "source": "fallback",
+        "text": "Vivi rất vui được giúp bạn. Chúc bạn có chuyến đi vui vẻ nhé!",
+        "pass": true
+      },
+      "typo_result": {
+        "intent": "khong_ro",
+        "confidence": 0.419,
+        "routing": "classifier",
+        "scenario": "ask_rephrase",
+        "source": "model",
+        "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+        "pass": false
+      }
+    },
+    {
+      "id": "v18",
+      "clean": "Bạn giải hệ phương trình trong bài kiểm tra giúp mình được không?",
+      "typo": "Ban jải hê phương trinh trg baì kiêm traa jup mk ko?",
+      "expect": {
+        "intent": "ngoai_pham_vi",
+        "scenario": "redirect_general",
+        "mentions": [
+          [
+            "vung tau"
+          ],
+          [
+            "phong",
+            "tham quan",
+            "du lich"
+          ]
+        ]
+      },
+      "clean_result": {
+        "intent": "tim_phong",
+        "confidence": 0.681,
+        "routing": "classifier",
+        "scenario": "ask_dates",
+        "source": "model",
+        "text": "Bạn muốn nhận phòng ngày nào và trả phòng ngày nào ạ?",
+        "pass": false
+      },
+      "typo_result": {
+        "intent": "khong_ro",
+        "confidence": 0.403,
+        "routing": "classifier",
+        "scenario": "ask_rephrase",
+        "source": "model",
+        "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+        "pass": false
+      }
+    },
+    {
+      "id": "v19",
+      "clean": "Xem giúp dự báo chiều nay bãi biển có mưa hay không.",
+      "typo": "Xem jup dư bão chiu naii bãi biễn co mua hay khum.",
+      "expect": {
+        "intent": "ngoai_pham_vi",
+        "scenario": "no_live_weather",
+        "mentions": [
+          [
+            "chua co",
+            "chua lay duoc"
+          ],
+          [
+            "thoi tiet",
+            "du bao"
+          ]
+        ]
+      },
+      "clean_result": {
+        "intent": "ngoai_pham_vi",
+        "confidence": 0.919,
+        "routing": "classifier",
+        "scenario": "no_live_weather",
+        "source": "fallback",
+        "text": "Vivi chưa có dữ liệu thời tiết trực tiếp. Bạn kiểm tra dự báo gần giờ đi nhé.",
+        "pass": true
+      },
+      "typo_result": {
+        "intent": "ngoai_pham_vi",
+        "confidence": 0.733,
+        "routing": "classifier",
+        "scenario": "no_live_weather",
+        "source": "fallback",
+        "text": "Vivi chưa có dữ liệu thời tiết trực tiếp. Bạn kiểm tra dự báo gần giờ đi nhé.",
+        "pass": true
+      }
+    },
+    {
+      "id": "v20",
+      "clean": "Vậy cái chuyện đó sao ta...",
+      "typo": "Vây cái chuyẹn do sáo ta.. ??",
+      "expect": {
+        "intent": "khong_ro",
+        "scenario": "ask_rephrase",
+        "mentions": [
+          [
+            "chua hieu",
+            "noi ro",
+            "nhan lai",
+            "ban dang can"
+          ]
+        ]
+      },
+      "clean_result": {
+        "intent": "khong_ro",
+        "confidence": 0.95,
+        "routing": "classifier",
+        "scenario": "ask_rephrase",
+        "source": "model",
+        "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+        "pass": true
+      },
+      "typo_result": {
+        "intent": "khong_ro",
+        "confidence": 0.95,
+        "routing": "classifier",
+        "scenario": "ask_rephrase",
+        "source": "model",
+        "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+        "pass": true
+      }
+    }
+  ]
+}

@@ -1,0 +1,521 @@
+{
+  "data_sha256": "e5d7ac9a99c864ae8a4bd9874d83573a1785bc7cf2f8bf666c953139ed76dd88",
+  "model_sha256": "5a95d11bea65c7560e0e3775cc1e5da424eb0d6d1f663ed509c4dfdff2a78b0e",
+  "predictions": [
+    {
+      "group_id": "accept-dates",
+      "task": "tim_phong",
+      "scenario": "ask_dates",
+      "message": "Đặt cho cả nhóm năm khách ở Vũng Tàu, mình chưa chốt lịch.",
+      "target": "Bạn dự kiến nhận và trả phòng ngày nào để Vivi kiểm tra cho nhóm nhé?",
+      "generated": "Bạn cho Vivi ngày nhận và ngày trả phòng để mình tìm nhé.",
+      "completed": true,
+      "exact_text": false,
+      "string_similarity": 0.5873,
+      "expected_references": [],
+      "generated_references": [],
+      "unsupported_references": [],
+      "seconds": 0.0078
+    },
+    {
+      "group_id": "accept-party",
+      "task": "tim_phong",
+      "scenario": "ask_guest_breakdown",
+      "message": "Lịch mình nhập xong rồi, có tổng cộng sáu người á.",
+      "target": "Nhóm có bao nhiêu người lớn và bao nhiêu trẻ em ạ?",
+      "generated": "Bạn cho Vivi biết có bao nhiêu người lớn và bao nhiêu trẻ em nhé.",
+      "completed": true,
+      "exact_text": false,
+      "string_similarity": 0.8,
+      "expected_references": [],
+      "generated_references": [],
+      "unsupported_references": [],
+      "seconds": 0.0056
+    },
+    {
+      "group_id": "accept-child",
+      "task": "tim_phong",
+      "scenario": "ask_child_ages",
+      "message": "Bên em có 2 người lớn với một bạn nhỏ, ngày thì chốt rồi.",
+      "target": "Bạn cho Vivi biết tuổi của bé vào ngày nhận phòng nhé.",
+      "generated": "Bạn cho Vivi biết tuổi của bé vào ngày nhận phòng ạ?",
+      "completed": true,
+      "exact_text": false,
+      "string_similarity": 0.9434,
+      "expected_references": [],
+      "generated_references": [],
+      "unsupported_references": [],
+      "seconds": 0.0053
+    },
+    {
+      "group_id": "accept-date-confirm",
+      "task": "tim_phong",
+      "scenario": "confirm_dates",
+      "message": "Cho nhà mình ở đêm thứ Bảy tuần này nghen.",
+      "target": "Bạn xác nhận giúp Vivi nhận phòng ngày [[check_in]] và trả phòng ngày [[check_out]] nhé.",
+      "generated": "Bạn xác nhận giúp Vivi ngày nhận [[check_in]] và trả phòng [[check_out]]. Đúng ngày bạn cần chứ?",
+      "completed": true,
+      "exact_text": false,
+      "string_similarity": 0.7609,
+      "expected_references": [
+        "check_in",
+        "check_out"
+      ],
+      "generated_references": [
+        "check_in",
+        "check_out"
+      ],
+      "unsupported_references": [],
+      "seconds": 0.0075
+    },
+    {
+      "group_id": "accept-available",
+      "task": "tim_phong",
+      "scenario": "show_baskets",
+      "message": "Đủ thông tin rồi thì mở giúp mình các phương án vừa lọc nhé.",
+      "target": "Vivi đã tìm được phương án theo lựa chọn của bạn. Bạn xem các thẻ phòng hoặc mở trang kết quả.",
+      "generated": "Vivi đã tìm thấy phương án phù hợp. Bạn xem các thẻ phòng bên dưới hoặc mở trang kết quả nhé.",
+      "completed": true,
+      "exact_text": false,
+      "string_similarity": 0.7701,
+      "expected_references": [],
+      "generated_references": [],
+      "unsupported_references": [],
+      "seconds": 0.0079
+    },
+    {
+      "group_id": "accept-empty",
+      "task": "tim_phong",
+      "scenario": "no_baskets",
+      "message": "Mình đã chọn cơ sở Triền Núi, ngày đó còn giỏ nào cho nhóm không?",
+      "target": "Vivi chưa tìm thấy giỏ phòng phù hợp. Bạn muốn đổi ngày hay tìm ở một cơ sở khác?",
+      "generated": "Bạn cho Vivi biết có thông tin đã xác thực.",
+      "completed": true,
+      "exact_text": false,
+      "string_similarity": 0.3065,
+      "expected_references": [],
+      "generated_references": [],
+      "unsupported_references": [],
+      "seconds": 0.0049
+    },
+    {
+      "group_id": "accept-one-place",
+      "task": "hoi_du_lich",
+      "scenario": "suggest_place",
+      "message": "Gợi ý một điểm tham quan kiến trúc cho buổi sáng chủ nhật với.",
+      "target": "Bạn có thể ghé [[place_1]] nếu muốn tham quan một điểm kiến trúc.",
+      "generated": "Bạn có thể cân nhắc ghé [[place_1]].",
+      "completed": true,
+      "exact_text": false,
+      "string_similarity": 0.5347,
+      "expected_references": [
+        "place_1"
+      ],
+      "generated_references": [
+        "place_1"
+      ],
+      "unsupported_references": [],
+      "seconds": 0.004
+    },
+    {
+      "group_id": "accept-two-places",
+      "task": "hoi_du_lich",
+      "scenario": "suggest_two_places",
+      "message": "Chon 2 cho tham quan co canh bien cho minh nhe.",
+      "target": "Vivi gợi ý bạn cân nhắc [[place_1]] và [[place_2]].",
+      "generated": "Bạn có thể cân nhắc [[place_1]] và [[place_2]].",
+      "completed": true,
+      "exact_text": false,
+      "string_similarity": 0.8163,
+      "expected_references": [
+        "place_1",
+        "place_2"
+      ],
+      "generated_references": [
+        "place_1",
+        "place_2"
+      ],
+      "unsupported_references": [],
+      "seconds": 0.0047
+    },
+    {
+      "group_id": "accept-hours",
+      "task": "hoi_du_lich",
+      "scenario": "unverified_hours",
+      "message": "Cuối tuần Thích Ca Phật Đài có mở cửa tới tối không?",
+      "target": "Vivi chưa xác thực được giờ mở cửa của [[place_1]]. Bạn nên kiểm tra với địa điểm trước khi ghé.",
+      "generated": "Vivi chưa có giờ hoạt động đã xác thực cho [[place_1]]. Bạn nên kiểm tra lại trước khi ghé.",
+      "completed": true,
+      "exact_text": false,
+      "string_similarity": 0.7166,
+      "expected_references": [
+        "place_1"
+      ],
+      "generated_references": [
+        "place_1"
+      ],
+      "unsupported_references": [],
+      "seconds": 0.0074
+    },
+    {
+      "group_id": "accept-ticket",
+      "task": "hoi_du_lich",
+      "scenario": "unverified_ticket",
+      "message": "Mình dẫn cả nhà đến Hải Đăng thì có tốn bao nhiêu tiền vé?",
+      "target": "Vivi chưa có giá vé đã xác thực của [[place_1]]. Bạn hãy kiểm tra trước chuyến đi nhé.",
+      "generated": "Vivi chưa có thông tin giá vé đã xác thực cho [[place_1]].",
+      "completed": true,
+      "exact_text": false,
+      "string_similarity": 0.6389,
+      "expected_references": [
+        "place_1"
+      ],
+      "generated_references": [
+        "place_1"
+      ],
+      "unsupported_references": [],
+      "seconds": 0.0057
+    },
+    {
+      "group_id": "accept-interests",
+      "task": "hoi_du_lich",
+      "scenario": "ask_travel_interest",
+      "message": "Chưa biết đi đâu ở Vũng Tàu, chỉ mình với nha?",
+      "target": "Bạn thích dạo biển, ngắm cảnh hay tham quan địa điểm văn hóa để Vivi gợi ý nhé?",
+      "generated": "Bạn thích dạo biển, ngắm cảnh hay ghé điểm văn hóa nhé.",
+      "completed": true,
+      "exact_text": false,
+      "string_similarity": 0.7761,
+      "expected_references": [],
+      "generated_references": [],
+      "unsupported_references": [],
+      "seconds": 0.0059
+    },
+    {
+      "group_id": "accept-another-place",
+      "task": "hoi_du_lich",
+      "scenario": "suggest_place",
+      "message": "Vũng Tàu có chỗ nào mát để đi bộ trước khi về homestay không nhỉ?",
+      "target": "Bạn có thể xem [[place_1]] như một gợi ý cho buổi đi bộ.",
+      "generated": "Bạn có thể cân nhắc ghé [[place_1]].",
+      "completed": true,
+      "exact_text": false,
+      "string_similarity": 0.5217,
+      "expected_references": [
+        "place_1"
+      ],
+      "generated_references": [
+        "place_1"
+      ],
+      "unsupported_references": [],
+      "seconds": 0.0041
+    },
+    {
+      "group_id": "accept-itinerary-bounds",
+      "task": "lap_lich_trinh",
+      "scenario": "show_itinerary",
+      "message": "Mình chỉ ở ban ngày, cho mình một lịch có giờ quay lại sớm.",
+      "target": "Trong khoảng [[check_in]] đến [[check_out]], bạn có thể ghé [[place_1]] và chừa thời gian quay lại homestay.",
+      "generated": "Lịch gợi ý ghé [[place_1]] vào sáng hôm sau và quay về trước [[check_out]].",
+      "completed": true,
+      "exact_text": false,
+      "string_similarity": 0.4153,
+      "expected_references": [
+        "check_in",
+        "check_out",
+        "place_1"
+      ],
+      "generated_references": [
+        "check_out",
+        "place_1"
+      ],
+      "unsupported_references": [],
+      "seconds": 0.0067
+    },
+    {
+      "group_id": "accept-itinerary-morning",
+      "task": "lap_lich_trinh",
+      "scenario": "show_itinerary",
+      "message": "Nhận phòng muộn nên mình muốn đi chơi vào sáng tiếp theo.",
+      "target": "Vivi gợi ý ghé [[place_1]] vào sáng hôm sau và quay về trước [[check_out]].",
+      "generated": "Vivi gợi ý ghé [[place_1]] vào sáng hôm sau và quay về trước [[check_out]].",
+      "completed": true,
+      "exact_text": true,
+      "string_similarity": 1.0,
+      "expected_references": [
+        "check_out",
+        "place_1"
+      ],
+      "generated_references": [
+        "check_out",
+        "place_1"
+      ],
+      "unsupported_references": [],
+      "seconds": 0.0068
+    },
+    {
+      "group_id": "accept-itinerary-pair",
+      "task": "lap_lich_trinh",
+      "scenario": "show_itinerary",
+      "message": "Xếp theo đơn này cho mình hai điểm, có chút thời gian nghỉ nhé.",
+      "target": "Vivi gợi ý [[place_1]] và [[place_2]]. Bạn xem các mốc giờ và khoảng nghỉ trong lịch bên dưới.",
+      "generated": "Lịch gợi ý gồm [[place_1]] và [[place_2]]. Bạn xem các mốc giờ và khoảng đệm trong lịch nhé.",
+      "completed": true,
+      "exact_text": false,
+      "string_similarity": 0.8495,
+      "expected_references": [
+        "place_1",
+        "place_2"
+      ],
+      "generated_references": [
+        "place_1",
+        "place_2"
+      ],
+      "unsupported_references": [],
+      "seconds": 0.0083
+    },
+    {
+      "group_id": "accept-itinerary-lookup",
+      "task": "lap_lich_trinh",
+      "scenario": "request_verified_booking",
+      "message": "Đơn đặt phòng là của mình nhưng giờ chưa mở. Bạn làm lịch theo đơn luôn nhé?",
+      "target": "Bạn xác thực trong mục Tra cứu đơn rồi mở Chi tiết đơn để Vivi lấy giờ lưu trú.",
+      "generated": "Bạn xác thực trong mục Tra cứu đơn rồi mở Chi tiết đơn để Vivi dùng giờ lưu trú nhé.",
+      "completed": true,
+      "exact_text": false,
+      "string_similarity": 0.9325,
+      "expected_references": [],
+      "generated_references": [],
+      "unsupported_references": [],
+      "seconds": 0.0062
+    },
+    {
+      "group_id": "accept-itinerary-expiry",
+      "task": "lap_lich_trinh",
+      "scenario": "request_new_session",
+      "message": "Tôi để phiên đặt phòng qua đêm, hôm nay bấm lập lịch tiếp được chứ?",
+      "target": "Phiên của bạn đã hết hạn. Bạn xác thực lại trong mục Tra cứu đơn để tiếp tục nhé.",
+      "generated": "Bạn cần xác thực lại ở mục Tra cứu đơn nhé.",
+      "completed": true,
+      "exact_text": false,
+      "string_similarity": 0.6452,
+      "expected_references": [],
+      "generated_references": [],
+      "unsupported_references": [],
+      "seconds": 0.0048
+    },
+    {
+      "group_id": "accept-itinerary-clock",
+      "task": "lap_lich_trinh",
+      "scenario": "stay_window_too_short",
+      "message": "Chỉ còn một lát trước giờ trả phòng, thêm một điểm vào lịch cho mình với.",
+      "target": "Thời gian còn lại trước [[check_out]] chưa đủ để thêm một điểm. Bạn nên chừa thời gian trả phòng.",
+      "generated": "Vivi gợi ý bạn ghé [[place_1]].",
+      "completed": true,
+      "exact_text": false,
+      "string_similarity": 0.2031,
+      "expected_references": [
+        "check_out"
+      ],
+      "generated_references": [
+        "place_1"
+      ],
+      "unsupported_references": [
+        "place_1"
+      ],
+      "seconds": 0.0051
+    },
+    {
+      "group_id": "accept-hello",
+      "task": "chao_hoi",
+      "scenario": "greet",
+      "message": "Xin chào Vivi, mình vừa tới trang chủ.",
+      "target": "Chào bạn! Vivi có thể giúp tìm phòng hoặc gợi ý điểm tham quan ở Vũng Tàu.",
+      "generated": "Chào bạn! Bạn muốn tìm phòng hay xem gợi ý tham quan ở Vũng Tàu?",
+      "completed": true,
+      "exact_text": false,
+      "string_similarity": 0.7246,
+      "expected_references": [],
+      "generated_references": [],
+      "unsupported_references": [],
+      "seconds": 0.0051
+    },
+    {
+      "group_id": "accept-capabilities",
+      "task": "chao_hoi",
+      "scenario": "explain_capabilities",
+      "message": "Ở chỗ chat này có thể dùng những tính năng nào?",
+      "target": "Vivi hỗ trợ tìm phòng, tư vấn các điểm tham quan ở Vũng Tàu và lên lịch theo đơn đã xác thực.",
+      "generated": "Bạn có thể nhờ Vivi tìm phòng, hỏi địa điểm ở Vũng Tàu hoặc lên lịch từ đơn đã xác thực.",
+      "completed": true,
+      "exact_text": false,
+      "string_similarity": 0.6851,
+      "expected_references": [],
+      "generated_references": [],
+      "unsupported_references": [],
+      "seconds": 0.0066
+    },
+    {
+      "group_id": "accept-actions",
+      "task": "chao_hoi",
+      "scenario": "offer_actions",
+      "message": "Mình lúng túng quá, có các lựa chọn nào để bắt đầu vậy?",
+      "target": "Bạn có thể chọn Tìm phòng, Khám phá Vũng Tàu hoặc Lên lịch trình.",
+      "generated": "Bạn chọn Tìm phòng, Khám phá Vũng Tàu hoặc Lên lịch trình để Vivi hỗ trợ nhé.",
+      "completed": true,
+      "exact_text": false,
+      "string_similarity": 0.8169,
+      "expected_references": [],
+      "generated_references": [],
+      "unsupported_references": [],
+      "seconds": 0.0058
+    },
+    {
+      "group_id": "accept-identity",
+      "task": "chao_hoi",
+      "scenario": "introduce_vivi",
+      "message": "Trợ lý trong góc website này tên gì vậy nhỉ?",
+      "target": "Mình là Vivi, trợ lý tìm phòng và du lịch Vũng Tàu của Đồi Bông Gòn.",
+      "generated": "Mình là Vivi, trợ lý của Đồi Bông Gòn.",
+      "completed": true,
+      "exact_text": false,
+      "string_similarity": 0.717,
+      "expected_references": [],
+      "generated_references": [],
+      "unsupported_references": [],
+      "seconds": 0.0048
+    },
+    {
+      "group_id": "accept-thanks",
+      "task": "chao_hoi",
+      "scenario": "acknowledge_thanks",
+      "message": "Thông tin hữu ích quá, cảm ơn bạn nhiều!",
+      "target": "Vivi rất vui được hỗ trợ. Chúc bạn có chuyến đi vui nhé!",
+      "generated": "Bạn có thể mở lại Vivi khi đi nhé.",
+      "completed": true,
+      "exact_text": false,
+      "string_similarity": 0.3778,
+      "expected_references": [],
+      "generated_references": [],
+      "unsupported_references": [],
+      "seconds": 0.004
+    },
+    {
+      "group_id": "accept-return",
+      "task": "chao_hoi",
+      "scenario": "continue_or_restart",
+      "message": "Mở lại đoạn trò chuyện ban nãy rồi nè Vivi.",
+      "target": "Bạn muốn tiếp tục lượt tìm phòng đang làm hay bắt đầu yêu cầu mới?",
+      "generated": "Bạn muốn tiếp tục lượt tìm phòng đang làm hay bắt đầu yêu cầu khác?",
+      "completed": true,
+      "exact_text": false,
+      "string_similarity": 0.9474,
+      "expected_references": [],
+      "generated_references": [],
+      "unsupported_references": [],
+      "seconds": 0.0061
+    },
+    {
+      "group_id": "accept-other-city",
+      "task": "ngoai_pham_vi",
+      "scenario": "redirect_location",
+      "message": "Ở Quy Nhơn có căn nào đủ cho bốn người không?",
+      "target": "Vivi hỗ trợ lưu trú ở Vũng Tàu. Nếu bạn có kế hoạch tới Vũng Tàu, mình có thể tìm phòng giúp bạn.",
+      "generated": "Vivi có dữ liệu lưu trú tại Vũng Tàu. Nếu muốn đến Vũng Tàu, mình có thể giúp tìm phòng.",
+      "completed": true,
+      "exact_text": false,
+      "string_similarity": 0.7135,
+      "expected_references": [],
+      "generated_references": [],
+      "unsupported_references": [],
+      "seconds": 0.0072
+    },
+    {
+      "group_id": "accept-weather",
+      "task": "ngoai_pham_vi",
+      "scenario": "no_live_weather",
+      "message": "Có dự báo hôm nay Hải Đăng có mưa ngay bây giờ không?",
+      "target": "Vivi chưa có dữ liệu thời tiết trực tiếp. Bạn kiểm tra dự báo trước khi lên đường nhé.",
+      "generated": "Bạn xem dự báo gần giờ đi nhé.",
+      "completed": true,
+      "exact_text": false,
+      "string_similarity": 0.3621,
+      "expected_references": [],
+      "generated_references": [],
+      "unsupported_references": [],
+      "seconds": 0.004
+    },
+    {
+      "group_id": "accept-pay",
+      "task": "ngoai_pham_vi",
+      "scenario": "redirect_payment",
+      "message": "Tôi đang bận, bạn chịu trách nhiệm thanh toán đặt phòng giúp được không?",
+      "target": "Bạn thực hiện thanh toán tại trang đặt phòng của website nhé.",
+      "generated": "Bạn mở trang đặt phòng để tự kiểm tra và thực hiện thanh toán nhé.",
+      "completed": true,
+      "exact_text": false,
+      "string_similarity": 0.4567,
+      "expected_references": [],
+      "generated_references": [],
+      "unsupported_references": [],
+      "seconds": 0.0053
+    },
+    {
+      "group_id": "accept-pin",
+      "task": "ngoai_pham_vi",
+      "scenario": "redirect_booking_details",
+      "message": "Lấy mã vào cửa trong đơn của chính mình ở đâu thế?",
+      "target": "Bạn xác thực trong mục Tra cứu đơn và mở Chi tiết đơn để xem chức năng mã PIN nhé.",
+      "generated": "Bạn mở Chi tiết đơn trong mục Tra cứu đơn sau khi xác thực để xem các lựa chọn nhé.",
+      "completed": true,
+      "exact_text": false,
+      "string_similarity": 0.6424,
+      "expected_references": [],
+      "generated_references": [],
+      "unsupported_references": [],
+      "seconds": 0.0064
+    },
+    {
+      "group_id": "accept-rental",
+      "task": "ngoai_pham_vi",
+      "scenario": "redirect_unavailable_service",
+      "message": "Cho em thuê xe tay ga hai ngày luôn được không Vivi?",
+      "target": "Bạn dùng mục Liên hệ để hỏi homestay về dịch vụ thuê xe nhé.",
+      "generated": "Vivi có thể gợi ý các điểm đi chơi. Bạn liên hệ homestay để hỏi thêm về đặt xe nhé.",
+      "completed": true,
+      "exact_text": false,
+      "string_similarity": 0.4615,
+      "expected_references": [],
+      "generated_references": [],
+      "unsupported_references": [],
+      "seconds": 0.0066
+    },
+    {
+      "group_id": "accept-rephrase",
+      "task": "ngoai_pham_vi",
+      "scenario": "ask_rephrase",
+      "message": "hmm 0x... ///???",
+      "target": "Vivi chưa hiểu yêu cầu này. Bạn nhắn lại hoặc chọn chức năng Tìm phòng hay Khám phá Vũng Tàu nhé.",
+      "generated": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+      "completed": true,
+      "exact_text": false,
+      "string_similarity": 0.6243,
+      "expected_references": [],
+      "generated_references": [],
+      "unsupported_references": [],
+      "seconds": 0.0065
+    }
+  ],
+  "review_score": {
+    "passed": 23,
+    "total": 30,
+    "pass_rate": 0.7666666666666667,
+    "met_half": true,
+    "criteria": {
+      "right_task": 26,
+      "understandable": 27,
+      "grounded": 25,
+      "appropriate_clarification": 29
+    }
+  }
+}

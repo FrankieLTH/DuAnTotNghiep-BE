@@ -1,0 +1,32 @@
+{"id":"ngay-nhan-da-qua","scenario":"ngay-qua-khu","messages":["Đặt phòng nhận 4/12/2026 trả 5/12/2026"],"target":"Ngày nhận phòng đã qua","step":"dates","queries":0}
+{"id":"ngay-hom-qua","scenario":"ngay-qua-khu","messages":["Vivi tìm phòng từ hôm qua cho mình"],"target":"Ngày nhận phòng đã qua","step":"dates","queries":0}
+{"id":"ngay-khong-ghi-nam","scenario":"ngay-qua-khu","messages":["dat phong ngay 5/12 den 6/12"],"target":"Ngày nhận phòng đã qua","step":"dates","queries":0}
+{"id":"ngay-tra-da-qua","scenario":"ngay-qua-khu","messages":["Tìm phòng nhận 12/12/2026, trả 4/12/2026"],"target":"Ngày trả phòng đã qua","step":"dates","queries":0}
+{"id":"ngay-khong-ton-tai","scenario":"ngay-khong-hop-le","messages":["Cần đặt phòng từ 31/02/2027 đến 02/03/2027"],"target":"Ngày 31/02/2027 không hợp lệ","step":"dates","queries":0}
+{"id":"nam-khong-nhuan","scenario":"ngay-khong-hop-le","messages":["Đặt phòng ngày 29/02/2027"],"target":"Ngày 29/02/2027 không hợp lệ","step":"dates","queries":0}
+{"id":"qua-nhieu-ngay","scenario":"thieu-cap-ngay","messages":["Tìm phòng ngày 12/12 hoặc 13/12 hoặc 14/12"],"target":"một cặp ngày nhận và trả phòng","step":"dates","queries":0}
+{"id":"hai-lan-nhan","scenario":"thieu-cap-ngay","messages":["Đặt phòng check-in 20/12, check-in 22/12"],"target":"một ngày nhận phòng và một ngày trả phòng","step":"dates","queries":0}
+{"id":"tra-truoc-nhan","scenario":"sai-thu-tu","messages":["Thuê phòng, check-in 21/12, check-out 20/12"],"target":"Bạn chọn ngày trả phòng sau ngày nhận","step":"dates","queries":0}
+{"id":"trung-ngay-qua-dem","scenario":"sai-thu-tu","messages":["Đặt phòng qua đêm nhận 2026-12-21, trả 2026-12-21"],"target":"Bạn chọn ngày trả phòng sau ngày nhận","step":"dates","queries":0}
+{"id":"qua-ngay-trong-ngay","scenario":"sai-thu-tu","messages":["Đặt phòng trong ngày, nhận 21/12, trả 22/12"],"target":"Lượt ở trong ngày dùng cùng ngày nhận và trả phòng","step":"dates","queries":0}
+{"id":"tra-roi-bo-sung-nhan","scenario":"sua-ngay","messages":["Tìm phòng trả 22/12","Nhận phòng 21/12"],"target":"bao nhiêu người lớn","step":"guests","queries":0,"stay":{"checkIn":"2026-12-21","checkOut":"2026-12-22"}}
+{"id":"thu-tu-noi-khac-thu-tu-ngay","scenario":"sua-ngay","messages":["Tìm phòng, trả 22/12 rồi nhận 21/12"],"target":"bao nhiêu người lớn","step":"guests","queries":0,"stay":{"checkIn":"2026-12-21","checkOut":"2026-12-22"}}
+{"id":"sua-ngay-tra","scenario":"sua-ngay","messages":["Đặt phòng từ 21/12 đến 20/12","Check-out 23/12"],"target":"bao nhiêu người lớn","step":"guests","queries":0,"stay":{"checkIn":"2026-12-21","checkOut":"2026-12-23"}}
+{"id":"qua-giao-thua","scenario":"sua-ngay","messages":["dat phong tu 31/12/2026 den 1/1/2027"],"target":"bao nhiêu người lớn","step":"guests","queries":0,"stay":{"checkIn":"2026-12-31","checkOut":"2027-01-01"}}
+{"id":"trong-ngay-con-gio","scenario":"khung-same-day","messages":["Tìm phòng trong ngày 7/12"],"target":"bao nhiêu người lớn","step":"guests","queries":0,"stay":{"checkIn":"2026-12-07","checkOut":"2026-12-07","stayType":"daytime"}}
+{"id":"trong-ngay-da-het-gio","scenario":"khung-same-day","messages":["Tìm phòng trong ngày 7/12"],"target":"Khung ở trong ngày đã kết thúc","step":"dates","queries":0,"now":"2026-12-07T18:00:00+07:00"}
+{"id":"vuot-90-dem","scenario":"qua-dem-dai","messages":["Đặt phòng từ 21/12/2026 đến 22/04/2027"],"target":"Mỗi lượt lưu trú tối đa 90 đêm","step":"dates","queries":0}
+{"id":"khong-dem","scenario":"qua-dem-dai","messages":["Tìm phòng ngày mai 0 đêm"],"target":"chọn ít nhất một đêm","step":"dates","queries":0}
+{"id":"hon-90-dem-dang-so","scenario":"qua-dem-dai","messages":["Tìm phòng ngày mai 100 đêm"],"target":"Mỗi lượt lưu trú tối đa 90 đêm","step":"dates","queries":0}
+{"id":"so-phong-bang-0","scenario":"gioi-han-so-phong","messages":["Đặt 0 phòng ngày 12/12 đến 13/12"],"target":"chọn từ 1 đến 10 phòng","step":"dates","queries":0}
+{"id":"so-phong-qua-gioi-han","scenario":"gioi-han-so-phong","messages":["dat 100 phong ngay 12/12 den 13/12"],"target":"chọn từ 1 đến 10 phòng","step":"dates","queries":0}
+{"id":"so-phong-khong-nguyen","scenario":"gioi-han-so-phong","messages":["Đặt phòng từ 12/12 đến 13/12, 1,5 phòng"],"target":"chọn từ 1 đến 10 phòng","step":"dates","queries":0}
+{"id":"so-phong-am","scenario":"gioi-han-so-phong","messages":["Đặt phòng từ 12/12 đến 13/12, -1 phòng"],"target":"chọn từ 1 đến 10 phòng","step":"dates","queries":0}
+{"id":"thieu-nguoi-lon-cho-tung-phong","scenario":"suc-chua","messages":["Tìm 3 phòng từ 12/12 đến 13/12, 2 người lớn, 0 trẻ em"],"target":"mỗi phòng cần ít nhất một người lớn","step":"guests","queries":0}
+{"id":"khong-co-nguoi-lon","scenario":"suc-chua","messages":["Tìm phòng ngày 12/12 đến 13/12 cho 0 người lớn và 2 trẻ em"],"target":"chọn từ 1 đến 30 người lớn","step":"dates","queries":0}
+{"id":"vuot-tuoi-tre-em","scenario":"suc-chua","messages":["Tìm phòng từ 12/12 đến 13/12, 2 người lớn, 1 bé 15 tuổi"],"target":"khách từ 15 tuổi được tính là người lớn","step":"dates","queries":0}
+{"id":"vuot-ton-cung-co-so","scenario":"ton-phong","messages":["Đặt 4 phòng từ 12/12 đến 13/12, 4 người lớn, không trẻ em"],"target":"cơ sở còn nhiều nhất có 2 phòng trống","step":"ready","queries":1,"available":2}
+{"id":"het-phong","scenario":"ton-phong","messages":["Tìm phòng từ 12/12 đến 13/12, 2 người lớn, 0 bé"],"target":"Hiện không còn phòng trống","step":"ready","queries":1,"available":0}
+{"id":"con-phong-nhung-khong-du-suc-chua","scenario":"ton-phong","messages":["Tìm 2 phòng từ 12/12 đến 13/12, 10 người lớn, 0 bé"],"target":"Vẫn còn phòng trống, nhưng Vivi chưa tìm được giỏ phù hợp","step":"ready","queries":1,"available":4}
+{"id":"tu-goi-y-sau-khi-thieu-phong","scenario":"sua-so-phong","messages":["Đặt 4 phòng từ 12/12 đến 13/12, 4 người lớn, 0 trẻ em","Để Vivi tự gợi ý số phòng"],"target":"Vivi tìm thấy giỏ phòng phù hợp","step":"complete","queries":2,"available":2,"offerRooms":2,"autoRooms":true}
+{"id":"doi-ngay-sau-khi-thieu-phong","scenario":"sua-ngay","messages":["Đặt 4 phòng từ 12/12 đến 14/12, 4 người lớn, 0 trẻ em","Đổi sang ngày mai"],"target":"Vivi hiểu là nhận phòng 08/12/2026 và trả phòng 10/12/2026","step":"confirm_dates","queries":1,"available":2,"stay":{"checkIn":"2026-12-08","checkOut":"2026-12-10"}}
