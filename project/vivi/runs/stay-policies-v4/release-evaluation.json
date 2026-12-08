@@ -1,0 +1,687 @@
+{
+  "baseline": {
+    "total": 27,
+    "passed": 11,
+    "by_kind": {
+      "single": {
+        "passed": 3,
+        "total": 10
+      },
+      "mixed": {
+        "passed": 0,
+        "total": 7
+      },
+      "clarify": {
+        "passed": 0,
+        "total": 2
+      },
+      "outside": {
+        "passed": 8,
+        "total": 8
+      }
+    },
+    "sources": {
+      "model": 3,
+      "default_chat": 8
+    },
+    "cases": [
+      {
+        "question": "Bé chó nhà tôi đi cùng chuyến, homestay có cho nó ở lại trong phòng không?",
+        "expected": [
+          "pets"
+        ],
+        "actual": [],
+        "reply": "",
+        "source": "default_chat",
+        "kind": "single",
+        "passed": false
+      },
+      {
+        "question": "Homstay co cho mang thucung toi o qua dem k a",
+        "expected": [
+          "pets"
+        ],
+        "actual": [],
+        "reply": "",
+        "source": "default_chat",
+        "kind": "single",
+        "passed": false
+      },
+      {
+        "question": "Mình đặt một phần bún ở quán khác giao tới, mang lên phòng thì tính phụ phí thế nào?",
+        "expected": [
+          "outside_food"
+        ],
+        "actual": [],
+        "reply": "",
+        "source": "default_chat",
+        "kind": "single",
+        "passed": false
+      },
+      {
+        "question": "Cơm mình đem từ nhà vào lỡ đổ ra nền, có phải trả thêm tiền vệ sinh không ạ?",
+        "expected": [
+          "outside_food"
+        ],
+        "actual": [],
+        "reply": "",
+        "source": "default_chat",
+        "kind": "single",
+        "passed": false
+      },
+      {
+        "question": "Mua đồ chay ở quán ngoài rồi mang tới chỗ nghỉ có bị thu gì thêm không bạn?",
+        "expected": [
+          "outside_food"
+        ],
+        "actual": [],
+        "reply": "",
+        "source": "default_chat",
+        "kind": "single",
+        "passed": false
+      },
+      {
+        "question": "Khách chỉ ăn thực phẩm thuần chay muốn đặt phần cơm tại homestay thì liên hệ ai?",
+        "expected": [
+          "vegetarian"
+        ],
+        "actual": [
+          "vegetarian"
+        ],
+        "reply": "Nếu bạn ăn chay, bạn có thể liên hệ lễ tân để đặt món chay phù hợp.",
+        "source": "model",
+        "kind": "single",
+        "passed": true
+      },
+      {
+        "question": "Có chuẩn bị được một suất chay cho người ở đây không, mình theo chế độ ăn chay trường.",
+        "expected": [
+          "vegetarian"
+        ],
+        "actual": [
+          "vegetarian"
+        ],
+        "reply": "Nếu bạn ăn chay, bạn có thể liên hệ lễ tân để đặt món chay phù hợp.",
+        "source": "model",
+        "kind": "single",
+        "passed": true
+      },
+      {
+        "question": "Nếu đặt bữa ăn do homestay nấu hoặc nhờ giặt áo thì bảng phí được tính ra sao?",
+        "expected": [
+          "paid_services"
+        ],
+        "actual": [],
+        "reply": "",
+        "source": "default_chat",
+        "kind": "single",
+        "passed": false
+      },
+      {
+        "question": "Dùng dịch vụ ăn tại chỗ cùng giặt sấy có phải trả thêm tiền, bảng giá có theo loại phòng không?",
+        "expected": [
+          "paid_services"
+        ],
+        "actual": [
+          "paid_services"
+        ],
+        "reply": "Các dịch vụ ăn uống và giặt ủi có tính phí. Mỗi loại phòng có bảng giá riêng cho các dịch vụ đi kèm.",
+        "source": "model",
+        "kind": "single",
+        "passed": true
+      },
+      {
+        "question": "Có được mang đàn violin đến chơi trong phòng lúc đi nghỉ không?",
+        "expected": [
+          "music"
+        ],
+        "actual": [],
+        "reply": "",
+        "source": "default_chat",
+        "kind": "single",
+        "passed": false
+      },
+      {
+        "question": "Chỗ mình cho mèo ở chung không, còn đem thức ăn tự nấu từ ngoài vào có bị phụ thu không ạ?",
+        "expected": [
+          "pets",
+          "outside_food"
+        ],
+        "actual": [
+          "outside_food"
+        ],
+        "reply": "Bạn có thể mang thức ăn bên ngoài vào và không mất phụ phí. Nếu đồ ăn rơi vãi làm bẩn phòng, homestay sẽ tính phí dọn dẹp.",
+        "source": "model",
+        "kind": "mixed",
+        "passed": false
+      },
+      {
+        "question": "Mình đi cùng một cún nhỏ, có thể cho ở trong phòng không? Tôi ăn chay, muốn đặt bữa tối thì hỏi ai?",
+        "expected": [
+          "pets",
+          "vegetarian"
+        ],
+        "actual": [],
+        "reply": "",
+        "source": "default_chat",
+        "kind": "mixed",
+        "passed": false
+      },
+      {
+        "question": "Nha ban cho dem pet vao luu tru duoc ko, va giac ui ao quan co ton tien them gi",
+        "expected": [
+          "pets",
+          "paid_services"
+        ],
+        "actual": [],
+        "reply": "",
+        "source": "default_chat",
+        "kind": "mixed",
+        "passed": false
+      },
+      {
+        "question": "Thức ăn mình mua giao từ ngoài đem về có mất phụ phí không? Dịch vụ giặt là ở đây tính giá riêng chứ?",
+        "expected": [
+          "outside_food",
+          "paid_services"
+        ],
+        "actual": [],
+        "reply": "",
+        "source": "default_chat",
+        "kind": "mixed",
+        "passed": false
+      },
+      {
+        "question": "Mình nhờ ai đặt món chay ở homestay, với nếu tự mang thức ăn mua ngoài vào thì phải trả phụ phí gì?",
+        "expected": [
+          "outside_food",
+          "vegetarian"
+        ],
+        "actual": [
+          "outside_food"
+        ],
+        "reply": "Bạn có thể mang thức ăn bên ngoài vào và không mất phụ phí. Nếu đồ ăn rơi vãi làm bẩn phòng, homestay sẽ tính phí dọn dẹp.",
+        "source": "model",
+        "kind": "mixed",
+        "passed": false
+      },
+      {
+        "question": "Bên mình có nhận đặt bữa thuần chay tại chỗ và cho khách ca hát trong căn hộ không?",
+        "expected": [
+          "vegetarian",
+          "music"
+        ],
+        "actual": [
+          "music"
+        ],
+        "reply": "Bạn có thể chơi đàn hoặc ca hát. Homestay có cách âm tốt, bạn lưu ý tránh gây ồn ở khu vực hành lang nhé.",
+        "source": "model",
+        "kind": "mixed",
+        "passed": false
+      },
+      {
+        "question": "Có thể tập guitar trong phòng buổi trưa không? Nhờ giặt đồ mất thêm phí theo loại phòng à?",
+        "expected": [
+          "paid_services",
+          "music"
+        ],
+        "actual": [],
+        "reply": "",
+        "source": "default_chat",
+        "kind": "mixed",
+        "passed": false
+      },
+      {
+        "question": "Tôi sắp tới ở, có phụ phí gì cần lưu ý vậy bạn?",
+        "expected": [
+          "clarify"
+        ],
+        "actual": [],
+        "reply": "",
+        "source": "default_chat",
+        "kind": "clarify",
+        "passed": false
+      },
+      {
+        "question": "Cho mình hỏi chung về các khoản phí phát sinh của homestay nhé.",
+        "expected": [
+          "clarify"
+        ],
+        "actual": [],
+        "reply": "",
+        "source": "default_chat",
+        "kind": "clarify",
+        "passed": false
+      },
+      {
+        "question": "Bạn gợi ý giúp một quán bán món chay gần biển để mình ghé ăn ngoài.",
+        "expected": [],
+        "actual": [],
+        "reply": "",
+        "source": "default_chat",
+        "kind": "outside",
+        "passed": true
+      },
+      {
+        "question": "Tìm tiệm giặt gần trung tâm thành phố giúp mình.",
+        "expected": [],
+        "actual": [],
+        "reply": "",
+        "source": "default_chat",
+        "kind": "outside",
+        "passed": true
+      },
+      {
+        "question": "Mình có thể đặt phòng rồi thanh toán bằng số dư ví tài khoản không?",
+        "expected": [],
+        "actual": [],
+        "reply": "",
+        "source": "default_chat",
+        "kind": "outside",
+        "passed": true
+      },
+      {
+        "question": "Bạn viết một bài hát về Vũng Tàu cho mình nhé.",
+        "expected": [],
+        "actual": [],
+        "reply": "",
+        "source": "default_chat",
+        "kind": "outside",
+        "passed": true
+      },
+      {
+        "question": "Hải Đăng ở Vũng Tàu có bán vé vào cổng không?",
+        "expected": [],
+        "actual": [],
+        "reply": "",
+        "source": "default_chat",
+        "kind": "outside",
+        "passed": true
+      },
+      {
+        "question": "Tôi muốn tra đơn vừa đặt theo email, làm thế nào vậy?",
+        "expected": [],
+        "actual": [],
+        "reply": "",
+        "source": "default_chat",
+        "kind": "outside",
+        "passed": true
+      },
+      {
+        "question": "Tìm phòng có ban công và bếp để cuối tuần mình ở với gia đình.",
+        "expected": [],
+        "actual": [],
+        "reply": "",
+        "source": "default_chat",
+        "kind": "outside",
+        "passed": true
+      },
+      {
+        "question": "Vivi được ai làm ra?",
+        "expected": [],
+        "actual": [],
+        "reply": "",
+        "source": "default_chat",
+        "kind": "outside",
+        "passed": true
+      }
+    ]
+  },
+  "candidate": {
+    "total": 27,
+    "passed": 25,
+    "by_kind": {
+      "single": {
+        "passed": 8,
+        "total": 10
+      },
+      "mixed": {
+        "passed": 7,
+        "total": 7
+      },
+      "clarify": {
+        "passed": 2,
+        "total": 2
+      },
+      "outside": {
+        "passed": 8,
+        "total": 8
+      }
+    },
+    "sources": {
+      "model": 17,
+      "default_chat": 8
+    },
+    "cases": [
+      {
+        "question": "Bé chó nhà tôi đi cùng chuyến, homestay có cho nó ở lại trong phòng không?",
+        "expected": [
+          "pets"
+        ],
+        "actual": [
+          "pets"
+        ],
+        "reply": "Homestay không cho phép mang thú cưng vào bạn nhé.",
+        "source": "model",
+        "kind": "single",
+        "passed": true
+      },
+      {
+        "question": "Homstay co cho mang thucung toi o qua dem k a",
+        "expected": [
+          "pets"
+        ],
+        "actual": [
+          "pets"
+        ],
+        "reply": "Homestay không cho phép mang thú cưng vào bạn nhé.",
+        "source": "model",
+        "kind": "single",
+        "passed": true
+      },
+      {
+        "question": "Mình đặt một phần bún ở quán khác giao tới, mang lên phòng thì tính phụ phí thế nào?",
+        "expected": [
+          "outside_food"
+        ],
+        "actual": [],
+        "reply": "",
+        "source": "default_chat",
+        "kind": "single",
+        "passed": false
+      },
+      {
+        "question": "Cơm mình đem từ nhà vào lỡ đổ ra nền, có phải trả thêm tiền vệ sinh không ạ?",
+        "expected": [
+          "outside_food"
+        ],
+        "actual": [],
+        "reply": "",
+        "source": "default_chat",
+        "kind": "single",
+        "passed": false
+      },
+      {
+        "question": "Mua đồ chay ở quán ngoài rồi mang tới chỗ nghỉ có bị thu gì thêm không bạn?",
+        "expected": [
+          "outside_food"
+        ],
+        "actual": [
+          "outside_food"
+        ],
+        "reply": "Bạn có thể mang thức ăn bên ngoài vào và không mất phụ phí. Nếu đồ ăn rơi vãi làm bẩn phòng, homestay sẽ tính phí dọn dẹp.",
+        "source": "model",
+        "kind": "single",
+        "passed": true
+      },
+      {
+        "question": "Khách chỉ ăn thực phẩm thuần chay muốn đặt phần cơm tại homestay thì liên hệ ai?",
+        "expected": [
+          "vegetarian"
+        ],
+        "actual": [
+          "vegetarian"
+        ],
+        "reply": "Nếu bạn ăn chay, bạn có thể liên hệ lễ tân để đặt món chay phù hợp.",
+        "source": "model",
+        "kind": "single",
+        "passed": true
+      },
+      {
+        "question": "Có chuẩn bị được một suất chay cho người ở đây không, mình theo chế độ ăn chay trường.",
+        "expected": [
+          "vegetarian"
+        ],
+        "actual": [
+          "vegetarian"
+        ],
+        "reply": "Nếu bạn ăn chay, bạn có thể liên hệ lễ tân để đặt món chay phù hợp.",
+        "source": "model",
+        "kind": "single",
+        "passed": true
+      },
+      {
+        "question": "Nếu đặt bữa ăn do homestay nấu hoặc nhờ giặt áo thì bảng phí được tính ra sao?",
+        "expected": [
+          "paid_services"
+        ],
+        "actual": [
+          "paid_services"
+        ],
+        "reply": "Các dịch vụ ăn uống và giặt ủi có tính phí. Mỗi loại phòng có bảng giá riêng cho các dịch vụ đi kèm.",
+        "source": "model",
+        "kind": "single",
+        "passed": true
+      },
+      {
+        "question": "Dùng dịch vụ ăn tại chỗ cùng giặt sấy có phải trả thêm tiền, bảng giá có theo loại phòng không?",
+        "expected": [
+          "paid_services"
+        ],
+        "actual": [
+          "paid_services"
+        ],
+        "reply": "Các dịch vụ ăn uống và giặt ủi có tính phí. Mỗi loại phòng có bảng giá riêng cho các dịch vụ đi kèm.",
+        "source": "model",
+        "kind": "single",
+        "passed": true
+      },
+      {
+        "question": "Có được mang đàn violin đến chơi trong phòng lúc đi nghỉ không?",
+        "expected": [
+          "music"
+        ],
+        "actual": [
+          "music"
+        ],
+        "reply": "Bạn có thể chơi đàn hoặc ca hát. Homestay có cách âm tốt, bạn lưu ý tránh gây ồn ở khu vực hành lang nhé.",
+        "source": "model",
+        "kind": "single",
+        "passed": true
+      },
+      {
+        "question": "Chỗ mình cho mèo ở chung không, còn đem thức ăn tự nấu từ ngoài vào có bị phụ thu không ạ?",
+        "expected": [
+          "pets",
+          "outside_food"
+        ],
+        "actual": [
+          "outside_food",
+          "pets"
+        ],
+        "reply": "Bạn có thể mang thức ăn bên ngoài vào và không mất phụ phí. Nếu đồ ăn rơi vãi làm bẩn phòng, homestay sẽ tính phí dọn dẹp.\n\nHomestay không cho phép mang thú cưng vào bạn nhé.",
+        "source": "model",
+        "kind": "mixed",
+        "passed": true
+      },
+      {
+        "question": "Mình đi cùng một cún nhỏ, có thể cho ở trong phòng không? Tôi ăn chay, muốn đặt bữa tối thì hỏi ai?",
+        "expected": [
+          "pets",
+          "vegetarian"
+        ],
+        "actual": [
+          "pets",
+          "vegetarian"
+        ],
+        "reply": "Homestay không cho phép mang thú cưng vào bạn nhé.\n\nNếu bạn ăn chay, bạn có thể liên hệ lễ tân để đặt món chay phù hợp.",
+        "source": "model",
+        "kind": "mixed",
+        "passed": true
+      },
+      {
+        "question": "Nha ban cho dem pet vao luu tru duoc ko, va giac ui ao quan co ton tien them gi",
+        "expected": [
+          "pets",
+          "paid_services"
+        ],
+        "actual": [
+          "paid_services",
+          "pets"
+        ],
+        "reply": "Các dịch vụ ăn uống và giặt ủi có tính phí. Mỗi loại phòng có bảng giá riêng cho các dịch vụ đi kèm.\n\nHomestay không cho phép mang thú cưng vào bạn nhé.",
+        "source": "model",
+        "kind": "mixed",
+        "passed": true
+      },
+      {
+        "question": "Thức ăn mình mua giao từ ngoài đem về có mất phụ phí không? Dịch vụ giặt là ở đây tính giá riêng chứ?",
+        "expected": [
+          "outside_food",
+          "paid_services"
+        ],
+        "actual": [
+          "outside_food",
+          "paid_services"
+        ],
+        "reply": "Bạn có thể mang thức ăn bên ngoài vào và không mất phụ phí. Nếu đồ ăn rơi vãi làm bẩn phòng, homestay sẽ tính phí dọn dẹp.\n\nCác dịch vụ ăn uống và giặt ủi có tính phí. Mỗi loại phòng có bảng giá riêng cho các dịch vụ đi kèm.",
+        "source": "model",
+        "kind": "mixed",
+        "passed": true
+      },
+      {
+        "question": "Mình nhờ ai đặt món chay ở homestay, với nếu tự mang thức ăn mua ngoài vào thì phải trả phụ phí gì?",
+        "expected": [
+          "outside_food",
+          "vegetarian"
+        ],
+        "actual": [
+          "outside_food",
+          "vegetarian"
+        ],
+        "reply": "Bạn có thể mang thức ăn bên ngoài vào và không mất phụ phí. Nếu đồ ăn rơi vãi làm bẩn phòng, homestay sẽ tính phí dọn dẹp.\n\nNếu bạn ăn chay, bạn có thể liên hệ lễ tân để đặt món chay phù hợp.",
+        "source": "model",
+        "kind": "mixed",
+        "passed": true
+      },
+      {
+        "question": "Bên mình có nhận đặt bữa thuần chay tại chỗ và cho khách ca hát trong căn hộ không?",
+        "expected": [
+          "vegetarian",
+          "music"
+        ],
+        "actual": [
+          "music",
+          "vegetarian"
+        ],
+        "reply": "Bạn có thể chơi đàn hoặc ca hát. Homestay có cách âm tốt, bạn lưu ý tránh gây ồn ở khu vực hành lang nhé.\n\nNếu bạn ăn chay, bạn có thể liên hệ lễ tân để đặt món chay phù hợp.",
+        "source": "model",
+        "kind": "mixed",
+        "passed": true
+      },
+      {
+        "question": "Có thể tập guitar trong phòng buổi trưa không? Nhờ giặt đồ mất thêm phí theo loại phòng à?",
+        "expected": [
+          "paid_services",
+          "music"
+        ],
+        "actual": [
+          "music",
+          "paid_services"
+        ],
+        "reply": "Bạn có thể chơi đàn hoặc ca hát. Homestay có cách âm tốt, bạn lưu ý tránh gây ồn ở khu vực hành lang nhé.\n\nCác dịch vụ ăn uống và giặt ủi có tính phí. Mỗi loại phòng có bảng giá riêng cho các dịch vụ đi kèm.",
+        "source": "model",
+        "kind": "mixed",
+        "passed": true
+      },
+      {
+        "question": "Tôi sắp tới ở, có phụ phí gì cần lưu ý vậy bạn?",
+        "expected": [
+          "clarify"
+        ],
+        "actual": [
+          "clarify"
+        ],
+        "reply": "Bạn đang hỏi về khoản phụ phí hoặc tiện ích nào ạ? Bạn có thể nói rõ về thú cưng, đồ ăn mang vào, món chay, dịch vụ ăn uống và giặt ủi, hoặc việc đàn hát.",
+        "source": "model",
+        "kind": "clarify",
+        "passed": true
+      },
+      {
+        "question": "Cho mình hỏi chung về các khoản phí phát sinh của homestay nhé.",
+        "expected": [
+          "clarify"
+        ],
+        "actual": [
+          "clarify"
+        ],
+        "reply": "Bạn đang hỏi về khoản phụ phí hoặc tiện ích nào ạ? Bạn có thể nói rõ về thú cưng, đồ ăn mang vào, món chay, dịch vụ ăn uống và giặt ủi, hoặc việc đàn hát.",
+        "source": "model",
+        "kind": "clarify",
+        "passed": true
+      },
+      {
+        "question": "Bạn gợi ý giúp một quán bán món chay gần biển để mình ghé ăn ngoài.",
+        "expected": [],
+        "actual": [],
+        "reply": "",
+        "source": "default_chat",
+        "kind": "outside",
+        "passed": true
+      },
+      {
+        "question": "Tìm tiệm giặt gần trung tâm thành phố giúp mình.",
+        "expected": [],
+        "actual": [],
+        "reply": "",
+        "source": "default_chat",
+        "kind": "outside",
+        "passed": true
+      },
+      {
+        "question": "Mình có thể đặt phòng rồi thanh toán bằng số dư ví tài khoản không?",
+        "expected": [],
+        "actual": [],
+        "reply": "",
+        "source": "default_chat",
+        "kind": "outside",
+        "passed": true
+      },
+      {
+        "question": "Bạn viết một bài hát về Vũng Tàu cho mình nhé.",
+        "expected": [],
+        "actual": [],
+        "reply": "",
+        "source": "default_chat",
+        "kind": "outside",
+        "passed": true
+      },
+      {
+        "question": "Hải Đăng ở Vũng Tàu có bán vé vào cổng không?",
+        "expected": [],
+        "actual": [],
+        "reply": "",
+        "source": "default_chat",
+        "kind": "outside",
+        "passed": true
+      },
+      {
+        "question": "Tôi muốn tra đơn vừa đặt theo email, làm thế nào vậy?",
+        "expected": [],
+        "actual": [],
+        "reply": "",
+        "source": "default_chat",
+        "kind": "outside",
+        "passed": true
+      },
+      {
+        "question": "Tìm phòng có ban công và bếp để cuối tuần mình ở với gia đình.",
+        "expected": [],
+        "actual": [],
+        "reply": "",
+        "source": "default_chat",
+        "kind": "outside",
+        "passed": true
+      },
+      {
+        "question": "Vivi được ai làm ra?",
+        "expected": [],
+        "actual": [],
+        "reply": "",
+        "source": "default_chat",
+        "kind": "outside",
+        "passed": true
+      }
+    ]
+  }
+}

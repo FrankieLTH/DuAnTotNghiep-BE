@@ -11,6 +11,9 @@ from pathlib import Path
 import torch
 
 from chat import ROOT, ViviChat
+from scope_router import DEFAULT_SCOPE_RUN
+from stay_policies import installed_policy_run
+from tourism import installed_tourism_run
 
 
 ROOM_SCENARIOS = {
@@ -93,9 +96,13 @@ def main():
     parser.add_argument("--run", type=Path, default=ROOT / "runs" / "round-3-typos")
     parser.add_argument("--room-run", type=Path, default=ROOT / "runs" / "round-2-conditioned")
     parser.add_argument("--router", type=Path, default=ROOT / "runs" / "typo-router.pt")
+    parser.add_argument("--policy-run", type=Path, default=installed_policy_run())
+    parser.add_argument("--scope-run", type=Path, default=DEFAULT_SCOPE_RUN)
+    parser.add_argument("--tourism-run", type=Path, default=installed_tourism_run())
     args = parser.parse_args()
     torch.set_num_threads(2)
-    with ModelServer(args.port, ViviChat(args.run, args.router), ViviChat(args.room_run, args.router)) as server:
+    chat = ViviChat(args.run, args.router, args.policy_run, args.scope_run, args.tourism_run)
+    with ModelServer(args.port, chat, ViviChat(args.room_run, args.router)) as server:
         print(f"Vivi model ready on http://127.0.0.1:{args.port}", flush=True)
         server.serve_forever()
 

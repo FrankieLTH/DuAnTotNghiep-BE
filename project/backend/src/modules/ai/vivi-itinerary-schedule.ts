@@ -22,11 +22,14 @@ const TOURISM = 'https://vietnam.travel/things-to-do/vung-tau-sightseeing-wonder
 export const VIVI_PLACES: ReadonlyArray<{
   id: ViviPlaceId; name: string; alias: RegExp; activity: string; zone: Zone;
   minutes: number; source: string; steep?: boolean; suggestedUntil?: number;
+  openingHours?: ReadonlyArray<readonly [number, number]>;
+  referenceTicketVnd?: number;
 }> = [
-  { id: 'bai-truoc', name: 'Bãi Trước và Công viên Bãi Trước', alias: /\bbai truoc\b/, activity: 'Dạo ven biển và nghỉ ở công viên', zone: 'center', minutes: 60, suggestedUntil: 20 * 60 + 30, source: 'https://hello.hochiminhcity.gov.vn/vi/discover/bai-truoc-va-cong-vien-bai-truoc' },
-  { id: 'bach-dinh', name: 'Bạch Dinh', alias: /\bbach dinh\b/, activity: 'Tham quan kiến trúc và khuôn viên nếu điểm mở cửa', zone: 'north', minutes: 75, source: TOURISM },
+  { id: 'bai-truoc', name: 'Bãi Trước và Công viên Bãi Trước', alias: /\bbai truoc\b/, activity: 'Dạo ven biển và nghỉ ở công viên', zone: 'center', minutes: 60, suggestedUntil: 20 * 60 + 30, referenceTicketVnd: 0, source: 'https://hello.hochiminhcity.gov.vn/vi/discover/bai-truoc-va-cong-vien-bai-truoc' },
+  { id: 'bach-dinh', name: 'Bạch Dinh', alias: /\bbach dinh\b/, activity: 'Tham quan kiến trúc và khuôn viên nếu điểm mở cửa', zone: 'north', minutes: 75,
+    openingHours: [[7 * 60, 11 * 60 + 30], [13 * 60 + 30, 17 * 60]], referenceTicketVnd: 15_000, source: 'https://hello.hochiminhcity.gov.vn/vi/discover/bach-dinh' },
   { id: 'bai-sau', name: 'Bãi Sau', alias: /\bbai sau\b/, activity: 'Dạo dọc bờ biển và chụp ảnh', zone: 'south', minutes: 60, source: TOURISM },
-  { id: 'hai-dang', name: 'Ngọn Hải Đăng Vũng Tàu', alias: /\b(?:ngon )?hai dang\b/, activity: 'Ngắm toàn cảnh từ khu vực hải đăng', zone: 'south', minutes: 75, steep: true, source: 'https://hello.hochiminhcity.gov.vn/vi/discover/hai-dang-vung-tau' },
+  { id: 'hai-dang', name: 'Ngọn Hải Đăng Vũng Tàu', alias: /\b(?:ngon )?hai dang\b/, activity: 'Ngắm toàn cảnh từ khu vực hải đăng', zone: 'south', minutes: 75, steep: true, referenceTicketVnd: 0, source: 'https://hello.hochiminhcity.gov.vn/vi/discover/hai-dang-vung-tau' },
   { id: 'bai-dua', name: 'Bãi Dứa', alias: /\bbai dua\b/, activity: 'Dừng ngắm biển và chụp ảnh ven bờ', zone: 'south', minutes: 45, source: TOURISM },
   { id: 'nghinh-phong', name: 'Mũi Nghinh Phong', alias: /\b(?:mui )?nghinh phong\b/, activity: 'Ngắm cảnh biển tại khu vực được phép tham quan', zone: 'south', minutes: 60, steep: true, source: TOURISM },
 ];
@@ -47,6 +50,7 @@ export interface ItineraryStop {
   source: string;
   travelMinutes: number;
   returnAt?: string;
+  estimatedTicketVnd?: number;
 }
 
 interface OutingWindow { day: number; start: number; end: number }
@@ -106,11 +110,18 @@ function buildOutings(window: OutingWindow, available: number, limit: number, ba
       const place = VIVI_PLACES[index];
       const transfer = travelMinutes(from, place.zone);
       const tick = 5 * MINUTE;
-      const start = Math.ceil(Math.max(at + transfer * MINUTE, window.day + DAY_START * MINUTE) / tick) * tick;
-      const end = start + (minutesPerStop ?? place.minutes) * MINUTE;
+      const earliest = Math.max(at + transfer * MINUTE, window.day + DAY_START * MINUTE);
+      const duration = (minutesPerStop ?? place.minutes) * MINUTE;
+      const opening = place.openingHours || [[DAY_START, place.suggestedUntil ?? DAY_END]];
+      const start = opening.map(([opens, closes]) => {
+        const candidate = Math.ceil(Math.max(earliest, window.day + opens * MINUTE) / tick) * tick;
+        return candidate + duration <= window.day + closes * MINUTE ? candidate : undefined;
+      }).find(candidate => candidate !== undefined);
+      if (start === undefined) continue;
+      const end = start + duration;
       const returnMinutes = travelMinutes(place.zone, base);
       const returnAt = end + returnMinutes * MINUTE;
-      if (returnAt > window.end || end > window.day + (place.suggestedUntil ?? DAY_END) * MINUTE) continue;
+      if (returnAt > window.end) continue;
       const stop = {
         placeId: place.id, name: place.name, activity: place.activity, source: place.source,
         start: new Date(start).toISOString(), end: new Date(end).toISOString(), travelMinutes: transfer,

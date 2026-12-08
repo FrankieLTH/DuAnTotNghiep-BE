@@ -316,6 +316,14 @@
 
 .be-bong-form button:hover:not(:disabled) { background: #883c23; }
 
+.be-bong-disclaimer {
+  margin: 0;
+  color: #625950;
+  font-size: 0.72rem;
+  line-height: 1.35;
+  text-align: center;
+}
+
 .be-bong-header-avatar[data-mood="thinking"] > img { animation: bong-think 1.5s ease-in-out infinite; }
 .be-bong-header-avatar[data-mood="happy"] { animation: bong-happy 480ms ease-out; }
 .be-bong-header-avatar[data-mood="serious"] { animation: bong-serious 280ms ease-out; }

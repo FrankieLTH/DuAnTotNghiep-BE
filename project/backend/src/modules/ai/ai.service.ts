@@ -6,6 +6,8 @@
 
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { computeStayWindow } from '@shared/stay-window';
+import type { Basket } from '@shared/index';
 import { BasketService } from '../rooms/basket.service';
 import { RoomsService } from '../rooms/rooms.service';
 import { VoucherService } from '../customer/voucher.service';
@@ -13,6 +15,8 @@ import { ViviChatDto, ViviSearchState } from './vivi.dto';
 import { formatViviVouchers, viviFaqAnswer, VOUCHER_QUESTION } from './vivi-faq';
 import { foldViviText, nextViviStep, updateViviSearch } from './vivi-search';
 import { ViviItineraryReply, ViviItineraryService } from './vivi-itinerary';
+import { budgetRequest, formatVnd, planViviBudget, ViviBudgetEstimate } from './vivi-budget';
+import { invalidItineraryPreferences, itineraryPreferences } from './vivi-itinerary-preferences';
 
 const CREATOR_REPLY = 'Vivi được xây dựng bởi code team: Dasani. Bao gồm 4 thành viên:\n\n'
   + '- Lê Trung Hiếu (leader)\n- Mai Thị Thu Hà\n- Nguyễn Nhật Huy\n- Y Sảo';
@@ -26,7 +30,7 @@ const ROOM_REPLIES = {
 type RoomScenario = keyof typeof ROOM_REPLIES;
 type ReplySource = 'model' | 'fallback' | 'fixed';
 type PlainReply = { text: string; source: ReplySource; mood?: 'idle' | 'serious' | 'angry' };
-type ModelReply = PlainReply & { intent?: string; scenario?: string; confidence?: number };
+type ModelReply = PlainReply & { intent?: string; scenario?: string; confidence?: number; routing?: string };
 type SearchParams = {
   branchId: number; checkIn: string; checkOut: string; adults: number; children: number;
   childrenAges: number[]; rooms: number; stayType: NonNullable<ViviSearchState['stayType']>; autoRooms: boolean;
@@ -39,6 +43,9 @@ export type ChatReply = PlainReply & ViviItineraryReply & {
     baskets: Array<{
       id: string; apartmentName?: string; totalPrice: number; totalRooms: number;
       rooms: Array<{ name: string; quantity: number }>; alternative?: string;
+      apartmentId?: number;
+      budget?: ViviBudgetEstimate;
+      itinerary?: ViviItineraryReply['itinerary'];
     }>;
   };
   retry?: boolean;
@@ -68,10 +75,15 @@ export class AIService {
     const normalized = foldViviText(message);
     let state = input.action === 'start' ? undefined : input.state;
     const itineraryWords = /\b(?:len (?:lich|plan|ke hoach)|lap (?:lich|plan|ke hoach)|xep lich|lich trinh|plan di choi)\b/.test(normalized);
-    if (input.action === 'start_itinerary' || input.action === 'manual_itinerary' || (!input.action && itineraryWords)) {
+    if (input.action === 'start_itinerary' || input.action === 'manual_itinerary') {
       return { ...await this.tripReply(input, authorization), state };
     }
-    if (!input.action) {
+    const budget = budgetRequest(normalized, state?.step === 'budget');
+    const hasBudgetState = state?.budgetVnd !== undefined || state?.step === 'budget';
+    const changingTripDates = /\b(?:doi|chuyen|thay|sua) (?:ngay|lich)\b/.test(normalized);
+    const budgetFlow = input.action !== 'start' && (budget.requested
+      || hasBudgetState && (state.step !== 'complete' || budget.adjustsBudget || changingTripDates || input.action === 'retry'));
+    if (!input.action && !itineraryWords && !budgetFlow) {
       const answer = viviFaqAnswer(normalized);
       if (VOUCHER_QUESTION.test(normalized)) {
         let voucherAnswer: string;
@@ -86,9 +98,18 @@ export class AIService {
       if (answer) return { ...fixed(answer.answer, answer.serious ? 'serious' : undefined), state };
     }
 
-    const model = input.action || !message ? undefined : await this.modelReply('/reply', { message });
+    const model = input.action || !message || budgetFlow ? undefined : await this.modelReply('/reply', { message });
+    if (model?.intent === 'noi_quy_luu_tru') {
+      return { ...model, mood: model.scenario === 'clarify' ? 'idle' : 'serious', state };
+    }
+    if (model?.intent === 'ngoai_pham_vi' && model.routing === 'scope_classifier') {
+      return { ...model, mood: 'idle', state };
+    }
+    if (!input.action && itineraryWords && !budgetFlow) {
+      return { ...await this.tripReply(input, authorization), state };
+    }
     const creatorCue = /\b(?:tao|lam ra|lam nen|xay dung|lap trinh|phat trien|tac gia|thanh vien|leader|truong nhom|code)\b/.test(normalized);
-    if (creatorCue && (model?.intent === 'nguoi_tao' || /\b(?:ai|team|dasani|thanh vien|tac gia|truong nhom)\b/.test(normalized))) {
+    if (!budgetFlow && creatorCue && (model?.intent === 'nguoi_tao' || /\b(?:ai|team|dasani|thanh vien|tac gia|truong nhom)\b/.test(normalized))) {
       return { ...fixed(CREATOR_REPLY), state };
     }
     const typedSearch = /\b(?:tim|dat|con|thue|book|xem|hoi|can|kiem tra)\s+(?:[a-z0-9]+\s+){0,3}(?:phong+|pong|phog)\b/.test(normalized);
@@ -96,7 +117,7 @@ export class AIService {
       return { ...await this.tripReply(input, authorization), state };
     }
 
-    const search = ['start', 'confirm_dates', 'retry'].includes(input.action)
+    const search = budgetFlow || ['start', 'confirm_dates', 'retry'].includes(input.action)
       || (state && state.step !== 'complete') || typedSearch || model?.intent === 'tim_phong';
     if (!search) {
       const mood = model?.intent === 'ngoai_pham_vi' && model.scenario === 'redirect_general'
@@ -107,7 +128,23 @@ export class AIService {
         source: 'fallback' as const,
       }), mood, state };
     }
-    if (!state || state.step === 'complete') state = { step: 'dates' };
+    if (!state || state.step === 'complete' && (!budgetFlow || !hasBudgetState)) state = { step: 'dates' };
+    else if (state.step === 'budget' || state.step === 'complete') state = { ...state, step: 'dates' };
+
+    if (budgetFlow) {
+      if (budget.invalid) {
+        return { ...fixed('Bạn nhập một mức ngân sách tổng bằng đồng, ví dụ 2 triệu hoặc 2.000.000đ nhé.', 'serious'),
+          state: { ...state, step: 'budget', budgetVnd: undefined } };
+      }
+      state = { ...state, budgetVnd: budget.budgetVnd ?? state.budgetVnd };
+      const preferences = itineraryPreferences(message, state.tripPreferences || {}, now);
+      if (!/\b(?:chi (?:di|tham quan)|(?:sang|chieu|toi) (?:mai|nay))\b/.test(normalized)) {
+        preferences.date = state.tripPreferences?.date;
+      }
+      const error = invalidItineraryPreferences(preferences);
+      if (error) return { ...fixed(error, 'serious'), state };
+      state.tripPreferences = preferences;
+    }
 
     if (input.action === 'confirm_dates' || (state.step === 'confirm_dates'
       && /^(?:ok(?:ay)?|dung(?: roi)?|dong y|xac nhan|chot|vang|da)[.!\s]*$/.test(normalized))) {
@@ -115,7 +152,19 @@ export class AIService {
     } else if (message && input.action !== 'retry') {
       const updated = updateViviSearch(state, message, now);
       state = updated.state;
-      if (updated.notice) return { ...fixed(updated.notice, 'serious'), state };
+      if (updated.notice) return { ...fixed(updated.notice, 'serious'),
+        state: budgetFlow && state.budgetVnd === undefined ? { ...state, step: 'budget' } : state };
+    }
+
+    if (budgetFlow) {
+      if (state.adults === undefined && state.children === undefined && state.totalGuests === undefined
+        && /\b(?:(?:toi|minh|em) (?:va|voi|cung) (?:nguoi yeu|ban trai|ban gai|vo|chong)|(?:hai|2) vo chong)\b/.test(normalized)) {
+        state = { ...state, adults: 2, children: 0, totalGuests: 2 };
+      }
+      if (state.budgetVnd === undefined) {
+        return { ...fixed('Bạn dự tính chi tổng cộng bao nhiêu cho tiền phòng, ăn uống và đi chơi? Ví dụ 2 triệu đồng.'),
+          state: { ...state, step: 'budget' } };
+      }
     }
 
     if (/\b(?:tat ca co so|moi co so|bat ky co so)\b/.test(normalized)) {
@@ -143,6 +192,9 @@ export class AIService {
       };
     }
     if (state.step === 'dates') {
+      if (budgetFlow && !state.checkIn && !state.checkOut) {
+        return { ...fixed(`Vivi đã ghi nhận ngân sách ${formatVnd(state.budgetVnd)} cho cả chuyến. Bạn muốn nhận và trả phòng ngày nào?`), state };
+      }
       if (state.checkIn) return { ...fixed(`Bạn muốn trả phòng ngày nào? Vivi đã ghi nhận ngày nhận phòng ${formatDate(state.checkIn)}.`), state };
       if (state.checkOut) return { ...fixed(`Bạn muốn nhận phòng ngày nào? Vivi đã ghi nhận ngày trả phòng ${formatDate(state.checkOut)}.`), state };
       return { ...await this.roomReply('ask_dates', message, model), state };
@@ -166,9 +218,11 @@ export class AIService {
         apartmentId: params.branchId || undefined,
         checkIn: params.checkIn, checkOut: params.checkOut, stayType: params.stayType,
         adults: params.adults, children: params.children, rooms: params.rooms, autoRooms: params.autoRooms,
+        ...(budgetFlow ? { sort: 'price_asc' as const } : {}),
       });
       const roomShortage = !params.autoRooms && params.rooms > maxAvailableRoomsAtOneBranch;
       const options = roomShortage ? [] : baskets.filter(option => option.relaxed?.field !== 'stayType');
+      if (budgetFlow && options.length) return this.budgetReply(params, state, options, now);
       let reply: PlainReply;
       if (maxAvailableRoomsAtOneBranch === 0) {
         reply = fixed('Hiện không còn phòng trống theo ngày và cơ sở bạn chọn. Bạn muốn đổi ngày hoặc xem cơ sở khác không?');
@@ -199,6 +253,40 @@ export class AIService {
         source: 'fallback', retry: true, state,
       };
     }
+  }
+
+  private budgetReply(params: SearchParams, state: ViviSearchState, options: Basket[], now: Date): ChatReply {
+    const window = computeStayWindow(params.checkIn, params.checkOut, params.stayType);
+    const checkIn = new Date(window.startAt + '+07:00');
+    const checkOut = new Date(window.endAt + '+07:00');
+    const days = params.stayType === 'daytime' ? 1 : window.nightsOrDays + 1;
+    let minimumVnd = Infinity;
+    const qualified: ChatReply['results']['baskets'] = [];
+    for (const option of options) {
+      // Those fallback quotes can change the requested dates, property or room count.
+      if (option.relaxed && option.relaxed.field !== 'spare') continue;
+      const { plan, minimumVnd: minimum } = planViviBudget({
+        checkIn, checkOut, apartment: option.apartmentName, children: params.children,
+      }, now, state.tripPreferences || {}, days, params.adults + params.children, option.totalPrice, state.budgetVnd);
+      if (minimum !== undefined) minimumVnd = Math.min(minimumVnd, minimum);
+      if (!plan) continue;
+      qualified.push({
+        id: option.id, apartmentId: option.apartmentId, apartmentName: option.apartmentName, totalRooms: option.totalRooms,
+        totalPrice: option.totalPrice, rooms: option.items.map(item => ({ name: item.roomTypeName, quantity: item.quantity })),
+        budget: plan.estimate, itinerary: plan.itinerary,
+      });
+    }
+    qualified.sort((a, b) => a.budget.totalVnd - b.budget.totalVnd);
+    const text = qualified.length
+      ? `Vivi tìm được ${qualified.length} phương án phòng kèm lịch đi chơi trong ngân sách ${formatVnd(state.budgetVnd)}. Bạn xem chi phí và lịch riêng của từng phương án nhé.`
+      : Number.isFinite(minimumVnd)
+        ? `Ngân sách ${formatVnd(state.budgetVnd)} chưa đủ cho các giỏ phòng và lịch đi chơi Vivi tìm được. Phương án thấp nhất ước tính ${formatVnd(minimumVnd)} (thiếu ${formatVnd(minimumVnd - state.budgetVnd)}). Bạn có thể đổi ngày hoặc điều chỉnh ngân sách.`
+        : 'Vivi chưa tìm được phương án phòng đúng yêu cầu kèm một điểm tham quan có chi phí tham khảo trong khung giờ này. Bạn có thể đổi giờ hoặc ngày đi.';
+    return {
+      ...fixed(text, qualified.length ? undefined : 'serious'),
+      state: { ...state, step: qualified.length ? 'complete' : 'ready' },
+      results: { params, count: qualified.length, baskets: qualified.slice(0, 3) },
+    };
   }
 
   private async tripReply(input: ViviChatDto, authorization?: string): Promise<ChatReply> {

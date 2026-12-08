@@ -1,0 +1,258 @@
+{
+  "topics": {
+    "pets": {
+      "answer": "Homestay không cho phép mang thú cưng vào bạn nhé.",
+      "train": [
+        "Có được mang thú cưng không ạ?",
+        "Nhà mình có chó nhỏ, mang theo được chứ?",
+        "Khách có được mang mèo vào phòng không?",
+        "Bên mình có nhận khách đi cùng thú cưng không?",
+        "Em đem theo một bé poodle có được không?",
+        "Homestay có cho đem pet vào ko?",
+        "Bé cún đi cùng tụi mình có được ở lại không?",
+        "Quy định bên mình về vật nuôi là gì?",
+        "Cho mình hỏi chỗ nghỉ có cho nuôi thú cưng không",
+        "Có cho mang mèo đi cùng lúc nhận phòng không",
+        "Mình mang chó con trong lồng đi cùng được không",
+        "Chỗ mình pet friendly không vậy",
+        "Đi chơi có đem thú cưng theo được hông",
+        "Em gửi một bé mèo trong phòng có được không",
+        "Khách sạn cho cún vào không ạ",
+        "Minh co mang theo meo duoc ko",
+        "Ở đây mình đem vật nuôi vào được không",
+        "Mình đặt phòng để ở cùng cún được không"
+      ],
+      "validation": [
+        "Chỗ nghỉ có nhận vật nuôi của khách không?",
+        "Cún của mình ở trong túi thì có được mang vào không?",
+        "Mình muốn hỏi có thể cho mèo nhỏ vào ở cùng không"
+      ],
+      "test": [
+        "Có được mang thú cưng không",
+        "Nha minh co nuoi 1 be cho, cho no vao o cung dc khong",
+        "Homestay có chấp nhận chó mèo đi cùng khách không nhỉ",
+        "Ben minh co cho mag thu cung theo ko vay",
+        "Mình có thể đem chú cún nhỏ vào khu lưu trú không ạ"
+      ]
+    },
+    "outside_food": {
+      "answer": "Bạn có thể mang thức ăn bên ngoài vào và không mất phụ phí. Nếu đồ ăn rơi vãi làm bẩn phòng, homestay sẽ tính phí dọn dẹp.",
+      "train": [
+        "Đem thức ăn mua bên ngoài về homestay có thêm phụ phí gì không vậy?",
+        "Mua đồ ăn ngoài rồi đem về phòng có bị tính phí không",
+        "Tụi em đặt đồ ăn giao đến homestay mất thêm tiền không?",
+        "Mang đồ ăn bên ngoài vào phòng có được không",
+        "Nếu làm đổ thức ăn lúc ăn trong phòng thì sao?",
+        "Cho mình hỏi phí dọn khi đồ ăn rơi ra sàn",
+        "Mình có thể gọi đồ ăn ship đến và mang vào ăn không",
+        "Có tính phụ thu nếu mua thức ăn ngoài đem tới không",
+        "Bên mình thu tiền khi khách đem đồ ăn từ ngoài vào không",
+        "Mình mua bánh mì ngoài quán mang về có thu phí không",
+        "Đồ ăn tự mang vào có phải trả phí dọn phòng?",
+        "Đặt GrabFood giao đến chỗ nghỉ có phụ thu gì không",
+        "Phòng bị bẩn vì mình đổ nước sốt thì có phải trả phí vệ sinh",
+        "Được mang đồ ăn mua ngoài tới homestay chứ",
+        "Mua pizza ngoài đem vô ăn mất phí không",
+        "Mình đem đồ ăn ở ngoài vào phòng có mất thêm phụ phí nào không?",
+        "Có quy định nào về thức ăn khách mang từ ngoài vào",
+        "Thuc an mua ngoai dem ve co thu them phi ko",
+        "Nhà mình mang theo thức ăn tự chuẩn bị để dùng trong phòng có được không?",
+        "Có phụ thu nếu đem thức ăn nhà nấu lên ăn ở phòng không ạ",
+        "Tụi mình mang cơm hộp từ ngoài vào homestay có cần đóng thêm tiền không?",
+        "Đồ ăn vương vãi làm bẩn sàn, mình có phải trả tiền dọn không?",
+        "Nếu nước canh đổ ra thảm phòng thì bên mình tính phí vệ sinh thế nào?",
+        "Đồ ăn bị đổ xuống chăn gối, nếu phòng bị bẩn có bị tính phí dọn thêm không?"
+      ],
+      "validation": [
+        "Tôi định mua món ăn ở ngoài rồi đem lên phòng, có tốn thêm tiền không?",
+        "Nếu mình làm vương vãi đồ ăn ra thảm thì chỉ cần báo lễ tân hả?",
+        "Nhà mình tự mang thức ăn vào để dùng được không ạ"
+      ],
+      "test": [
+        "Mang thức ăn bên ngoài vào có phụ phí không",
+        "Dat do an tu ngoai giao den phong co bi phu thu ko",
+        "Mua do an ngoaif dem vao co mat phi ko",
+        "Lỡ làm rơi thức ăn mang từ ngoài vào và làm bẩn phòng có bị tính tiền dọn không?",
+        "Em đi mua đồ ăn về rồi đem vô homestay thì có bị tính thêm tiền không?"
+      ]
+    },
+    "vegetarian": {
+      "answer": "Nếu bạn ăn chay, bạn có thể liên hệ lễ tân để đặt món chay phù hợp.",
+      "train": [
+        "Tôi ăn chay trường, homestay có buffet chay không?",
+        "Mình ăn chay thì bên lễ tân đặt món giúp được chứ",
+        "Chỗ mình có thực đơn chay không ạ",
+        "Có thể nhờ homestay chuẩn bị bữa ăn chay cho gia đình không",
+        "Ở đây phục vụ thức ăn thuần chay thế nào",
+        "Mình cần bữa chay buổi sáng thì hỏi ai để đặt",
+        "Bên mình có đồ ăn chay không vậy",
+        "Khách ăn chay có thể gọi món chay qua lễ tân không",
+        "Buffet sáng có phục vụ khách ăn chay không?",
+        "Ở homestay có đặt suất cơm chay được không",
+        "Mình muốn nhờ chuẩn bị đồ ăn chay",
+        "Homestay có hỗ trợ thực đơn dành cho người ăn chay trường không",
+        "Em ăn chay thì đặt đồ ăn từ bên mình thế nào",
+        "Có món chay cho khách lưu trú dùng không",
+        "Có búp phê chay tại homestay không",
+        "Co do an chay ko, toi an chay truong",
+        "Can dat com chay lien he ai o homestay",
+        "Buffee chay bên mình có phục vụ không ạ"
+      ],
+      "validation": [
+        "Mình theo chế độ ăn chay, bạn hướng dẫn cách đặt món được không?",
+        "Nhà mình muốn gọi đồ chay khi nghỉ tại homestay thì hỏi chỗ nào?",
+        "Buffet sáng ở chỗ lưu trú có suất cho người ăn chay không"
+      ],
+      "test": [
+        "Tôi là người ăn chay trường, homestay có buffee chay không",
+        "Minh an chay truong nen muon hoi o day co tiec buffet chay ko",
+        "Ben minh co bup phe chaay khong, nha minh an chay",
+        "Bạn biết bên chỗ ở có đồ ăn dành cho người thuần chay không?",
+        "Ở đây ăn chay trường thì có thể đặt món riêng chứ?"
+      ]
+    },
+    "paid_services": {
+      "answer": "Các dịch vụ ăn uống và giặt ủi có tính phí. Mỗi loại phòng có bảng giá riêng cho các dịch vụ đi kèm.",
+      "train": [
+        "Giặt ủi và ăn uống ở homestay được tính tiền thế nào vậy?",
+        "Bên mình giặt đồ cho khách có tính tiền không",
+        "Ăn tại homestay và nhờ ủi đồ có phụ phí gì",
+        "Dịch vụ giặt ủi của mỗi hạng phòng có cùng giá không",
+        "Chỗ nghỉ tính tiền dịch vụ ăn uống thế nào",
+        "Nếu dùng giặt là thì có thu tiền riêng không",
+        "Mình xem bảng giá dịch vụ ăn uống và giặt ủi ở đâu",
+        "Giặt sấy ở homestay có mất phí không?",
+        "Bên mình có thu phí phục vụ ăn uống không",
+        "Có bao gồm tiền giặt quần áo trong giá phòng chưa",
+        "Cách tính giá ăn uống đi kèm phòng ở đây",
+        "Cho mình hỏi giặt ủi có miễn phí theo tiền phòng không",
+        "Nhờ lễ tân giặt áo quần thì mất thêm phí không",
+        "Có phụ thu dịch vụ ăn uống và ủi quần áo không",
+        "Bảng giá giặt đồ của phòng nào cũng giống nhau à",
+        "Cho hỏi có phí khi dùng thêm dịch vụ ăn và giặt là không",
+        "Dich vu an uong va giat ui ben minh co ton tien ko",
+        "Có miễn phí giặt quần áo và bữa ăn cho khách không"
+      ],
+      "validation": [
+        "Khách dùng thêm dịch vụ giặt là hoặc ăn uống phải trả tiền hả bạn?",
+        "Phí giặt ủi có thay đổi theo loại phòng không ạ?",
+        "Mình ở homestay muốn gọi đồ uống và giặt áo, có tính phí riêng không"
+      ],
+      "test": [
+        "Các dịch vụ ăn uống, giặc ủi ở đây có tốn phí không",
+        "An uong va giac ui tai cho o co tinh phi rieng ko",
+        "Dich vu giat uii o day co mat tien a",
+        "Bảng giá các dịch vụ giặt quần áo hay ăn tại đây có giống nhau cho mọi hạng phòng không?",
+        "Muốn dùng thêm dịch vụ ăn uống hoặc giặt là thì có phải thanh toán không em?"
+      ]
+    },
+    "music": {
+      "answer": "Bạn có thể chơi đàn hoặc ca hát. Homestay có cách âm tốt, bạn lưu ý tránh gây ồn ở khu vực hành lang nhé.",
+      "train": [
+        "Tôi có thể chơi đàn, ca hát trong homestay không?",
+        "Mang guitar tới để chơi trong phòng có được không",
+        "Tụi em muốn đàn hát ở homestay được chứ",
+        "Mình có hát karaoke ở chỗ nghỉ được không?",
+        "Phòng có cách âm để mình tập đàn không",
+        "Bên mình cho khách hát và chơi nhạc trong phòng không",
+        "Ở đây có được đánh đàn guitar không ạ",
+        "Có được ca hát tại homestay mà không ảnh hưởng người khác không",
+        "Em mang đàn ukulele đến để tập có được không",
+        "Mình có thể hát một chút và chơi đàn tại phòng không",
+        "Phòng ở có cách âm tốt không, nhà mình muốn hát với nhau",
+        "Khu hành lang cần giữ trật tự khi tụi mình đàn hát chứ",
+        "Ở homestay mình chơi nhạc cụ có vấn đề gì không",
+        "Ben minh co cho hat karaoke o phong ko",
+        "Có quy định gì về hát hò hay chơi đàn không",
+        "Chỗ bạn cho đàn và ca hát tại phòng chứ ạ",
+        "Chơi đàn piano hoặc hát có được phép không",
+        "Minh choi dan va ca hat trong homestay dc khong"
+      ],
+      "validation": [
+        "Bên mình có chỗ cách âm để khách tập guitar và hát không?",
+        "Tôi mang ukulele vào khu lưu trú để đàn và hát được chứ?",
+        "Có thể chơi nhạc cụ ở trong phòng và giữ yên ở hành lang không"
+      ],
+      "test": [
+        "Tôi có chơi đàn, ca hát trong homestay không",
+        "Toi muon choi dan guitarr va hat trong phong co dc khong",
+        "Em tập đờn hoặc ca hát trong phòng có được phép không?",
+        "Ben homestay co cach am de tui em dand hat khong",
+        "Mọi người muốn đàn hát ở chỗ nghỉ thì có cần lưu ý gì không?"
+      ]
+    }
+  },
+  "unrelated": {
+    "train": [
+      "Tìm phòng cho hai người cuối tuần",
+      "Đặt phòng từ 12/12 đến 13/12",
+      "Cho mình xem các loại phòng",
+      "Phòng này giá bao nhiêu một đêm",
+      "Có còn phòng cho gia đình không",
+      "Còn voucher giảm giá không",
+      "Hoàn tiền khi hủy đơn thế nào",
+      "Có được xem lịch trình trong đơn của mình không",
+      "Lên lịch đi chơi Vũng Tàu giúp mình",
+      "Ở Bãi Sau có gì chơi",
+      "Bến tàu chạy lúc nào",
+      "Có điểm tham quan nào gần chỗ nghỉ không",
+      "Buffet hải sản bên ngoài Vũng Tàu ở địa chỉ nào",
+      "Tìm quán buffet chay gần Bãi Sau giúp mình",
+      "Có quán cơm chay nào ở Vũng Tàu không",
+      "Khu du lịch nào cho chó chạy chơi",
+      "Mình tìm phòng khám thú y gần biển",
+      "Ở ngoại thành có quán karaoke nào cho thuê theo giờ",
+      "Tìm cửa hàng bán đàn guitar ở Vũng Tàu",
+      "Ở quanh Bãi Sau có tiệm giặt đồ nào không",
+      "Lễ tân có làm việc đến mấy giờ",
+      "Đã thanh toán mà tôi không thấy mail mã cửa",
+      "Đổi ngày nhận phòng của mình",
+      "Hải Đăng mở cửa đến mấy giờ",
+      "Trong giỏ còn loại phòng nào cho hai bé",
+      "Tối muốn thuê phòng qua đêm",
+      "Đặt hai phòng 6 người, nhận chiều mai",
+      "Ở đây còn mấy loại giường",
+      "Đi đâu ăn hải sản tươi ở thành phố",
+      "Làm sao để biết tiền cọc đã hoàn chưa",
+      "Gửi mình hướng dẫn lấy mã xác minh",
+      "Tôi muốn gọi lễ tân để hỏi tình trạng đơn",
+      "Có thể giữ hành lý ở lễ tân không",
+      "Căn phòng có mấy tiện ích",
+      "Có thể giới thiệu một quán nhạc sống ở Vũng Tàu không",
+      "Lễ hội âm nhạc tổ chức ở đâu",
+      "Tôi muốn biết có kênh liên hệ nào",
+      "Đơn đã chốt chưa",
+      "Mình cần tìm hiểu loại phòng ban ngày",
+      "Cho mình hỏi giờ trả phòng",
+      "Bình thường gửi xe có mất phí không",
+      "Đi ra bãi biển có tiện không",
+      "Mình xin giá phòng và voucher nhe",
+      "Cho tôi tìm điểm ngắm cảnh có thể chụp hình",
+      "Vũng Tàu hôm nay có mưa không"
+    ],
+    "validation": [
+      "Chỗ nào bán nhạc cụ ở Vũng Tàu?",
+      "Tìm quán ăn chay bên ngoài khu phố giúp mình",
+      "Có thuê phòng ngày thứ bảy tuần này không",
+      "Tiền hoàn booking sẽ đưa vào đâu",
+      "Cảm ơn nhé, để mình xem thêm"
+    ],
+    "test": [
+      "Có quán buffet chay nào ngoài homestay để mình ghé không?",
+      "Quanh khu này có cửa hàng thú cưng nào không?",
+      "Tiệm giặt gần Bạch Dinh nằm ở đường nào vậy?",
+      "Mình muốn đặt phòng từ 22/12 đến 23/12, 2 người lớn",
+      "Hải Đăng Vũng Tàu mở cửa đến mấy giờ?",
+      "Cho mình xin voucher giảm giá đặt phòng",
+      "Lên lịch đi chơi với bé Bông",
+      "Khách đã nhận mã PIN vào phòng chưa?",
+      "Chính sách hoàn tiền trước 48 giờ thế nào?",
+      "Hôm nay trời có mưa ở Bãi Sau không?",
+      "Bé Bông do ai tạo ra?",
+      "Ở ngoài có quán karaoke nào gần Bãi Trước?",
+      "Mình chưa xác định được số người",
+      "Đặt thêm hai phòng cho đơn cũ",
+      "Xem ảnh phòng ở đâu?"
+    ]
+  }
+}

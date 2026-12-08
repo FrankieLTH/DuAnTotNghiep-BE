@@ -82,12 +82,12 @@ def encode_rows(rows, tokenizer, config):
     return encoded
 
 
-def batches(encoded, indices, batch_size, padding_id):
+def batches(encoded, indices, batch_size, padding_id, device=None):
     for start in range(0, len(indices), batch_size):
         sources, inputs, targets, scenarios, references = zip(
             *(encoded[index] for index in indices[start:start + batch_size])
         )
-        yield (
+        batch = (
             pad_sequence(sources, batch_first=True, padding_value=padding_id),
             torch.tensor([len(source) for source in sources]),
             pad_sequence(inputs, batch_first=True, padding_value=padding_id),
@@ -95,6 +95,7 @@ def batches(encoded, indices, batch_size, padding_id):
             torch.tensor(scenarios),
             torch.tensor(references, dtype=torch.float32),
         )
+        yield tuple(tensor if index == 1 else tensor.to(device) for index, tensor in enumerate(batch))
 
 
 @torch.no_grad()
@@ -102,7 +103,7 @@ def validation_loss(model, encoded, batch_size, padding_id, criterion):
     model.eval()
     loss, count = 0.0, 0
     for source, lengths, decoder_input, target, scenarios, references in batches(
-        encoded, list(range(len(encoded))), batch_size, padding_id
+        encoded, list(range(len(encoded))), batch_size, padding_id, next(model.parameters()).device
     ):
         prediction = model(source, lengths, decoder_input, scenarios, references)
         loss += criterion(prediction.flatten(0, 1), target.flatten()).item()
@@ -122,7 +123,7 @@ def train(model, encoded, validation, args, padding_id, output):
         running_loss, running_count = 0.0, 0
         indices = torch.randperm(len(encoded), generator=generator).tolist()
         for source, lengths, decoder_input, target, scenarios, references in batches(
-            encoded, indices, args.batch_size, padding_id
+            encoded, indices, args.batch_size, padding_id, args.device
         ):
             optimizer.zero_grad(set_to_none=True)
             prediction = model(source, lengths, decoder_input, scenarios, references)
@@ -188,7 +189,7 @@ def write_json(path, value):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Train and evaluate Vivi from random weights on CPU")
+    parser = argparse.ArgumentParser(description="Train and evaluate Vivi from random weights")
     for name, filename in (("train", "seed.jsonl"), ("validation", "validation.jsonl"), ("test", "test.jsonl")):
         parser.add_argument(f"--{name}", type=Path, default=ROOT / "data" / filename)
     parser.add_argument("--output", type=Path, default=ROOT / "runs" / "cpu-pilot")
@@ -197,11 +198,14 @@ def main():
     parser.add_argument("--batch-size", type=int, default=8)
     parser.add_argument("--threads", type=int, default=2)
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--device", choices=("cpu", "cuda"), default="cpu")
     parser.add_argument("--conditioned", action="store_true",
                         help="Feed learned scenario embeddings and available fact slots to the decoder")
     args = parser.parse_args()
     if min(args.epochs, args.patience, args.batch_size, args.threads) < 1:
         parser.error("epochs, patience, batch-size and threads must be positive")
+    if args.device == "cuda" and not torch.cuda.is_available():
+        parser.error("CUDA is unavailable in this Python environment")
 
     paths = {name: getattr(args, name) for name in ("train", "validation", "test")}
     splits = {name: read_rows(path) for name, path in paths.items()}
@@ -231,7 +235,7 @@ def main():
     write_json(args.output / "config.json", config)
     train_rows = encode_rows(splits["train"], tokenizer, config)
     val_rows = encode_rows(splits["validation"], tokenizer, config)
-    model = ViviModel(**config["model"])
+    model = ViviModel(**config["model"]).to(args.device)
     started = time.perf_counter()
     history, best_epoch = train(model, train_rows, val_rows, args, padding_id, args.output)
     training_seconds = time.perf_counter() - started
@@ -239,7 +243,8 @@ def main():
     results = evaluate(model, tokenizer, config, splits["test"])
     cases_with_refs = [row for row in results if row["expected_references"]]
     metrics = {
-        "device": str(next(model.parameters()).device),
+        "device": args.device,
+        "evaluation_device": str(next(model.parameters()).device),
         "seed": args.seed,
         "threads": args.threads,
         "batch_size": args.batch_size,

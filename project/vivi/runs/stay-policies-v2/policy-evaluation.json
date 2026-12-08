@@ -1,0 +1,447 @@
+{
+  "generator_examples": {
+    "train": 192,
+    "validation": 15,
+    "test": 25
+  },
+  "validation": {
+    "passed": 20,
+    "total": 20,
+    "sources": {
+      "model": 15,
+      "default_chat": 5
+    },
+    "cases": [
+      {
+        "question": "Chỗ nghỉ có nhận vật nuôi của khách không?",
+        "expected": "pets",
+        "actual": "pets",
+        "source": "model",
+        "passed": true
+      },
+      {
+        "question": "Cún của mình ở trong túi thì có được mang vào không?",
+        "expected": "pets",
+        "actual": "pets",
+        "source": "model",
+        "passed": true
+      },
+      {
+        "question": "Mình muốn hỏi có thể cho mèo nhỏ vào ở cùng không",
+        "expected": "pets",
+        "actual": "pets",
+        "source": "model",
+        "passed": true
+      },
+      {
+        "question": "Tôi định mua món ăn ở ngoài rồi đem lên phòng, có tốn thêm tiền không?",
+        "expected": "outside_food",
+        "actual": "outside_food",
+        "source": "model",
+        "passed": true
+      },
+      {
+        "question": "Nếu mình làm vương vãi đồ ăn ra thảm thì chỉ cần báo lễ tân hả?",
+        "expected": "outside_food",
+        "actual": "outside_food",
+        "source": "model",
+        "passed": true
+      },
+      {
+        "question": "Nhà mình tự mang thức ăn vào để dùng được không ạ",
+        "expected": "outside_food",
+        "actual": "outside_food",
+        "source": "model",
+        "passed": true
+      },
+      {
+        "question": "Mình theo chế độ ăn chay, bạn hướng dẫn cách đặt món được không?",
+        "expected": "vegetarian",
+        "actual": "vegetarian",
+        "source": "model",
+        "passed": true
+      },
+      {
+        "question": "Nhà mình muốn gọi đồ chay khi nghỉ tại homestay thì hỏi chỗ nào?",
+        "expected": "vegetarian",
+        "actual": "vegetarian",
+        "source": "model",
+        "passed": true
+      },
+      {
+        "question": "Buffet sáng ở chỗ lưu trú có suất cho người ăn chay không",
+        "expected": "vegetarian",
+        "actual": "vegetarian",
+        "source": "model",
+        "passed": true
+      },
+      {
+        "question": "Khách dùng thêm dịch vụ giặt là hoặc ăn uống phải trả tiền hả bạn?",
+        "expected": "paid_services",
+        "actual": "paid_services",
+        "source": "model",
+        "passed": true
+      },
+      {
+        "question": "Phí giặt ủi có thay đổi theo loại phòng không ạ?",
+        "expected": "paid_services",
+        "actual": "paid_services",
+        "source": "model",
+        "passed": true
+      },
+      {
+        "question": "Mình ở homestay muốn gọi đồ uống và giặt áo, có tính phí riêng không",
+        "expected": "paid_services",
+        "actual": "paid_services",
+        "source": "model",
+        "passed": true
+      },
+      {
+        "question": "Bên mình có chỗ cách âm để khách tập guitar và hát không?",
+        "expected": "music",
+        "actual": "music",
+        "source": "model",
+        "passed": true
+      },
+      {
+        "question": "Tôi mang ukulele vào khu lưu trú để đàn và hát được chứ?",
+        "expected": "music",
+        "actual": "music",
+        "source": "model",
+        "passed": true
+      },
+      {
+        "question": "Có thể chơi nhạc cụ ở trong phòng và giữ yên ở hành lang không",
+        "expected": "music",
+        "actual": "music",
+        "source": "model",
+        "passed": true
+      },
+      {
+        "question": "Chỗ nào bán nhạc cụ ở Vũng Tàu?",
+        "expected": "unrelated",
+        "actual": "unrelated",
+        "source": "default_chat",
+        "passed": true
+      },
+      {
+        "question": "Tìm quán ăn chay bên ngoài khu phố giúp mình",
+        "expected": "unrelated",
+        "actual": "unrelated",
+        "source": "default_chat",
+        "passed": true
+      },
+      {
+        "question": "Có thuê phòng ngày thứ bảy tuần này không",
+        "expected": "unrelated",
+        "actual": "unrelated",
+        "source": "default_chat",
+        "passed": true
+      },
+      {
+        "question": "Tiền hoàn booking sẽ đưa vào đâu",
+        "expected": "unrelated",
+        "actual": "unrelated",
+        "source": "default_chat",
+        "passed": true
+      },
+      {
+        "question": "Cảm ơn nhé, để mình xem thêm",
+        "expected": "unrelated",
+        "actual": "unrelated",
+        "source": "default_chat",
+        "passed": true
+      }
+    ]
+  },
+  "test": {
+    "passed": 40,
+    "total": 40,
+    "sources": {
+      "model": 25,
+      "default_chat": 15
+    },
+    "cases": [
+      {
+        "question": "Có được mang thú cưng không",
+        "expected": "pets",
+        "actual": "pets",
+        "source": "model",
+        "passed": true
+      },
+      {
+        "question": "Nha minh co nuoi 1 be cho, cho no vao o cung dc khong",
+        "expected": "pets",
+        "actual": "pets",
+        "source": "model",
+        "passed": true
+      },
+      {
+        "question": "Homestay có chấp nhận chó mèo đi cùng khách không nhỉ",
+        "expected": "pets",
+        "actual": "pets",
+        "source": "model",
+        "passed": true
+      },
+      {
+        "question": "Ben minh co cho mag thu cung theo ko vay",
+        "expected": "pets",
+        "actual": "pets",
+        "source": "model",
+        "passed": true
+      },
+      {
+        "question": "Mình có thể đem chú cún nhỏ vào khu lưu trú không ạ",
+        "expected": "pets",
+        "actual": "pets",
+        "source": "model",
+        "passed": true
+      },
+      {
+        "question": "Mang thức ăn bên ngoài vào có phụ phí không",
+        "expected": "outside_food",
+        "actual": "outside_food",
+        "source": "model",
+        "passed": true
+      },
+      {
+        "question": "Dat do an tu ngoai giao den phong co bi phu thu ko",
+        "expected": "outside_food",
+        "actual": "outside_food",
+        "source": "model",
+        "passed": true
+      },
+      {
+        "question": "Mua do an ngoaif dem vao co mat phi ko",
+        "expected": "outside_food",
+        "actual": "outside_food",
+        "source": "model",
+        "passed": true
+      },
+      {
+        "question": "Lỡ làm rơi thức ăn mang từ ngoài vào và làm bẩn phòng có bị tính tiền dọn không?",
+        "expected": "outside_food",
+        "actual": "outside_food",
+        "source": "model",
+        "passed": true
+      },
+      {
+        "question": "Em đi mua đồ ăn về rồi đem vô homestay thì có bị tính thêm tiền không?",
+        "expected": "outside_food",
+        "actual": "outside_food",
+        "source": "model",
+        "passed": true
+      },
+      {
+        "question": "Tôi là người ăn chay trường, homestay có buffee chay không",
+        "expected": "vegetarian",
+        "actual": "vegetarian",
+        "source": "model",
+        "passed": true
+      },
+      {
+        "question": "Minh an chay truong nen muon hoi o day co tiec buffet chay ko",
+        "expected": "vegetarian",
+        "actual": "vegetarian",
+        "source": "model",
+        "passed": true
+      },
+      {
+        "question": "Ben minh co bup phe chaay khong, nha minh an chay",
+        "expected": "vegetarian",
+        "actual": "vegetarian",
+        "source": "model",
+        "passed": true
+      },
+      {
+        "question": "Bạn biết bên chỗ ở có đồ ăn dành cho người thuần chay không?",
+        "expected": "vegetarian",
+        "actual": "vegetarian",
+        "source": "model",
+        "passed": true
+      },
+      {
+        "question": "Ở đây ăn chay trường thì có thể đặt món riêng chứ?",
+        "expected": "vegetarian",
+        "actual": "vegetarian",
+        "source": "model",
+        "passed": true
+      },
+      {
+        "question": "Các dịch vụ ăn uống, giặc ủi ở đây có tốn phí không",
+        "expected": "paid_services",
+        "actual": "paid_services",
+        "source": "model",
+        "passed": true
+      },
+      {
+        "question": "An uong va giac ui tai cho o co tinh phi rieng ko",
+        "expected": "paid_services",
+        "actual": "paid_services",
+        "source": "model",
+        "passed": true
+      },
+      {
+        "question": "Dich vu giat uii o day co mat tien a",
+        "expected": "paid_services",
+        "actual": "paid_services",
+        "source": "model",
+        "passed": true
+      },
+      {
+        "question": "Bảng giá các dịch vụ giặt quần áo hay ăn tại đây có giống nhau cho mọi hạng phòng không?",
+        "expected": "paid_services",
+        "actual": "paid_services",
+        "source": "model",
+        "passed": true
+      },
+      {
+        "question": "Muốn dùng thêm dịch vụ ăn uống hoặc giặt là thì có phải thanh toán không em?",
+        "expected": "paid_services",
+        "actual": "paid_services",
+        "source": "model",
+        "passed": true
+      },
+      {
+        "question": "Tôi có chơi đàn, ca hát trong homestay không",
+        "expected": "music",
+        "actual": "music",
+        "source": "model",
+        "passed": true
+      },
+      {
+        "question": "Toi muon choi dan guitarr va hat trong phong co dc khong",
+        "expected": "music",
+        "actual": "music",
+        "source": "model",
+        "passed": true
+      },
+      {
+        "question": "Em tập đờn hoặc ca hát trong phòng có được phép không?",
+        "expected": "music",
+        "actual": "music",
+        "source": "model",
+        "passed": true
+      },
+      {
+        "question": "Ben homestay co cach am de tui em dand hat khong",
+        "expected": "music",
+        "actual": "music",
+        "source": "model",
+        "passed": true
+      },
+      {
+        "question": "Mọi người muốn đàn hát ở chỗ nghỉ thì có cần lưu ý gì không?",
+        "expected": "music",
+        "actual": "music",
+        "source": "model",
+        "passed": true
+      },
+      {
+        "question": "Có quán buffet chay nào ngoài homestay để mình ghé không?",
+        "expected": "unrelated",
+        "actual": "unrelated",
+        "source": "default_chat",
+        "passed": true
+      },
+      {
+        "question": "Quanh khu này có cửa hàng thú cưng nào không?",
+        "expected": "unrelated",
+        "actual": "unrelated",
+        "source": "default_chat",
+        "passed": true
+      },
+      {
+        "question": "Tiệm giặt gần Bạch Dinh nằm ở đường nào vậy?",
+        "expected": "unrelated",
+        "actual": "unrelated",
+        "source": "default_chat",
+        "passed": true
+      },
+      {
+        "question": "Mình muốn đặt phòng từ 22/12 đến 23/12, 2 người lớn",
+        "expected": "unrelated",
+        "actual": "unrelated",
+        "source": "default_chat",
+        "passed": true
+      },
+      {
+        "question": "Hải Đăng Vũng Tàu mở cửa đến mấy giờ?",
+        "expected": "unrelated",
+        "actual": "unrelated",
+        "source": "default_chat",
+        "passed": true
+      },
+      {
+        "question": "Cho mình xin voucher giảm giá đặt phòng",
+        "expected": "unrelated",
+        "actual": "unrelated",
+        "source": "default_chat",
+        "passed": true
+      },
+      {
+        "question": "Lên lịch đi chơi với bé Bông",
+        "expected": "unrelated",
+        "actual": "unrelated",
+        "source": "default_chat",
+        "passed": true
+      },
+      {
+        "question": "Khách đã nhận mã PIN vào phòng chưa?",
+        "expected": "unrelated",
+        "actual": "unrelated",
+        "source": "default_chat",
+        "passed": true
+      },
+      {
+        "question": "Chính sách hoàn tiền trước 48 giờ thế nào?",
+        "expected": "unrelated",
+        "actual": "unrelated",
+        "source": "default_chat",
+        "passed": true
+      },
+      {
+        "question": "Hôm nay trời có mưa ở Bãi Sau không?",
+        "expected": "unrelated",
+        "actual": "unrelated",
+        "source": "default_chat",
+        "passed": true
+      },
+      {
+        "question": "Bé Bông do ai tạo ra?",
+        "expected": "unrelated",
+        "actual": "unrelated",
+        "source": "default_chat",
+        "passed": true
+      },
+      {
+        "question": "Ở ngoài có quán karaoke nào gần Bãi Trước?",
+        "expected": "unrelated",
+        "actual": "unrelated",
+        "source": "default_chat",
+        "passed": true
+      },
+      {
+        "question": "Mình chưa xác định được số người",
+        "expected": "unrelated",
+        "actual": "unrelated",
+        "source": "default_chat",
+        "passed": true
+      },
+      {
+        "question": "Đặt thêm hai phòng cho đơn cũ",
+        "expected": "unrelated",
+        "actual": "unrelated",
+        "source": "default_chat",
+        "passed": true
+      },
+      {
+        "question": "Xem ảnh phòng ở đâu?",
+        "expected": "unrelated",
+        "actual": "unrelated",
+        "source": "default_chat",
+        "passed": true
+      }
+    ]
+  }
+}

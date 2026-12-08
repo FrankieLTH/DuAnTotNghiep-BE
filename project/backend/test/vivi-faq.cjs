@@ -12,6 +12,60 @@ function createChat(listPublic = async () => []) {
   return ai;
 }
 
+test('a trained stay-policy answer keeps the current search context while answering', async () => {
+  const ai = createChat();
+  ai.modelReply = async (endpoint, { message }) => {
+    assert.equal(endpoint, '/reply');
+    assert.equal(message, 'Mình có thể đem thú cưng khi đặt phòng không?');
+    return {
+      text: 'Homestay không cho phép mang thú cưng vào bạn nhé.',
+      intent: 'noi_quy_luu_tru',
+      source: 'model',
+    };
+  };
+  const state = { step: 'guests', checkIn: '2098-04-10', checkOut: '2098-04-11' };
+  const reply = await ai.processChat({ message: 'Mình có thể đem thú cưng khi đặt phòng không?', state });
+  assert.deepEqual(reply.state, state);
+  assert.equal(reply.source, 'model');
+  assert.equal(reply.mood, 'serious');
+  assert.match(reply.text, /không cho phép mang thú cưng/);
+});
+
+test('a detected out-of-scope request keeps search state and does not start a travel itinerary', async () => {
+  const ai = createChat();
+  ai.modelReply = async () => ({
+    text: 'Bé Bông có thể giúp bạn tìm phòng và lên lịch đi chơi ở Vũng Tàu.',
+    intent: 'ngoai_pham_vi', scenario: 'redirect_general', routing: 'scope_classifier', source: 'model',
+  });
+  const state = { step: 'guests', checkIn: '2098-04-10', checkOut: '2098-04-11' };
+  const reply = await ai.processChat({ message: 'Lên kế hoạch tập gym cho mình', state });
+  assert.deepEqual(reply.state, state);
+  assert.equal(reply.mood, 'idle');
+  assert.equal(reply.source, 'model');
+  assert.equal(reply.itinerary, undefined);
+});
+
+test('multi-topic policies retain both answers, and clarification keeps a neutral mood', async () => {
+  const ai = createChat();
+  const responses = [
+    {
+      text: 'Homestay không cho phép mang thú cưng vào bạn nhé.\n\nCác dịch vụ ăn uống và giặt ủi có tính phí.',
+      intent: 'noi_quy_luu_tru', scenario: 'multiple_stay_policies', topics: ['paid_services', 'pets'], source: 'model',
+    },
+    {
+      text: 'Bạn muốn hỏi về khoản phí nào ạ?',
+      intent: 'noi_quy_luu_tru', scenario: 'clarify', topics: ['clarify'], source: 'model',
+    },
+  ];
+  ai.modelReply = async () => responses.shift();
+  const api = new AIController(ai);
+  const multiple = await api.chat({ message: 'Cho mang thú cưng không và giặt ủi phải trả thêm tiền à?' });
+  assert.deepEqual(multiple.topics, ['paid_services', 'pets']);
+  assert.match(multiple.text, /thú cưng vào bạn nhé\.\n\nCác dịch vụ/);
+  const unclear = await api.chat({ message: 'Có phụ thu nào không ạ?' });
+  assert.equal(unclear.mood, 'idle');
+});
+
 test('the public chat recognizes the new name and updates the creator answer', async () => {
   const ai = new AIService({ get: () => 'true' }, {}, {}, {});
   ai.modelReply = async (endpoint, { message }) => {

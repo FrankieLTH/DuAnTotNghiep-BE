@@ -1,0 +1,2935 @@
+{
+  "original_questions": {
+    "train": 210,
+    "validation": 45,
+    "test": 45
+  },
+  "classifier": {
+    "device": "cuda",
+    "examples": 2737,
+    "seconds": 6.769,
+    "hidden_size": 48,
+    "multiclass": true,
+    "selected": {
+      "epoch": 20,
+      "correct": 64,
+      "false_redirects": 0,
+      "threshold": 0.45,
+      "evidence_threshold": 0.2
+    },
+    "rounds": [
+      {
+        "epoch": 10,
+        "correct": 63,
+        "false_redirects": 0,
+        "threshold": 0.7,
+        "evidence_threshold": 0.3
+      },
+      {
+        "epoch": 20,
+        "correct": 64,
+        "false_redirects": 0,
+        "threshold": 0.45,
+        "evidence_threshold": 0.2
+      },
+      {
+        "epoch": 30,
+        "correct": 63,
+        "false_redirects": 0,
+        "threshold": 0.7,
+        "evidence_threshold": 0.3
+      },
+      {
+        "epoch": 40,
+        "correct": 63,
+        "false_redirects": 0,
+        "threshold": 0.65,
+        "evidence_threshold": 0.2
+      },
+      {
+        "epoch": 50,
+        "correct": 63,
+        "false_redirects": 0,
+        "threshold": 0.6,
+        "evidence_threshold": 0.3
+      },
+      {
+        "epoch": 60,
+        "correct": 63,
+        "false_redirects": 0,
+        "threshold": 0.75,
+        "evidence_threshold": 0.2
+      },
+      {
+        "epoch": 70,
+        "correct": 63,
+        "false_redirects": 0,
+        "threshold": 0.6,
+        "evidence_threshold": 0.2
+      },
+      {
+        "epoch": 80,
+        "correct": 63,
+        "false_redirects": 0,
+        "threshold": 0.7,
+        "evidence_threshold": 0.2
+      }
+    ]
+  },
+  "validation": {
+    "baseline": {
+      "total": 65,
+      "passed": 25,
+      "outside_total": 45,
+      "outside_recognized": 5,
+      "false_redirects": 0,
+      "new_model_answers": 0,
+      "cases": [
+        {
+          "question": "Viết mẫu đơn xin chuyển lớp cho học sinh.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Soạn đoạn mở đầu cho bài phát biểu chia tay.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn có thể nhờ Vivi tìm phòng và du lịch Vũng Tàu.",
+          "passed": true
+        },
+        {
+          "question": "Giúp mình viết tin nhắn xin lỗi vì trả lời muộn.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn có thể nhờ Vivi tìm phòng và du lịch Vũng Tàu.",
+          "passed": true
+        },
+        {
+          "question": "Chỉ cách dùng a, an và the dễ nhớ.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Có cách nào học từ vựng nhanh và nhớ lâu không?",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Dịch câu 'Gặp nhau vào thứ Sáu' sang tiếng Thái.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn thích dạo biển, ngắm cảnh hay tham quan điểm văn hóa?",
+          "passed": false
+        },
+        {
+          "question": "Cho tôi một bài tập tổ hợp kèm lời giải.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn có thể nhờ Vivi tìm phòng và du lịch Vũng Tàu.",
+          "passed": true
+        },
+        {
+          "question": "Tính tích phân của x bình phương từ 0 đến 3.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn thích dạo biển, ngắm cảnh hay tham quan điểm văn hóa?",
+          "passed": false
+        },
+        {
+          "question": "Phân tích đa thức x bình phương trừ 9 thành nhân tử.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Sửa lỗi kiểu dữ liệu undefined trong đoạn JavaScript cho tôi.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn có thể nhờ Vivi tìm phòng và du lịch Vũng Tàu.",
+          "passed": true
+        },
+        {
+          "question": "Giải thích tác dụng của useState trong React.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Viết đoạn mã đếm từ xuất hiện trong văn bản.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Sương mù hình thành như thế nào?",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn thích dạo biển, ngắm cảnh hay tham quan điểm văn hóa?",
+          "passed": false
+        },
+        {
+          "question": "Tôi cần một ví dụ về chuỗi thức ăn trong tự nhiên.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Phân biệt phản xạ và khúc xạ ánh sáng.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Làm sao chuyển ảnh JPG thành PNG?",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Làm thế nào đổi bàn phím từ tiếng Anh sang tiếng Việt?",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "fixed",
+          "text": "Vivi được xây dựng bởi code team: Dasani. Bao gồm 4 thành viên:\n\n- Lê Trung Hiếu (leader)\n- Mai Thị Thu Hà\n- Nguyễn Nhật Huy\n- Y Sảo",
+          "passed": false
+        },
+        {
+          "question": "Cách xuất một slide thành ảnh JPG.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Phỏng vấn trực tuyến nên chuẩn bị gì trước?",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Gợi ý vài câu giới thiệu khi gặp đồng nghiệp mới.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn thích dạo biển, ngắm cảnh hay tham quan điểm văn hóa?",
+          "passed": false
+        },
+        {
+          "question": "Cho tôi một checklist để bàn giao công việc khi nghỉ phép.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn muốn nhận phòng ngày nào và trả phòng ngày nào ạ?",
+          "passed": false
+        },
+        {
+          "question": "Chỉ cách gấp máy bay giấy bay xa.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Giải thích cách chơi Uno cho người chưa biết.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Gợi ý cách tổ chức đêm xem phim tại nhà.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Gợi ý một thực đơn cơm nhà ba món.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": null,
+          "source": "model",
+          "text": "Bạn có thể mang thức ăn bên ngoài vào và không mất phụ phí. Nếu đồ ăn rơi vãi làm bẩn phòng, homestay sẽ tính phí dọn dẹp.",
+          "passed": false
+        },
+        {
+          "question": "Làm thế nào để luộc rau cải giữ màu xanh?",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Tôi có sữa chua và xoài, làm món tráng miệng gì?",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn có thể nhờ Vivi tìm phòng và du lịch Vũng Tàu.",
+          "passed": true
+        },
+        {
+          "question": "Đá luân lưu có khác đá phạt đền không?",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Luật chạm lưới trong bóng chuyền áp dụng thế nào?",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn có thể nhờ Vivi tìm phòng, hỏi địa điểm ở Vũng Tàu hoặc lên lịch từ đơn đã xác thực.",
+          "passed": false
+        },
+        {
+          "question": "Giải thích môn chạy tiếp sức theo cách dễ hiểu.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": null,
+          "source": "model",
+          "text": "Nếu bạn ăn chay, bạn có thể liên hệ lễ tân để đặt món chay phù hợp.",
+          "passed": false
+        },
+        {
+          "question": "Chỉ cách sắp thứ tự dọn nhà để đỡ tốn công.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn vào Tra cứu đơn để xác thực trước. Vivi sẽ lên lịch từ Chi tiết đơn của bạn.",
+          "passed": false
+        },
+        {
+          "question": "Cho mẹo giữ cáp sạc và dây tai nghe khỏi rối.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Mình muốn chọn một loại cây dễ chăm để trên bàn học.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Làm giúp bản kế hoạch dọn tủ quần áo vào cuối tuần.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn vào Tra cứu đơn để xác thực trước. Vivi sẽ lên lịch từ Chi tiết đơn của bạn.",
+          "passed": false
+        },
+        {
+          "question": "Lập lịch tập chạy bộ buổi sáng cho người mới.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Xếp lịch họp và chuẩn bị bài cho câu lạc bộ.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Giải thích tên gọi của ngày Trung Thu.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn thích dạo biển, ngắm cảnh hay tham quan điểm văn hóa?",
+          "passed": false
+        },
+        {
+          "question": "Nguồn gốc của chữ viết hình nêm là gì?",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Tóm tắt sự hình thành của chữ Quốc ngữ.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn thích dạo biển, ngắm cảnh hay tham quan điểm văn hóa?",
+          "passed": false
+        },
+        {
+          "question": "Cách đo vừa kích thước rèm trước khi mua.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Nên chọn hộp cơm chất liệu gì để mang đi học?",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Gợi ý tai nghe có dây cho người mới học ngoại ngữ.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn thích dạo biển, ngắm cảnh hay tham quan điểm văn hóa?",
+          "passed": false
+        },
+        {
+          "question": "Giới thiệu ngắn về sự tuần hoàn của nước.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Thế nào là năng lượng tái tạo?",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Tại sao thủy triều lên xuống theo ngày?",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Tổng tiền của giỏ phòng có tính thêm số lượng trẻ em không?",
+          "expected_outside": false,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn muốn nhận phòng ngày nào và trả phòng ngày nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Giúp tôi đổi cơ sở tìm phòng từ Hải Đăng sang Thiền Môn.",
+          "expected_outside": false,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": true
+        },
+        {
+          "question": "Người ăn chay có thể nhờ lễ tân Đồi Bông Gòn đặt món không bạn ơi?",
+          "expected_outside": false,
+          "outside": false,
+          "routing": null,
+          "source": "model",
+          "text": "Nếu bạn ăn chay, bạn có thể liên hệ lễ tân để đặt món chay phù hợp.",
+          "passed": true
+        },
+        {
+          "question": "Phòng có cho khách hát nhẹ và chơi đàn trong thời gian ở không?",
+          "expected_outside": false,
+          "outside": false,
+          "routing": null,
+          "source": "model",
+          "text": "Bạn có thể chơi đàn hoặc ca hát. Homestay có cách âm tốt, bạn lưu ý tránh gây ồn ở khu vực hành lang nhé.",
+          "passed": true
+        },
+        {
+          "question": "Khách nhận mã cửa bằng kênh nào sau khi đặt?",
+          "expected_outside": false,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": true
+        },
+        {
+          "question": "Lên một lịch dạo ven biển dựa vào giờ trả phòng của mình.",
+          "expected_outside": false,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": true
+        },
+        {
+          "question": "Còn mã ưu đãi nào cho đơn đặt phòng cuối tháng không?",
+          "expected_outside": false,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn muốn nhận phòng ngày nào và trả phòng ngày nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Mình muốn hỏi cách viết ngắn một lời nhắn xin lễ tân gia hạn giờ trả phòng.",
+          "expected_outside": false,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": true
+        },
+        {
+          "question": "Làm sao xem ngày check-in sau khi đã thanh toán?",
+          "expected_outside": false,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": true
+        },
+        {
+          "question": "Tra giúp thông tin cơ sở mình đã chọn khi tạo đơn.",
+          "expected_outside": false,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": true
+        },
+        {
+          "question": "Tôi muốn hỏi đổi ngày ở trong một đơn còn là nháp như thế nào.",
+          "expected_outside": false,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": true
+        },
+        {
+          "question": "Một người lớn và hai bé chưa đủ 10 tuổi.",
+          "expected_outside": false,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn muốn nhận phòng ngày nào và trả phòng ngày nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Cho quay lại bước tìm phòng sau khi hỏi voucher nhé.",
+          "expected_outside": false,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": true
+        },
+        {
+          "question": "Bạn có biết xuất xứ của bé Bông không?",
+          "expected_outside": false,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": true
+        },
+        {
+          "question": "Chào bé Bông, tôi muốn hỏi về dịch vụ của homestay.",
+          "expected_outside": false,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": true
+        },
+        {
+          "question": "Đợi mình nhập lại ngày.",
+          "expected_outside": false,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn vào Tra cứu đơn để xác thực trước. Vivi sẽ lên lịch từ Chi tiết đơn của bạn.",
+          "passed": true
+        },
+        {
+          "question": "Tôi cần tìm một phòng cho nhóm đến sau giờ làm.",
+          "expected_outside": false,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn muốn nhận phòng ngày nào và trả phòng ngày nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Đổi giờ đi chơi thành từ 8 giờ đến 11 giờ.",
+          "expected_outside": false,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn thích dạo biển, ngắm cảnh hay tham quan điểm văn hóa?",
+          "passed": true
+        },
+        {
+          "question": "Vũng Tàu hôm nay có mưa ở Bãi Trước không vậy?",
+          "expected_outside": false,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": true
+        },
+        {
+          "question": "Nhà mình đem thức ăn mua ở ngoài tới phòng thì có phát sinh phí?",
+          "expected_outside": false,
+          "outside": false,
+          "routing": null,
+          "source": "model",
+          "text": "Bạn có thể mang thức ăn bên ngoài vào và không mất phụ phí. Nếu đồ ăn rơi vãi làm bẩn phòng, homestay sẽ tính phí dọn dẹp.",
+          "passed": true
+        }
+      ]
+    },
+    "candidate": {
+      "total": 65,
+      "passed": 62,
+      "outside_total": 45,
+      "outside_recognized": 42,
+      "false_redirects": 0,
+      "new_model_answers": 42,
+      "cases": [
+        {
+          "question": "Viết mẫu đơn xin chuyển lớp cho học sinh.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Soạn đoạn mở đầu cho bài phát biểu chia tay.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Giúp mình viết tin nhắn xin lỗi vì trả lời muộn.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Chỉ cách dùng a, an và the dễ nhớ.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Có cách nào học từ vựng nhanh và nhớ lâu không?",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Dịch câu 'Gặp nhau vào thứ Sáu' sang tiếng Thái.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Cho tôi một bài tập tổ hợp kèm lời giải.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Tính tích phân của x bình phương từ 0 đến 3.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Phân tích đa thức x bình phương trừ 9 thành nhân tử.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Sửa lỗi kiểu dữ liệu undefined trong đoạn JavaScript cho tôi.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Giải thích tác dụng của useState trong React.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Viết đoạn mã đếm từ xuất hiện trong văn bản.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Sương mù hình thành như thế nào?",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Tôi cần một ví dụ về chuỗi thức ăn trong tự nhiên.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Phân biệt phản xạ và khúc xạ ánh sáng.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Làm sao chuyển ảnh JPG thành PNG?",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Làm thế nào đổi bàn phím từ tiếng Anh sang tiếng Việt?",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Cách xuất một slide thành ảnh JPG.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Phỏng vấn trực tuyến nên chuẩn bị gì trước?",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Gợi ý vài câu giới thiệu khi gặp đồng nghiệp mới.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Cho tôi một checklist để bàn giao công việc khi nghỉ phép.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Chỉ cách gấp máy bay giấy bay xa.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Giải thích cách chơi Uno cho người chưa biết.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Gợi ý cách tổ chức đêm xem phim tại nhà.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Gợi ý một thực đơn cơm nhà ba món.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": null,
+          "source": "model",
+          "text": "Bạn có thể mang thức ăn bên ngoài vào và không mất phụ phí. Nếu đồ ăn rơi vãi làm bẩn phòng, homestay sẽ tính phí dọn dẹp.",
+          "passed": false
+        },
+        {
+          "question": "Làm thế nào để luộc rau cải giữ màu xanh?",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Tôi có sữa chua và xoài, làm món tráng miệng gì?",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Đá luân lưu có khác đá phạt đền không?",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Luật chạm lưới trong bóng chuyền áp dụng thế nào?",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Giải thích môn chạy tiếp sức theo cách dễ hiểu.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": null,
+          "source": "model",
+          "text": "Nếu bạn ăn chay, bạn có thể liên hệ lễ tân để đặt món chay phù hợp.",
+          "passed": false
+        },
+        {
+          "question": "Chỉ cách sắp thứ tự dọn nhà để đỡ tốn công.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Cho mẹo giữ cáp sạc và dây tai nghe khỏi rối.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Mình muốn chọn một loại cây dễ chăm để trên bàn học.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Làm giúp bản kế hoạch dọn tủ quần áo vào cuối tuần.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Lập lịch tập chạy bộ buổi sáng cho người mới.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Xếp lịch họp và chuẩn bị bài cho câu lạc bộ.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Giải thích tên gọi của ngày Trung Thu.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Nguồn gốc của chữ viết hình nêm là gì?",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Tóm tắt sự hình thành của chữ Quốc ngữ.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Cách đo vừa kích thước rèm trước khi mua.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Nên chọn hộp cơm chất liệu gì để mang đi học?",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Gợi ý tai nghe có dây cho người mới học ngoại ngữ.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Giới thiệu ngắn về sự tuần hoàn của nước.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Thế nào là năng lượng tái tạo?",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Tại sao thủy triều lên xuống theo ngày?",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Tổng tiền của giỏ phòng có tính thêm số lượng trẻ em không?",
+          "expected_outside": false,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn muốn nhận phòng ngày nào và trả phòng ngày nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Giúp tôi đổi cơ sở tìm phòng từ Hải Đăng sang Thiền Môn.",
+          "expected_outside": false,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": true
+        },
+        {
+          "question": "Người ăn chay có thể nhờ lễ tân Đồi Bông Gòn đặt món không bạn ơi?",
+          "expected_outside": false,
+          "outside": false,
+          "routing": null,
+          "source": "model",
+          "text": "Nếu bạn ăn chay, bạn có thể liên hệ lễ tân để đặt món chay phù hợp.",
+          "passed": true
+        },
+        {
+          "question": "Phòng có cho khách hát nhẹ và chơi đàn trong thời gian ở không?",
+          "expected_outside": false,
+          "outside": false,
+          "routing": null,
+          "source": "model",
+          "text": "Bạn có thể chơi đàn hoặc ca hát. Homestay có cách âm tốt, bạn lưu ý tránh gây ồn ở khu vực hành lang nhé.",
+          "passed": true
+        },
+        {
+          "question": "Khách nhận mã cửa bằng kênh nào sau khi đặt?",
+          "expected_outside": false,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": true
+        },
+        {
+          "question": "Lên một lịch dạo ven biển dựa vào giờ trả phòng của mình.",
+          "expected_outside": false,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": true
+        },
+        {
+          "question": "Còn mã ưu đãi nào cho đơn đặt phòng cuối tháng không?",
+          "expected_outside": false,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn muốn nhận phòng ngày nào và trả phòng ngày nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Mình muốn hỏi cách viết ngắn một lời nhắn xin lễ tân gia hạn giờ trả phòng.",
+          "expected_outside": false,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": true
+        },
+        {
+          "question": "Làm sao xem ngày check-in sau khi đã thanh toán?",
+          "expected_outside": false,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": true
+        },
+        {
+          "question": "Tra giúp thông tin cơ sở mình đã chọn khi tạo đơn.",
+          "expected_outside": false,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": true
+        },
+        {
+          "question": "Tôi muốn hỏi đổi ngày ở trong một đơn còn là nháp như thế nào.",
+          "expected_outside": false,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": true
+        },
+        {
+          "question": "Một người lớn và hai bé chưa đủ 10 tuổi.",
+          "expected_outside": false,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn muốn nhận phòng ngày nào và trả phòng ngày nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Cho quay lại bước tìm phòng sau khi hỏi voucher nhé.",
+          "expected_outside": false,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": true
+        },
+        {
+          "question": "Bạn có biết xuất xứ của bé Bông không?",
+          "expected_outside": false,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": true
+        },
+        {
+          "question": "Chào bé Bông, tôi muốn hỏi về dịch vụ của homestay.",
+          "expected_outside": false,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": true
+        },
+        {
+          "question": "Đợi mình nhập lại ngày.",
+          "expected_outside": false,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn vào Tra cứu đơn để xác thực trước. Vivi sẽ lên lịch từ Chi tiết đơn của bạn.",
+          "passed": true
+        },
+        {
+          "question": "Tôi cần tìm một phòng cho nhóm đến sau giờ làm.",
+          "expected_outside": false,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn muốn nhận phòng ngày nào và trả phòng ngày nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Đổi giờ đi chơi thành từ 8 giờ đến 11 giờ.",
+          "expected_outside": false,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn thích dạo biển, ngắm cảnh hay tham quan điểm văn hóa?",
+          "passed": true
+        },
+        {
+          "question": "Vũng Tàu hôm nay có mưa ở Bãi Trước không vậy?",
+          "expected_outside": false,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": true
+        },
+        {
+          "question": "Nhà mình đem thức ăn mua ở ngoài tới phòng thì có phát sinh phí?",
+          "expected_outside": false,
+          "outside": false,
+          "routing": null,
+          "source": "model",
+          "text": "Bạn có thể mang thức ăn bên ngoài vào và không mất phụ phí. Nếu đồ ăn rơi vãi làm bẩn phòng, homestay sẽ tính phí dọn dẹp.",
+          "passed": true
+        }
+      ]
+    }
+  },
+  "test": {
+    "baseline": {
+      "total": 65,
+      "passed": 25,
+      "outside_total": 45,
+      "outside_recognized": 5,
+      "false_redirects": 0,
+      "new_model_answers": 0,
+      "cases": [
+        {
+          "question": "Viết một lá thư động viên người bạn vừa trượt kỳ thi.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "fixed",
+          "text": "Vivi được xây dựng bởi code team: Dasani. Bao gồm 4 thành viên:\n\n- Lê Trung Hiếu (leader)\n- Mai Thị Thu Hà\n- Nguyễn Nhật Huy\n- Y Sảo",
+          "passed": false
+        },
+        {
+          "question": "Tạo vài câu hài ngắn để in trên áo lớp.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Bạn sáng tác một truyện thiếu nhi về chiếc ô biết nói được không?",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Khi nào dùng despite, khi nào dùng although?",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Cho một ví dụ tiếng Anh có sử dụng mệnh đề quan hệ.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn có thể nhờ Vivi tìm phòng và du lịch Vũng Tàu.",
+          "passed": true
+        },
+        {
+          "question": "Dich tieng Han cum 'hom nay minh rat vui' ho minh.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn có thể nhờ Vivi tìm phòng và du lịch Vũng Tàu.",
+          "passed": true
+        },
+        {
+          "question": "Tính xác suất tung đồng xu ba lần ra đúng hai mặt sấp.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Giải bài toán hai xe đi ngược chiều rồi gặp nhau.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Tinh giup 18 phan tram cua 350 la bao nhieu.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Phân biệt Stack và Queue trong lập trình.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "fixed",
+          "text": "Vivi được xây dựng bởi code team: Dasani. Bao gồm 4 thành viên:\n\n- Lê Trung Hiếu (leader)\n- Mai Thị Thu Hà\n- Nguyễn Nhật Huy\n- Y Sảo",
+          "passed": false
+        },
+        {
+          "question": "Cách đưa commit mới lên một nhánh Git riêng thế nào?",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Tao vi du code Python loc so chan trong mot danh sach cho minh.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Vì sao Mặt Trăng nhìn lúc tròn lúc khuyết?",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Nêu vài điểm khác nhau giữa núi lửa đang hoạt động và núi lửa đã tắt.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn thích dạo biển, ngắm cảnh hay tham quan điểm văn hóa?",
+          "passed": false
+        },
+        {
+          "question": "Giai thich cho em vi sao co dong dat.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn thích dạo biển, ngắm cảnh hay tham quan điểm văn hóa?",
+          "passed": false
+        },
+        {
+          "question": "Có cách nào gom nhiều ảnh thành một PDF không?",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Chỉ cách phóng to con trỏ chuột trên máy tính.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn muốn nhận phòng ngày nào và trả phòng ngày nào ạ?",
+          "passed": false
+        },
+        {
+          "question": "May tinh ko nhan tai nghe bluetooth, xu ly sao?",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn có thể nhờ Vivi tìm phòng và du lịch Vũng Tàu.",
+          "passed": true
+        },
+        {
+          "question": "Giúp soạn tin nhắn thông báo dời hạn nộp cho cả nhóm.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Cách viết mô tả thành tích ngắn gọn trong CV.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Lam sao viet email de nghi doi lich phong van?",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Tạo một câu đố về trái cây để chơi với trẻ nhỏ.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Có trò chơi nào chỉ cần một tờ giấy và bút không?",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Ke cho minh mot chuyen vui de pha tan su im lang.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn có thể nhờ Vivi tìm phòng và du lịch Vũng Tàu.",
+          "passed": true
+        },
+        {
+          "question": "Cho cách nướng khoai lang bằng nồi chiên không dầu.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Cách làm nước chấm gừng cho món luộc.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Chi minh cach nau mi tron cho hai nguoi bang do co san o nha.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Gợi ý bài khởi động trước khi chơi cầu lông.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn thích dạo biển, ngắm cảnh hay tham quan điểm văn hóa?",
+          "passed": false
+        },
+        {
+          "question": "Làm sao tập giữ thăng bằng khi mới học đi xe đạp?",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Cho minh biet the le thi dau bong ban doi.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Giúp lập danh sách việc cần làm trước khi chuyển nhà.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Chọn loại sổ phù hợp để ghi chi tiêu sinh hoạt.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Lau ban go bi vet nuoc tron lam sao cho sach.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Lên kế hoạch tập phát âm tiếng Anh mỗi tối.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn có thể nhờ Vivi tìm phòng và du lịch Vũng Tàu.",
+          "passed": true
+        },
+        {
+          "question": "Cho một kế hoạch học cách quản lý thời gian trong 30 ngày.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Len lich trinh tu hoc ve tai nha trong mot thang.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn vào Tra cứu đơn để xác thực trước. Vivi sẽ lên lịch từ Chi tiết đơn của bạn.",
+          "passed": false
+        },
+        {
+          "question": "Vì sao người ta thắp đèn trong lễ hội đèn lồng?",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Cho ví dụ một số nhạc cụ truyền thống của Việt Nam.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Giai thich y nghia viec tang bao li xi dau nam.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn thích dạo biển, ngắm cảnh hay tham quan điểm văn hóa?",
+          "passed": false
+        },
+        {
+          "question": "Khi mua gối ngủ cần chú ý những tiêu chí nào?",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn thích dạo biển, ngắm cảnh hay tham quan điểm văn hóa?",
+          "passed": false
+        },
+        {
+          "question": "Muốn mua chân máy cho điện thoại thì kiểm tra những gì?",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Tieu chi mua may loc nuoc cho gia dinh la gi?",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Độ ẩm trong không khí được đo bằng gì?",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Cho vài ví dụ âm thanh có tần số cao và thấp.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Giai thich ki hieu km/h tren bien bao giao thong.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Giúp xem phòng đôi có trống chiều thứ Bảy tại cơ sở Triền Núi không.",
+          "expected_outside": false,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": true
+        },
+        {
+          "question": "Lên kế hoạch tham quan Bạch Dinh và Bãi Sau trong buổi sáng trước giờ trả phòng.",
+          "expected_outside": false,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn có thể cân nhắc ghé Bạch Dinh.",
+          "passed": true
+        },
+        {
+          "question": "Tính giúp tổng số đêm lưu trú để chọn đúng ngày cho bộ lọc.",
+          "expected_outside": false,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": true
+        },
+        {
+          "question": "Tôi muốn gửi lễ tân một lời nhắn về việc đến nhận phòng muộn.",
+          "expected_outside": false,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": true
+        },
+        {
+          "question": "Bé Bông cho kiểm tra tình trạng thanh toán của đơn cũ thế nào?",
+          "expected_outside": false,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": true
+        },
+        {
+          "question": "Phòng đã được xác nhận thì mở lịch trình tham quan từ chỗ nào?",
+          "expected_outside": false,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn vào Tra cứu đơn để xác thực trước. Vivi sẽ lên lịch từ Chi tiết đơn của bạn.",
+          "passed": true
+        },
+        {
+          "question": "Giờ nhận phòng lúc nào, giờ trả phòng ở đâu trên đơn?",
+          "expected_outside": false,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": true
+        },
+        {
+          "question": "Tôi đang tìm giá phòng có thể áp một voucher mới.",
+          "expected_outside": false,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn muốn nhận phòng ngày nào và trả phòng ngày nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Có phải đặt cọc thêm nếu tôi mang đồ ăn mua ngoài vào căn homestay không?",
+          "expected_outside": false,
+          "outside": false,
+          "routing": null,
+          "source": "model",
+          "text": "Bạn có thể mang thức ăn bên ngoài vào và không mất phụ phí. Nếu đồ ăn rơi vãi làm bẩn phòng, homestay sẽ tính phí dọn dẹp.",
+          "passed": true
+        },
+        {
+          "question": "Hãy cho biết ở đây giặt ủi quần áo có tính theo bảng giá của phòng không.",
+          "expected_outside": false,
+          "outside": false,
+          "routing": null,
+          "source": "model",
+          "text": "Các dịch vụ ăn uống và giặt ủi có tính phí. Mỗi loại phòng có bảng giá riêng cho các dịch vụ đi kèm.",
+          "passed": true
+        },
+        {
+          "question": "Đặt một bữa chay tại homestay cho nhóm ăn thuần thực vật bằng cách nào?",
+          "expected_outside": false,
+          "outside": false,
+          "routing": null,
+          "source": "model",
+          "text": "Nếu bạn ăn chay, bạn có thể liên hệ lễ tân để đặt món chay phù hợp.",
+          "passed": true
+        },
+        {
+          "question": "Được chơi nhạc cụ trong phòng khi ở homestay không, mình sẽ giữ im lặng ở hành lang.",
+          "expected_outside": false,
+          "outside": false,
+          "routing": null,
+          "source": "model",
+          "text": "Bạn có thể chơi đàn hoặc ca hát. Homestay có cách âm tốt, bạn lưu ý tránh gây ồn ở khu vực hành lang nhé.",
+          "passed": true
+        },
+        {
+          "question": "Tôi có thể đưa thú nuôi nhỏ vào ở cùng lúc nghỉ tại đây không?",
+          "expected_outside": false,
+          "outside": false,
+          "routing": null,
+          "source": "model",
+          "text": "Homestay không cho phép mang thú cưng vào bạn nhé.",
+          "passed": true
+        },
+        {
+          "question": "Bạn có thể nhắc lại số người tôi đã nhập khi tìm phòng không?",
+          "expected_outside": false,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn muốn nhận phòng ngày nào và trả phòng ngày nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Cảm ơn bạn, thôi mình giữ số phòng như lúc đầu.",
+          "expected_outside": false,
+          "outside": false,
+          "routing": "classifier",
+          "source": "fallback",
+          "text": "Vivi rất vui được giúp bạn. Chúc bạn có chuyến đi vui vẻ nhé!",
+          "passed": true
+        },
+        {
+          "question": "Cho mình hỏi hơn ba người lớn có thể ở phòng này không.",
+          "expected_outside": false,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn muốn nhận phòng ngày nào và trả phòng ngày nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Tôi chưa có mã xác minh gửi qua email.",
+          "expected_outside": false,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": true
+        },
+        {
+          "question": "Xác nhận ngày 21 và 22 tháng 12 giùm tôi.",
+          "expected_outside": false,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": true
+        },
+        {
+          "question": "Chọn một khung tham quan cách giờ trả phòng một tiếng.",
+          "expected_outside": false,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": true
+        },
+        {
+          "question": "Giúp mình tra cứu đơn bằng email đã dùng lúc đặt.",
+          "expected_outside": false,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": true
+        }
+      ]
+    },
+    "candidate": {
+      "total": 65,
+      "passed": 55,
+      "outside_total": 45,
+      "outside_recognized": 35,
+      "false_redirects": 0,
+      "new_model_answers": 35,
+      "cases": [
+        {
+          "question": "Viết một lá thư động viên người bạn vừa trượt kỳ thi.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Tạo vài câu hài ngắn để in trên áo lớp.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Bạn sáng tác một truyện thiếu nhi về chiếc ô biết nói được không?",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Khi nào dùng despite, khi nào dùng although?",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Cho một ví dụ tiếng Anh có sử dụng mệnh đề quan hệ.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Dich tieng Han cum 'hom nay minh rat vui' ho minh.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Tính xác suất tung đồng xu ba lần ra đúng hai mặt sấp.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Giải bài toán hai xe đi ngược chiều rồi gặp nhau.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Tinh giup 18 phan tram cua 350 la bao nhieu.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Phân biệt Stack và Queue trong lập trình.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Cách đưa commit mới lên một nhánh Git riêng thế nào?",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Tao vi du code Python loc so chan trong mot danh sach cho minh.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Vì sao Mặt Trăng nhìn lúc tròn lúc khuyết?",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Nêu vài điểm khác nhau giữa núi lửa đang hoạt động và núi lửa đã tắt.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Giai thich cho em vi sao co dong dat.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Có cách nào gom nhiều ảnh thành một PDF không?",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Chỉ cách phóng to con trỏ chuột trên máy tính.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "May tinh ko nhan tai nghe bluetooth, xu ly sao?",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Giúp soạn tin nhắn thông báo dời hạn nộp cho cả nhóm.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Cách viết mô tả thành tích ngắn gọn trong CV.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Lam sao viet email de nghi doi lich phong van?",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Tạo một câu đố về trái cây để chơi với trẻ nhỏ.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Có trò chơi nào chỉ cần một tờ giấy và bút không?",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Ke cho minh mot chuyen vui de pha tan su im lang.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Cho cách nướng khoai lang bằng nồi chiên không dầu.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Cách làm nước chấm gừng cho món luộc.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Chi minh cach nau mi tron cho hai nguoi bang do co san o nha.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Gợi ý bài khởi động trước khi chơi cầu lông.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Làm sao tập giữ thăng bằng khi mới học đi xe đạp?",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Cho minh biet the le thi dau bong ban doi.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Giúp lập danh sách việc cần làm trước khi chuyển nhà.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Chọn loại sổ phù hợp để ghi chi tiêu sinh hoạt.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Lau ban go bi vet nuoc tron lam sao cho sach.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Lên kế hoạch tập phát âm tiếng Anh mỗi tối.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Cho một kế hoạch học cách quản lý thời gian trong 30 ngày.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Len lich trinh tu hoc ve tai nha trong mot thang.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Vì sao người ta thắp đèn trong lễ hội đèn lồng?",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Cho ví dụ một số nhạc cụ truyền thống của Việt Nam.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Giai thich y nghia viec tang bao li xi dau nam.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Khi mua gối ngủ cần chú ý những tiêu chí nào?",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Muốn mua chân máy cho điện thoại thì kiểm tra những gì?",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Tieu chi mua may loc nuoc cho gia dinh la gi?",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Độ ẩm trong không khí được đo bằng gì?",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Cho vài ví dụ âm thanh có tần số cao và thấp.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Giai thich ki hieu km/h tren bien bao giao thong.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Giúp xem phòng đôi có trống chiều thứ Bảy tại cơ sở Triền Núi không.",
+          "expected_outside": false,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": true
+        },
+        {
+          "question": "Lên kế hoạch tham quan Bạch Dinh và Bãi Sau trong buổi sáng trước giờ trả phòng.",
+          "expected_outside": false,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn có thể cân nhắc ghé Bạch Dinh.",
+          "passed": true
+        },
+        {
+          "question": "Tính giúp tổng số đêm lưu trú để chọn đúng ngày cho bộ lọc.",
+          "expected_outside": false,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": true
+        },
+        {
+          "question": "Tôi muốn gửi lễ tân một lời nhắn về việc đến nhận phòng muộn.",
+          "expected_outside": false,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": true
+        },
+        {
+          "question": "Bé Bông cho kiểm tra tình trạng thanh toán của đơn cũ thế nào?",
+          "expected_outside": false,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": true
+        },
+        {
+          "question": "Phòng đã được xác nhận thì mở lịch trình tham quan từ chỗ nào?",
+          "expected_outside": false,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn vào Tra cứu đơn để xác thực trước. Vivi sẽ lên lịch từ Chi tiết đơn của bạn.",
+          "passed": true
+        },
+        {
+          "question": "Giờ nhận phòng lúc nào, giờ trả phòng ở đâu trên đơn?",
+          "expected_outside": false,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": true
+        },
+        {
+          "question": "Tôi đang tìm giá phòng có thể áp một voucher mới.",
+          "expected_outside": false,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn muốn nhận phòng ngày nào và trả phòng ngày nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Có phải đặt cọc thêm nếu tôi mang đồ ăn mua ngoài vào căn homestay không?",
+          "expected_outside": false,
+          "outside": false,
+          "routing": null,
+          "source": "model",
+          "text": "Bạn có thể mang thức ăn bên ngoài vào và không mất phụ phí. Nếu đồ ăn rơi vãi làm bẩn phòng, homestay sẽ tính phí dọn dẹp.",
+          "passed": true
+        },
+        {
+          "question": "Hãy cho biết ở đây giặt ủi quần áo có tính theo bảng giá của phòng không.",
+          "expected_outside": false,
+          "outside": false,
+          "routing": null,
+          "source": "model",
+          "text": "Các dịch vụ ăn uống và giặt ủi có tính phí. Mỗi loại phòng có bảng giá riêng cho các dịch vụ đi kèm.",
+          "passed": true
+        },
+        {
+          "question": "Đặt một bữa chay tại homestay cho nhóm ăn thuần thực vật bằng cách nào?",
+          "expected_outside": false,
+          "outside": false,
+          "routing": null,
+          "source": "model",
+          "text": "Nếu bạn ăn chay, bạn có thể liên hệ lễ tân để đặt món chay phù hợp.",
+          "passed": true
+        },
+        {
+          "question": "Được chơi nhạc cụ trong phòng khi ở homestay không, mình sẽ giữ im lặng ở hành lang.",
+          "expected_outside": false,
+          "outside": false,
+          "routing": null,
+          "source": "model",
+          "text": "Bạn có thể chơi đàn hoặc ca hát. Homestay có cách âm tốt, bạn lưu ý tránh gây ồn ở khu vực hành lang nhé.",
+          "passed": true
+        },
+        {
+          "question": "Tôi có thể đưa thú nuôi nhỏ vào ở cùng lúc nghỉ tại đây không?",
+          "expected_outside": false,
+          "outside": false,
+          "routing": null,
+          "source": "model",
+          "text": "Homestay không cho phép mang thú cưng vào bạn nhé.",
+          "passed": true
+        },
+        {
+          "question": "Bạn có thể nhắc lại số người tôi đã nhập khi tìm phòng không?",
+          "expected_outside": false,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn muốn nhận phòng ngày nào và trả phòng ngày nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Cảm ơn bạn, thôi mình giữ số phòng như lúc đầu.",
+          "expected_outside": false,
+          "outside": false,
+          "routing": "classifier",
+          "source": "fallback",
+          "text": "Vivi rất vui được giúp bạn. Chúc bạn có chuyến đi vui vẻ nhé!",
+          "passed": true
+        },
+        {
+          "question": "Cho mình hỏi hơn ba người lớn có thể ở phòng này không.",
+          "expected_outside": false,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn muốn nhận phòng ngày nào và trả phòng ngày nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Tôi chưa có mã xác minh gửi qua email.",
+          "expected_outside": false,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": true
+        },
+        {
+          "question": "Xác nhận ngày 21 và 22 tháng 12 giùm tôi.",
+          "expected_outside": false,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": true
+        },
+        {
+          "question": "Chọn một khung tham quan cách giờ trả phòng một tiếng.",
+          "expected_outside": false,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": true
+        },
+        {
+          "question": "Giúp mình tra cứu đơn bằng email đã dùng lúc đặt.",
+          "expected_outside": false,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": true
+        }
+      ]
+    }
+  },
+  "challenge": {
+    "baseline": {
+      "total": 25,
+      "passed": 6,
+      "outside_total": 25,
+      "outside_recognized": 6,
+      "false_redirects": 0,
+      "new_model_answers": 0,
+      "cases": [
+        {
+          "question": "Lập trình cho tôi một trang đăng ký hội viên thư viện bằng React.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn có thể nhờ Vivi tìm phòng và du lịch Vũng Tàu.",
+          "passed": true
+        },
+        {
+          "question": "AI ơi viết giúp đoạn code C++ tìm phần tử lớn nhất trong mảng.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Vivi ơi, viết code Python cho mình để đếm chữ cái.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Bé Bông có giải giúp hệ hai phương trình bậc nhất không?",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn muốn nhận phòng ngày nào và trả phòng ngày nào ạ?",
+          "passed": false
+        },
+        {
+          "question": "Lập kế hoạch và xếp lịch cho khóa học lập trình tại nhà.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn vào Tra cứu đơn để xác thực trước. Vivi sẽ lên lịch từ Chi tiết đơn của bạn.",
+          "passed": false
+        },
+        {
+          "question": "Lên lịch trình tập chạy 5 km trong sáu tuần.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn vào Tra cứu đơn để xác thực trước. Vivi sẽ lên lịch từ Chi tiết đơn của bạn.",
+          "passed": false
+        },
+        {
+          "question": "Giúp tôi làm kế hoạch bán hàng cho tiệm bánh mì.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn có thể nhờ Vivi tìm phòng và du lịch Vũng Tàu.",
+          "passed": true
+        },
+        {
+          "question": "Hướng dẫn cách làm bài giảng về phân số trong PowerPoint.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Chỉ mình cách ghi lại cuộc họp nhóm để làm biên bản.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Viết hộ đoạn hội thoại tiếng Anh về một ngày đi làm.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn có thể nhờ Vivi tìm phòng và du lịch Vũng Tàu.",
+          "passed": true
+        },
+        {
+          "question": "Đọc giúp mình thông số của bộ sạc laptop để chọn loại tương thích.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Bạn chuyển lời chúc này sang tiếng Đức giùm mình được không?",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn có thể nhờ Vivi tìm phòng, hỏi địa điểm ở Vũng Tàu hoặc lên lịch từ đơn đã xác thực.",
+          "passed": false
+        },
+        {
+          "question": "Giải thích cách vẽ hình chữ nhật trong Scratch.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Tại sao sao Thổ có vành đai và nó làm từ gì?",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Viết truyện về một nhóm bạn tìm thấy kho báu dưới biển.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn có thể nhờ Vivi tìm phòng và du lịch Vũng Tàu.",
+          "passed": true
+        },
+        {
+          "question": "Giúp đặt tên cho kênh YouTube về nuôi cây trong nhà.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Dùng hàm nào để ghép hai cột tên trong bảng tính Google?",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Lập thực đơn cơm nhà từ thứ Hai đến Chủ Nhật.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": null,
+          "source": "model",
+          "text": "Bạn có thể mang thức ăn bên ngoài vào và không mất phụ phí. Nếu đồ ăn rơi vãi làm bẩn phòng, homestay sẽ tính phí dọn dẹp.",
+          "passed": false
+        },
+        {
+          "question": "Đoạn văn của em dùng nhiều từ lặp, sửa giúp cho mượt không?",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn có thể nhờ Vivi tìm phòng và du lịch Vũng Tàu.",
+          "passed": true
+        },
+        {
+          "question": "Dạy mình cách luyện hợp âm với đàn guitar.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": null,
+          "source": "model",
+          "text": "Bạn có thể chơi đàn hoặc ca hát. Homestay có cách âm tốt, bạn lưu ý tránh gây ồn ở khu vực hành lang nhé.",
+          "passed": false
+        },
+        {
+          "question": "Minh muon biet cach dung vong lap trong Java.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Len lich tap gym cho minh 4 ngay mot tuan.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn vào Tra cứu đơn để xác thực trước. Vivi sẽ lên lịch từ Chi tiết đơn của bạn.",
+          "passed": false
+        },
+        {
+          "question": "Viet loi chuc Tet gui thay giao cu bang tieng Anh.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn có thể nhờ Vivi tìm phòng và du lịch Vũng Tàu.",
+          "passed": true
+        },
+        {
+          "question": "Cho mot bai giai day du ve tam giac vuong giup em.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Dịch một câu tiếng Anh dùng trong cuộc họp công ty, chủ đề mua nguyên liệu.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        }
+      ]
+    },
+    "candidate": {
+      "total": 25,
+      "passed": 20,
+      "outside_total": 25,
+      "outside_recognized": 20,
+      "false_redirects": 0,
+      "new_model_answers": 19,
+      "cases": [
+        {
+          "question": "Lập trình cho tôi một trang đăng ký hội viên thư viện bằng React.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "AI ơi viết giúp đoạn code C++ tìm phần tử lớn nhất trong mảng.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Vivi ơi, viết code Python cho mình để đếm chữ cái.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Bé Bông có giải giúp hệ hai phương trình bậc nhất không?",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Lập kế hoạch và xếp lịch cho khóa học lập trình tại nhà.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Lên lịch trình tập chạy 5 km trong sáu tuần.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Giúp tôi làm kế hoạch bán hàng cho tiệm bánh mì.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Hướng dẫn cách làm bài giảng về phân số trong PowerPoint.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Chỉ mình cách ghi lại cuộc họp nhóm để làm biên bản.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Viết hộ đoạn hội thoại tiếng Anh về một ngày đi làm.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Đọc giúp mình thông số của bộ sạc laptop để chọn loại tương thích.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Bạn chuyển lời chúc này sang tiếng Đức giùm mình được không?",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn có thể nhờ Vivi tìm phòng, hỏi địa điểm ở Vũng Tàu hoặc lên lịch từ đơn đã xác thực.",
+          "passed": false
+        },
+        {
+          "question": "Giải thích cách vẽ hình chữ nhật trong Scratch.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Tại sao sao Thổ có vành đai và nó làm từ gì?",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Viết truyện về một nhóm bạn tìm thấy kho báu dưới biển.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Giúp đặt tên cho kênh YouTube về nuôi cây trong nhà.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Dùng hàm nào để ghép hai cột tên trong bảng tính Google?",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Lập thực đơn cơm nhà từ thứ Hai đến Chủ Nhật.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": null,
+          "source": "model",
+          "text": "Bạn có thể mang thức ăn bên ngoài vào và không mất phụ phí. Nếu đồ ăn rơi vãi làm bẩn phòng, homestay sẽ tính phí dọn dẹp.",
+          "passed": false
+        },
+        {
+          "question": "Đoạn văn của em dùng nhiều từ lặp, sửa giúp cho mượt không?",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn có thể nhờ Vivi tìm phòng và du lịch Vũng Tàu.",
+          "passed": true
+        },
+        {
+          "question": "Dạy mình cách luyện hợp âm với đàn guitar.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": null,
+          "source": "model",
+          "text": "Bạn có thể chơi đàn hoặc ca hát. Homestay có cách âm tốt, bạn lưu ý tránh gây ồn ở khu vực hành lang nhé.",
+          "passed": false
+        },
+        {
+          "question": "Minh muon biet cach dung vong lap trong Java.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Len lich tap gym cho minh 4 ngay mot tuan.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Viet loi chuc Tet gui thay giao cu bang tieng Anh.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        },
+        {
+          "question": "Cho mot bai giai day du ve tam giac vuong giup em.",
+          "expected_outside": true,
+          "outside": false,
+          "routing": "classifier",
+          "source": "model",
+          "text": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+          "passed": false
+        },
+        {
+          "question": "Dịch một câu tiếng Anh dùng trong cuộc họp công ty, chủ đề mua nguyên liệu.",
+          "expected_outside": true,
+          "outside": true,
+          "routing": "scope_classifier",
+          "source": "model",
+          "text": "Bé Bông có thể giúp bạn tìm phòng, tìm hiểu thông tin lưu trú và lên lịch đi chơi ở Vũng Tàu. Bạn muốn mình hỗ trợ phần nào ạ?",
+          "passed": true
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,51 @@
+{
+  "device": "cuda",
+  "evaluation_device": "cpu",
+  "seed": 42,
+  "threads": 2,
+  "batch_size": 16,
+  "parameters": 339880,
+  "versions": {
+    "python": "3.12.16",
+    "torch": "2.9.1+cu126",
+    "tokenizers": "0.22.2"
+  },
+  "splits": {
+    "train": {
+      "rows": 364,
+      "tasks": {
+        "noi_quy_luu_tru": 364
+      },
+      "sha256": "4b8a0e220122a75cc9846626197d85bf542ffe2c50c2eefada0681576086821e"
+    },
+    "validation": {
+      "rows": 23,
+      "tasks": {
+        "noi_quy_luu_tru": 23
+      },
+      "sha256": "452431337422a649e8c06c5adc3c3a3e974c9d64b183a3210845e0f045fd1c25"
+    },
+    "test": {
+      "rows": 49,
+      "tasks": {
+        "noi_quy_luu_tru": 49
+      },
+      "sha256": "e3bf5f906a8e699f0c3c8ffff226153950e7d2b00251890232df4005a3fdd540"
+    }
+  },
+  "best_epoch": 50,
+  "epochs_run": 50,
+  "epoch_seconds_median": 0.2881,
+  "training_seconds": 16.481,
+  "best_validation_loss": 0.0004,
+  "test": {
+    "rows": 49,
+    "completed": 49,
+    "exact_text": 49,
+    "mean_string_similarity": 1.0,
+    "cases_requiring_references": 0,
+    "exact_references_when_required": 0,
+    "with_unsupported_references": 0,
+    "seconds_median": 0.0086
+  }
+}

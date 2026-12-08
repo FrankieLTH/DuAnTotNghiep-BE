@@ -1,0 +1,342 @@
+{
+  "held_out": [
+    {
+      "message": "Ở Tượng Chúa Kitô Vua mình có thể trải nghiệm gì?",
+      "pass": true,
+      "reply": {
+        "intent": "hoi_du_lich",
+        "scenario": "tourism_description",
+        "routing": "tourism_catalog",
+        "source": "model",
+        "text": "Tượng Chúa Kitô Vua là điểm ngắm cảnh trên Núi Nhỏ, cần leo nhiều bậc thang từ lối lên.\nNguồn tham khảo: https://hello.hochiminhcity.gov.vn/vi/discover/tuong-chua-kito-vua"
+      }
+    },
+    {
+      "message": "Mình tò mò Tượng Chúa Giang Tay có gì để xem.",
+      "pass": true,
+      "reply": {
+        "intent": "hoi_du_lich",
+        "scenario": "tourism_description",
+        "routing": "tourism_catalog",
+        "source": "model",
+        "text": "Tượng Chúa Kitô Vua là điểm ngắm cảnh trên Núi Nhỏ, cần leo nhiều bậc thang từ lối lên.\nNguồn tham khảo: https://hello.hochiminhcity.gov.vn/vi/discover/tuong-chua-kito-vua"
+      }
+    },
+    {
+      "message": "Muốn tới Tượng Chúa Kitô Vua thì tìm ở đâu nhỉ?",
+      "pass": true,
+      "reply": {
+        "intent": "hoi_du_lich",
+        "scenario": "tourism_address",
+        "routing": "tourism_catalog",
+        "source": "model",
+        "text": "Vị trí của Tượng Chúa Kitô Vua là đỉnh Núi Nhỏ, lối lên từ đường Hạ Long.\nNguồn tham khảo: https://hello.hochiminhcity.gov.vn/vi/discover/tuong-chua-kito-vua"
+      }
+    },
+    {
+      "message": "Mình cần biết Tượng Chúa Giang Tay nằm đâu.",
+      "pass": true,
+      "reply": {
+        "intent": "hoi_du_lich",
+        "scenario": "tourism_address",
+        "routing": "tourism_catalog",
+        "source": "model",
+        "text": "Vị trí của Tượng Chúa Kitô Vua là đỉnh Núi Nhỏ, lối lên từ đường Hạ Long.\nNguồn tham khảo: https://hello.hochiminhcity.gov.vn/vi/discover/tuong-chua-kito-vua"
+      }
+    },
+    {
+      "message": "Có thông tin giờ đón khách của Tượng Chúa Kitô Vua không?",
+      "pass": true,
+      "reply": {
+        "intent": "hoi_du_lich",
+        "scenario": "tourism_hours",
+        "routing": "tourism_catalog",
+        "source": "model",
+        "text": "Giờ mở cửa tham khảo của Tượng Chúa Kitô Vua là khoảng 07:00–17:00, nghỉ trưa khoảng 11:30–13:00. Bạn kiểm tra lại trước khi đi nhé.\nNguồn tham khảo: https://hello.hochiminhcity.gov.vn/vi/discover/tuong-chua-kito-vua"
+      }
+    },
+    {
+      "message": "thoi gian mo cua tuong chua giang tay the nao",
+      "pass": true,
+      "reply": {
+        "intent": "hoi_du_lich",
+        "scenario": "tourism_hours",
+        "routing": "tourism_catalog",
+        "source": "model",
+        "text": "Giờ mở cửa tham khảo của Tượng Chúa Kitô Vua là khoảng 07:00–17:00, nghỉ trưa khoảng 11:30–13:00. Bạn kiểm tra lại trước khi đi nhé.\nNguồn tham khảo: https://hello.hochiminhcity.gov.vn/vi/discover/tuong-chua-kito-vua"
+      }
+    },
+    {
+      "message": "Mình phải trả bao nhiêu tiền vé khi ghé Tượng Chúa Kitô Vua?",
+      "pass": true,
+      "reply": {
+        "intent": "hoi_du_lich",
+        "scenario": "tourism_price",
+        "routing": "tourism_catalog",
+        "source": "model",
+        "text": "Thông tin vé tham khảo của Tượng Chúa Kitô Vua là miễn phí tham quan. Bạn kiểm tra lại trước khi đi nhé.\nNguồn tham khảo: https://hello.hochiminhcity.gov.vn/vi/discover/tuong-chua-kito-vua"
+      }
+    },
+    {
+      "message": "di tuong chua giang tay co thu tien vo cong ko",
+      "pass": true,
+      "reply": {
+        "intent": "hoi_du_lich",
+        "scenario": "tourism_price",
+        "routing": "tourism_catalog",
+        "source": "model",
+        "text": "Thông tin vé tham khảo của Tượng Chúa Kitô Vua là miễn phí tham quan. Bạn kiểm tra lại trước khi đi nhé.\nNguồn tham khảo: https://hello.hochiminhcity.gov.vn/vi/discover/tuong-chua-kito-vua"
+      }
+    },
+    {
+      "message": "Ở Bảo tàng Vũ khí cổ Robert Taylor mình có thể trải nghiệm gì?",
+      "pass": true,
+      "reply": {
+        "intent": "hoi_du_lich",
+        "scenario": "tourism_description",
+        "routing": "tourism_catalog",
+        "source": "model",
+        "text": "Bảo tàng Vũ khí cổ Robert Taylor là bảo tàng trưng bày hiện vật lịch sử ở Vũng Tàu.\nNguồn tham khảo: https://vietnam.travel/vi/things-to-do/vung-tau-sightseeing-wonderland/"
+      }
+    },
+    {
+      "message": "Mình tò mò Bảo tàng Vũ khí có gì để xem.",
+      "pass": true,
+      "reply": {
+        "intent": "hoi_du_lich",
+        "scenario": "tourism_description",
+        "routing": "tourism_catalog",
+        "source": "model",
+        "text": "Bảo tàng Vũ khí cổ Robert Taylor là bảo tàng trưng bày hiện vật lịch sử ở Vũng Tàu.\nNguồn tham khảo: https://vietnam.travel/vi/things-to-do/vung-tau-sightseeing-wonderland/"
+      }
+    },
+    {
+      "message": "Muốn tới Bảo tàng Vũ khí cổ Robert Taylor thì tìm ở đâu nhỉ?",
+      "pass": true,
+      "reply": {
+        "intent": "hoi_du_lich",
+        "scenario": "tourism_address_unknown",
+        "routing": "tourism_catalog",
+        "source": "model",
+        "text": "Bé Bông chưa có địa chỉ đã đối chiếu của Bảo tàng Vũ khí cổ Robert Taylor."
+      }
+    },
+    {
+      "message": "Mình cần biết Bảo tàng Vũ khí nằm đâu.",
+      "pass": true,
+      "reply": {
+        "intent": "hoi_du_lich",
+        "scenario": "tourism_address_unknown",
+        "routing": "tourism_catalog",
+        "source": "model",
+        "text": "Bé Bông chưa có địa chỉ đã đối chiếu của Bảo tàng Vũ khí cổ Robert Taylor."
+      }
+    },
+    {
+      "message": "Có thông tin giờ đón khách của Bảo tàng Vũ khí cổ Robert Taylor không?",
+      "pass": true,
+      "reply": {
+        "intent": "hoi_du_lich",
+        "scenario": "tourism_hours_unknown",
+        "routing": "tourism_catalog",
+        "source": "model",
+        "text": "Bé Bông chưa có giờ mở cửa đã đối chiếu của Bảo tàng Vũ khí cổ Robert Taylor. Bạn kiểm tra với điểm tham quan trước khi đi nhé."
+      }
+    },
+    {
+      "message": "thoi gian mo cua bao tang vu khi the nao",
+      "pass": true,
+      "reply": {
+        "intent": "hoi_du_lich",
+        "scenario": "tourism_hours_unknown",
+        "routing": "tourism_catalog",
+        "source": "model",
+        "text": "Bé Bông chưa có giờ mở cửa đã đối chiếu của Bảo tàng Vũ khí cổ Robert Taylor. Bạn kiểm tra với điểm tham quan trước khi đi nhé."
+      }
+    },
+    {
+      "message": "Mình phải trả bao nhiêu tiền vé khi ghé Bảo tàng Vũ khí cổ Robert Taylor?",
+      "pass": true,
+      "reply": {
+        "intent": "hoi_du_lich",
+        "scenario": "tourism_price_unknown",
+        "routing": "tourism_catalog",
+        "source": "model",
+        "text": "Bé Bông chưa có giá vé đã đối chiếu của Bảo tàng Vũ khí cổ Robert Taylor. Bạn kiểm tra với điểm tham quan trước khi đi nhé."
+      }
+    },
+    {
+      "message": "di bao tang vu khi co thu tien vo cong ko",
+      "pass": true,
+      "reply": {
+        "intent": "hoi_du_lich",
+        "scenario": "tourism_price_unknown",
+        "routing": "tourism_catalog",
+        "source": "model",
+        "text": "Bé Bông chưa có giá vé đã đối chiếu của Bảo tàng Vũ khí cổ Robert Taylor. Bạn kiểm tra với điểm tham quan trước khi đi nhé."
+      }
+    }
+  ],
+  "smoke": [
+    {
+      "message": "Bach Dinh mo cua luc may gio?",
+      "pass": true,
+      "reply": {
+        "intent": "hoi_du_lich",
+        "scenario": "tourism_hours",
+        "routing": "tourism_catalog",
+        "source": "model",
+        "text": "Giờ mở cửa tham khảo của Bạch Dinh là 07:00–11:30 và 13:30–17:00. Bạn kiểm tra lại trước khi đi nhé.\nNguồn tham khảo: https://hello.hochiminhcity.gov.vn/vi/discover/bach-dinh"
+      }
+    },
+    {
+      "message": "Hồ Mây Park ở đâu?",
+      "pass": true,
+      "reply": {
+        "intent": "hoi_du_lich",
+        "scenario": "tourism_address",
+        "routing": "tourism_catalog",
+        "source": "model",
+        "text": "Vị trí của Hồ Mây Park là 1A Trần Phú, phường Vũng Tàu.\nNguồn tham khảo: https://hello.hochiminhcity.gov.vn/vi/discover/ho-may-park"
+      }
+    },
+    {
+      "message": "mui nghinh phong co gi hay?",
+      "pass": true,
+      "reply": {
+        "intent": "hoi_du_lich",
+        "scenario": "tourism_description",
+        "routing": "tourism_catalog",
+        "source": "model",
+        "text": "Mũi Nghinh Phong là mũi đất ven biển của Vũng Tàu, có thể ghé ngắm cảnh từ khu vực được phép tham quan.\nNguồn tham khảo: https://vietnam.travel/vi/things-to-do/vung-tau-sightseeing-wonderland/"
+      }
+    },
+    {
+      "message": "Miếu Hòn Bà có gì?",
+      "pass": true,
+      "reply": {
+        "intent": "hoi_du_lich",
+        "scenario": "tourism_description",
+        "routing": "tourism_catalog",
+        "source": "model",
+        "text": "Miếu Hòn Bà là miếu trên đảo nhỏ gần Bãi Sau, đường bộ ra đảo phụ thuộc thủy triều.\nNguồn tham khảo: https://hello.hochiminhcity.gov.vn/vi/discover/mieu-hon-ba"
+      }
+    },
+    {
+      "message": "Bãi Dứa có mất phí vào không?",
+      "pass": true,
+      "reply": {
+        "intent": "hoi_du_lich",
+        "scenario": "tourism_price_unknown",
+        "routing": "tourism_catalog",
+        "source": "model",
+        "text": "Bé Bông chưa có giá vé đã đối chiếu của Bãi Dứa. Bạn kiểm tra với điểm tham quan trước khi đi nhé."
+      }
+    },
+    {
+      "message": "Hải đăng Vũng Tàu mơ cửa và giá vé sao?",
+      "pass": true,
+      "reply": {
+        "intent": "hoi_du_lich",
+        "scenario": "tourism_price",
+        "routing": "tourism_catalog",
+        "source": "model",
+        "text": "Thông tin vé tham khảo của Hải đăng Vũng Tàu là miễn phí tham quan. Bạn kiểm tra lại trước khi đi nhé.\nGiờ mở cửa tham khảo của Hải đăng Vũng Tàu là 07:00–22:00 hằng ngày. Bạn kiểm tra lại trước khi đi nhé.\nNguồn tham khảo: https://hello.hochiminhcity.gov.vn/vi/discover/hai-dang-vung-tau"
+      }
+    },
+    {
+      "message": "Bãi Trước đường nào?",
+      "pass": true,
+      "reply": {
+        "intent": "hoi_du_lich",
+        "scenario": "tourism_address",
+        "routing": "tourism_catalog",
+        "source": "model",
+        "text": "Vị trí của Bãi Trước và Công viên Bãi Trước là dọc đường Quang Trung và Hạ Long, phường Vũng Tàu.\nNguồn tham khảo: https://hello.hochiminhcity.gov.vn/vi/discover/bai-truoc-va-cong-vien-bai-truoc"
+      }
+    },
+    {
+      "message": "thich ca phat dai",
+      "pass": true,
+      "reply": {
+        "intent": "hoi_du_lich",
+        "scenario": "tourism_description",
+        "routing": "tourism_catalog",
+        "source": "model",
+        "text": "Thích Ca Phật Đài là điểm tham quan Phật giáo ở Vũng Tàu.\nNguồn tham khảo: https://www.openstreetmap.org/node/1276258153"
+      }
+    },
+    {
+      "message": "Bảo tàng Vũ khí mở cửa lúc mấy giờ?",
+      "pass": true,
+      "reply": {
+        "intent": "hoi_du_lich",
+        "scenario": "tourism_hours_unknown",
+        "routing": "tourism_catalog",
+        "source": "model",
+        "text": "Bé Bông chưa có giờ mở cửa đã đối chiếu của Bảo tàng Vũ khí cổ Robert Taylor. Bạn kiểm tra với điểm tham quan trước khi đi nhé."
+      }
+    },
+    {
+      "message": "Tượng Chúa Giang Tay ở đâu?",
+      "pass": true,
+      "reply": {
+        "intent": "hoi_du_lich",
+        "scenario": "tourism_address",
+        "routing": "tourism_catalog",
+        "source": "model",
+        "text": "Vị trí của Tượng Chúa Kitô Vua là đỉnh Núi Nhỏ, lối lên từ đường Hạ Long.\nNguồn tham khảo: https://hello.hochiminhcity.gov.vn/vi/discover/tuong-chua-kito-vua"
+      }
+    }
+  ],
+  "legacy": [
+    {
+      "message": "Tìm phòng gần Bạch Dinh cho 4 người",
+      "pass": true
+    },
+    {
+      "message": "Đặt homestay gần Hải đăng có giá bao nhiêu?",
+      "pass": true
+    },
+    {
+      "message": "Lập lịch trình đi Bãi Trước trong hai ngày",
+      "pass": true
+    },
+    {
+      "message": "Xếp lịch tham quan Hồ Mây sau khi nhận phòng",
+      "pass": true
+    },
+    {
+      "message": "Có được mang thú cưng không?",
+      "pass": true
+    },
+    {
+      "message": "Tôi ăn chay trường thì có món chay không?",
+      "pass": true
+    },
+    {
+      "message": "Ai tạo ra Vivi?",
+      "pass": true
+    },
+    {
+      "message": "Xem mã PIN ở đâu?",
+      "pass": true
+    },
+    {
+      "message": "Tính 15 nhân 11 bằng bao nhiêu?",
+      "pass": true
+    },
+    {
+      "message": "Thời tiết Vũng Tàu mai thế nào?",
+      "pass": true
+    },
+    {
+      "message": "Chào Bé Bông",
+      "pass": true
+    },
+    {
+      "message": "Cảm ơn bạn",
+      "pass": true
+    }
+  ]
+}

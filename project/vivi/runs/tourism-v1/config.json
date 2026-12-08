@@ -1,0 +1,26 @@
+{
+  "architecture": "GRU encoder-decoder with attention",
+  "model": {
+    "vocab_size": 896,
+    "padding_id": 0,
+    "embedding_size": 64,
+    "hidden_size": 96,
+    "scenario_count": 8,
+    "reference_count": 2
+  },
+  "max_input_tokens": 220,
+  "max_output_tokens": 128,
+  "scenario_ids": {
+    "tourism_address": 1,
+    "tourism_address_unknown": 2,
+    "tourism_description": 3,
+    "tourism_hours": 4,
+    "tourism_hours_unknown": 5,
+    "tourism_price": 6,
+    "tourism_price_unknown": 7
+  },
+  "reference_keys": [
+    "detail",
+    "place_1"
+  ]
+}

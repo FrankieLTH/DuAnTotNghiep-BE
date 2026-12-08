@@ -1,0 +1,326 @@
+[
+  {
+    "group_id": "tuong-chua",
+    "task": "hoi_du_lich",
+    "scenario": "tourism_description",
+    "message": "Ở Tượng Chúa Kitô Vua mình có thể trải nghiệm gì?",
+    "target": "[[place_1]] là [[detail]].",
+    "generated": "[[place_1]] là [[detail]].",
+    "completed": true,
+    "exact_text": true,
+    "string_similarity": 1.0,
+    "expected_references": [
+      "detail",
+      "place_1"
+    ],
+    "generated_references": [
+      "detail",
+      "place_1"
+    ],
+    "unsupported_references": [],
+    "seconds": 0.0099
+  },
+  {
+    "group_id": "tuong-chua",
+    "task": "hoi_du_lich",
+    "scenario": "tourism_description",
+    "message": "Mình tò mò Tượng Chúa Giang Tay có gì để xem.",
+    "target": "[[place_1]] là [[detail]].",
+    "generated": "[[place_1]] là [[detail]].",
+    "completed": true,
+    "exact_text": true,
+    "string_similarity": 1.0,
+    "expected_references": [
+      "detail",
+      "place_1"
+    ],
+    "generated_references": [
+      "detail",
+      "place_1"
+    ],
+    "unsupported_references": [],
+    "seconds": 0.0084
+  },
+  {
+    "group_id": "tuong-chua",
+    "task": "hoi_du_lich",
+    "scenario": "tourism_address",
+    "message": "Muốn tới Tượng Chúa Kitô Vua thì tìm ở đâu nhỉ?",
+    "target": "Vị trí của [[place_1]] là [[detail]].",
+    "generated": "Vị trí của [[place_1]] là [[detail]].",
+    "completed": true,
+    "exact_text": true,
+    "string_similarity": 1.0,
+    "expected_references": [
+      "detail",
+      "place_1"
+    ],
+    "generated_references": [
+      "detail",
+      "place_1"
+    ],
+    "unsupported_references": [],
+    "seconds": 0.0073
+  },
+  {
+    "group_id": "tuong-chua",
+    "task": "hoi_du_lich",
+    "scenario": "tourism_address",
+    "message": "Mình cần biết Tượng Chúa Giang Tay nằm đâu.",
+    "target": "Vị trí của [[place_1]] là [[detail]].",
+    "generated": "Vị trí của [[place_1]] là [[detail]].",
+    "completed": true,
+    "exact_text": true,
+    "string_similarity": 1.0,
+    "expected_references": [
+      "detail",
+      "place_1"
+    ],
+    "generated_references": [
+      "detail",
+      "place_1"
+    ],
+    "unsupported_references": [],
+    "seconds": 0.007
+  },
+  {
+    "group_id": "tuong-chua",
+    "task": "hoi_du_lich",
+    "scenario": "tourism_hours",
+    "message": "Có thông tin giờ đón khách của Tượng Chúa Kitô Vua không?",
+    "target": "Giờ mở cửa tham khảo của [[place_1]] là [[detail]]. Bạn kiểm tra lại trước khi đi nhé.",
+    "generated": "Giờ mở cửa tham khảo của [[place_1]] là [[detail]]. Bạn kiểm tra lại trước khi đi nhé.",
+    "completed": true,
+    "exact_text": true,
+    "string_similarity": 1.0,
+    "expected_references": [
+      "detail",
+      "place_1"
+    ],
+    "generated_references": [
+      "detail",
+      "place_1"
+    ],
+    "unsupported_references": [],
+    "seconds": 0.011
+  },
+  {
+    "group_id": "tuong-chua",
+    "task": "hoi_du_lich",
+    "scenario": "tourism_hours",
+    "message": "thoi gian mo cua tuong chua giang tay the nao",
+    "target": "Giờ mở cửa tham khảo của [[place_1]] là [[detail]]. Bạn kiểm tra lại trước khi đi nhé.",
+    "generated": "Giờ mở cửa tham khảo của [[place_1]] là [[detail]]. Bạn kiểm tra lại trước khi đi nhé.",
+    "completed": true,
+    "exact_text": true,
+    "string_similarity": 1.0,
+    "expected_references": [
+      "detail",
+      "place_1"
+    ],
+    "generated_references": [
+      "detail",
+      "place_1"
+    ],
+    "unsupported_references": [],
+    "seconds": 0.0105
+  },
+  {
+    "group_id": "tuong-chua",
+    "task": "hoi_du_lich",
+    "scenario": "tourism_price",
+    "message": "Mình phải trả bao nhiêu tiền vé khi ghé Tượng Chúa Kitô Vua?",
+    "target": "Thông tin vé tham khảo của [[place_1]] là [[detail]]. Bạn kiểm tra lại trước khi đi nhé.",
+    "generated": "Thông tin vé tham khảo của [[place_1]] là [[detail]]. Bạn kiểm tra lại trước khi đi nhé.",
+    "completed": true,
+    "exact_text": true,
+    "string_similarity": 1.0,
+    "expected_references": [
+      "detail",
+      "place_1"
+    ],
+    "generated_references": [
+      "detail",
+      "place_1"
+    ],
+    "unsupported_references": [],
+    "seconds": 0.0099
+  },
+  {
+    "group_id": "tuong-chua",
+    "task": "hoi_du_lich",
+    "scenario": "tourism_price",
+    "message": "di tuong chua giang tay co thu tien vo cong ko",
+    "target": "Thông tin vé tham khảo của [[place_1]] là [[detail]]. Bạn kiểm tra lại trước khi đi nhé.",
+    "generated": "Thông tin vé tham khảo của [[place_1]] là [[detail]]. Bạn kiểm tra lại trước khi đi nhé.",
+    "completed": true,
+    "exact_text": true,
+    "string_similarity": 1.0,
+    "expected_references": [
+      "detail",
+      "place_1"
+    ],
+    "generated_references": [
+      "detail",
+      "place_1"
+    ],
+    "unsupported_references": [],
+    "seconds": 0.0095
+  },
+  {
+    "group_id": "robert-taylor",
+    "task": "hoi_du_lich",
+    "scenario": "tourism_description",
+    "message": "Ở Bảo tàng Vũ khí cổ Robert Taylor mình có thể trải nghiệm gì?",
+    "target": "[[place_1]] là [[detail]].",
+    "generated": "[[place_1]] là [[detail]].",
+    "completed": true,
+    "exact_text": true,
+    "string_similarity": 1.0,
+    "expected_references": [
+      "detail",
+      "place_1"
+    ],
+    "generated_references": [
+      "detail",
+      "place_1"
+    ],
+    "unsupported_references": [],
+    "seconds": 0.0069
+  },
+  {
+    "group_id": "robert-taylor",
+    "task": "hoi_du_lich",
+    "scenario": "tourism_description",
+    "message": "Mình tò mò Bảo tàng Vũ khí có gì để xem.",
+    "target": "[[place_1]] là [[detail]].",
+    "generated": "[[place_1]] là [[detail]].",
+    "completed": true,
+    "exact_text": true,
+    "string_similarity": 1.0,
+    "expected_references": [
+      "detail",
+      "place_1"
+    ],
+    "generated_references": [
+      "detail",
+      "place_1"
+    ],
+    "unsupported_references": [],
+    "seconds": 0.006
+  },
+  {
+    "group_id": "robert-taylor",
+    "task": "hoi_du_lich",
+    "scenario": "tourism_address_unknown",
+    "message": "Muốn tới Bảo tàng Vũ khí cổ Robert Taylor thì tìm ở đâu nhỉ?",
+    "target": "Bé Bông chưa có địa chỉ đã đối chiếu của [[place_1]].",
+    "generated": "Bé Bông chưa có địa chỉ đã đối chiếu của [[place_1]].",
+    "completed": true,
+    "exact_text": true,
+    "string_similarity": 1.0,
+    "expected_references": [
+      "place_1"
+    ],
+    "generated_references": [
+      "place_1"
+    ],
+    "unsupported_references": [],
+    "seconds": 0.0083
+  },
+  {
+    "group_id": "robert-taylor",
+    "task": "hoi_du_lich",
+    "scenario": "tourism_address_unknown",
+    "message": "Mình cần biết Bảo tàng Vũ khí nằm đâu.",
+    "target": "Bé Bông chưa có địa chỉ đã đối chiếu của [[place_1]].",
+    "generated": "Bé Bông chưa có địa chỉ đã đối chiếu của [[place_1]].",
+    "completed": true,
+    "exact_text": true,
+    "string_similarity": 1.0,
+    "expected_references": [
+      "place_1"
+    ],
+    "generated_references": [
+      "place_1"
+    ],
+    "unsupported_references": [],
+    "seconds": 0.0072
+  },
+  {
+    "group_id": "robert-taylor",
+    "task": "hoi_du_lich",
+    "scenario": "tourism_hours_unknown",
+    "message": "Có thông tin giờ đón khách của Bảo tàng Vũ khí cổ Robert Taylor không?",
+    "target": "Bé Bông chưa có giờ mở cửa đã đối chiếu của [[place_1]]. Bạn kiểm tra với điểm tham quan trước khi đi nhé.",
+    "generated": "Bé Bông chưa có giờ mở cửa đã đối chiếu của [[place_1]]. Bạn kiểm tra với điểm tham quan trước khi đi nhé.",
+    "completed": true,
+    "exact_text": true,
+    "string_similarity": 1.0,
+    "expected_references": [
+      "place_1"
+    ],
+    "generated_references": [
+      "place_1"
+    ],
+    "unsupported_references": [],
+    "seconds": 0.0119
+  },
+  {
+    "group_id": "robert-taylor",
+    "task": "hoi_du_lich",
+    "scenario": "tourism_hours_unknown",
+    "message": "thoi gian mo cua bao tang vu khi the nao",
+    "target": "Bé Bông chưa có giờ mở cửa đã đối chiếu của [[place_1]]. Bạn kiểm tra với điểm tham quan trước khi đi nhé.",
+    "generated": "Bé Bông chưa có giờ mở cửa đã đối chiếu của [[place_1]]. Bạn kiểm tra với điểm tham quan trước khi đi nhé.",
+    "completed": true,
+    "exact_text": true,
+    "string_similarity": 1.0,
+    "expected_references": [
+      "place_1"
+    ],
+    "generated_references": [
+      "place_1"
+    ],
+    "unsupported_references": [],
+    "seconds": 0.0133
+  },
+  {
+    "group_id": "robert-taylor",
+    "task": "hoi_du_lich",
+    "scenario": "tourism_price_unknown",
+    "message": "Mình phải trả bao nhiêu tiền vé khi ghé Bảo tàng Vũ khí cổ Robert Taylor?",
+    "target": "Bé Bông chưa có giá vé đã đối chiếu của [[place_1]]. Bạn kiểm tra với điểm tham quan trước khi đi nhé.",
+    "generated": "Bé Bông chưa có giá vé đã đối chiếu của [[place_1]]. Bạn kiểm tra với điểm tham quan trước khi đi nhé.",
+    "completed": true,
+    "exact_text": true,
+    "string_similarity": 1.0,
+    "expected_references": [
+      "place_1"
+    ],
+    "generated_references": [
+      "place_1"
+    ],
+    "unsupported_references": [],
+    "seconds": 0.0136
+  },
+  {
+    "group_id": "robert-taylor",
+    "task": "hoi_du_lich",
+    "scenario": "tourism_price_unknown",
+    "message": "di bao tang vu khi co thu tien vo cong ko",
+    "target": "Bé Bông chưa có giá vé đã đối chiếu của [[place_1]]. Bạn kiểm tra với điểm tham quan trước khi đi nhé.",
+    "generated": "Bé Bông chưa có giá vé đã đối chiếu của [[place_1]]. Bạn kiểm tra với điểm tham quan trước khi đi nhé.",
+    "completed": true,
+    "exact_text": true,
+    "string_similarity": 1.0,
+    "expected_references": [
+      "place_1"
+    ],
+    "generated_references": [
+      "place_1"
+    ],
+    "unsupported_references": [],
+    "seconds": 0.0135
+  }
+]

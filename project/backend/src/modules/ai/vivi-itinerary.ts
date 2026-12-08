@@ -30,6 +30,7 @@ export interface ViviItineraryReply {
   itineraryPreferences?: ViviTourPreferences;
   itinerary?: {
     fromBooking: boolean;
+    fromRoomQuote?: boolean;
     bookingId?: number;
     checkIn: string;
     checkOut: string;

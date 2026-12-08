@@ -8,12 +8,12 @@ import { FormEvent, useEffect, useRef, useState } from 'react';
 import type { SearchParams } from '../../services/dataService';
 import { getCustomerToken, subscribeCustomerSession } from '../../services/customerSession';
 import type { SessionScope } from '../../services/customerSession';
-import { formatStayTime, vietnamLocalTime, ViviItineraryCard, ViviStayForm } from './ViviItinerary';
-import type { ViviItinerary, ViviStayTimes, ViviTourPreferences } from './ViviItinerary';
+import { formatStayTime, vietnamLocalTime, ViviBudgetCard, ViviItineraryCard, ViviStayForm } from './ViviItinerary';
+import type { ViviBudgetEstimate, ViviItinerary, ViviStayTimes, ViviTourPreferences } from './ViviItinerary';
 import './BeBongChat.css';
 
 interface ChatState {
-  step: 'dates' | 'confirm_dates' | 'guests' | 'ages' | 'ready' | 'complete';
+  step: 'budget' | 'dates' | 'confirm_dates' | 'guests' | 'ages' | 'ready' | 'complete';
 }
 
 type Action = 'start' | 'confirm_dates' | 'retry' | 'start_itinerary' | 'manual_itinerary';
@@ -40,11 +40,14 @@ interface ChatReply {
     count: number;
     baskets: Array<{
       id: string;
+      apartmentId?: number;
       apartmentName?: string;
       totalPrice: number;
       totalRooms: number;
       rooms: Array<{ name: string; quantity: number }>;
       alternative?: string;
+      budget?: ViviBudgetEstimate;
+      itinerary?: ViviItinerary;
     }>;
   };
 }
@@ -276,7 +279,8 @@ export function AIChatWidget({ onSearch, onBrowseRooms, onLookup, onAvailability
   if (!enabled) return null;
 
   const mood = busy ? 'thinking' : reaction;
-  const hint = state?.step === 'guests' ? 'Ví dụ: 2 người lớn, 1 trẻ em'
+  const hint = state?.step === 'budget' ? 'Ví dụ: 2 triệu đồng'
+    : state?.step === 'guests' ? 'Ví dụ: 2 người lớn, 1 trẻ em'
     : state?.step === 'ages' ? 'Ví dụ: 5 và 8 tuổi'
     : state?.step === 'dates' || state?.step === 'confirm_dates' ? 'Ví dụ: 21/12 đến 22/12'
     : 'Nhắn cho bé Bông…';
@@ -341,23 +345,42 @@ export function AIChatWidget({ onSearch, onBrowseRooms, onLookup, onAvailability
                     <p className="be-bong-bubble">{text}</p>
                     {!!reply?.results?.count && (
                       <div className="mt-2 space-y-2 text-sm">
-                        {reply.results.baskets.map(basket => (
+                        {reply.results.baskets.map((basket, basketIndex) => (
                           <article key={basket.id} className="rounded-xl border border-[#E8DFD1] bg-white px-3 py-2 text-[#3E2C23]">
                             <p className="font-semibold">{basket.apartmentName || 'Đồi Bông Gòn'} · {basket.totalRooms} phòng</p>
                             {basket.rooms.map(({ name, quantity }, roomIndex) => (
                               <p key={roomIndex} className="text-xs">{quantity} × {name}</p>
                             ))}
-                            <p className="mt-1 font-semibold">{currency.format(basket.totalPrice)}</p>
+                            {!basket.budget && <p className="mt-1 font-semibold">{currency.format(basket.totalPrice)}</p>}
                             {basket.alternative && <p className="text-xs">{basket.alternative}</p>}
+                            {basket.budget && (
+                              <>
+                                <ViviBudgetCard budget={basket.budget} />
+                                {basket.itinerary && (
+                                  <details className="mt-2" open={basketIndex === 0}>
+                                    <summary className="cursor-pointer text-xs font-semibold text-[#883C23]">Lịch đi chơi của phương án này</summary>
+                                    <ViviItineraryCard itinerary={basket.itinerary} />
+                                  </details>
+                                )}
+                                <button type="button" className="mt-2 rounded-lg border border-[#A74A2A] px-3 py-1.5 text-xs font-semibold text-[#883C23]"
+                                  onClick={() => {
+                                    onSearch({ ...reply.results!.params, branchId: basket.apartmentId ?? reply.results!.params.branchId,
+                                      rooms: basket.totalRooms, autoRooms: false });
+                                    close();
+                                  }}>
+                                  Xem phòng theo phương án này
+                                </button>
+                              </>
+                            )}
                           </article>
                         ))}
-                        <button
+                        {!reply.results.baskets.some(basket => basket.budget) && <button
                           type="button"
                           className="rounded-lg border border-[#A74A2A] px-3 py-1.5 text-xs font-semibold text-[#883C23]"
                           onClick={() => { onSearch(reply.results!.params); close(); }}
                         >
                           Xem kết quả trên website
-                        </button>
+                        </button>}
                       </div>
                     )}
                     {reply?.itinerary && (
@@ -434,6 +457,7 @@ export function AIChatWidget({ onSearch, onBrowseRooms, onLookup, onAvailability
               <input
                 ref={inputRef}
                 aria-label="Tin nhắn cho bé Bông"
+                aria-describedby="be-bong-disclaimer"
                 placeholder={hint}
                 maxLength={500}
                 value={draft}
@@ -443,6 +467,7 @@ export function AIChatWidget({ onSearch, onBrowseRooms, onLookup, onAvailability
                 Gửi
               </button>
             </form>
+            <p id="be-bong-disclaimer" className="be-bong-disclaimer">AI có thể mắc sai sót</p>
           </footer>
         </section>
       )}

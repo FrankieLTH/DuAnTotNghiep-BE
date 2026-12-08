@@ -1,0 +1,22 @@
+{
+  "architecture": "GRU encoder-decoder with attention",
+  "model": {
+    "vocab_size": 896,
+    "padding_id": 0,
+    "embedding_size": 64,
+    "hidden_size": 96,
+    "scenario_count": 7,
+    "reference_count": 0
+  },
+  "max_input_tokens": 220,
+  "max_output_tokens": 128,
+  "scenario_ids": {
+    "clarify": 1,
+    "music": 2,
+    "outside_food": 3,
+    "paid_services": 4,
+    "pets": 5,
+    "vegetarian": 6
+  },
+  "reference_keys": []
+}

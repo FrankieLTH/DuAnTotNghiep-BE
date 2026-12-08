@@ -10,8 +10,9 @@ import {
   Max, MaxLength, Min, ValidateNested,
 } from 'class-validator';
 
-export const VIVI_STEPS = ['dates', 'confirm_dates', 'guests', 'ages', 'ready', 'complete'] as const;
+export const VIVI_STEPS = ['budget', 'dates', 'confirm_dates', 'guests', 'ages', 'ready', 'complete'] as const;
 export const VIVI_STAYS = ['fullday', 'overnight', 'daytime'] as const;
+export const VIVI_MAX_TRIP_BUDGET = Number.MAX_SAFE_INTEGER;
 export const VIVI_PLACE_IDS = ['bai-truoc', 'bach-dinh', 'bai-sau', 'hai-dang', 'bai-dua', 'nghinh-phong'] as const;
 export type ViviPlaceId = typeof VIVI_PLACE_IDS[number];
 const DATE_FORMAT = /^\d{4}-\d{2}-\d{2}$/;
@@ -57,6 +58,12 @@ export class ViviManualStay {
 export class ViviSearchState {
   @IsIn(VIVI_STEPS)
   step: typeof VIVI_STEPS[number];
+
+  @IsOptional() @IsInt() @Min(1) @Max(VIVI_MAX_TRIP_BUDGET)
+  budgetVnd?: number;
+
+  @IsOptional() @ValidateNested() @Type(() => ViviTourPreferences)
+  tripPreferences?: ViviTourPreferences;
 
   @IsOptional() @Matches(DATE_FORMAT)
   checkIn?: string;

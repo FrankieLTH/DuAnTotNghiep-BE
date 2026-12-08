@@ -14,6 +14,9 @@ import torch
 
 from model import REFERENCE, generate_reply, load_run
 from router import Router
+from scope_router import DEFAULT_SCOPE_RUN, EXTERNAL_REQUEST, ScopeChat
+from stay_policies import StayPolicyChat, installed_policy_run
+from tourism import TourismChat, installed_tourism_run
 from typos import normalize_message
 
 
@@ -142,11 +145,21 @@ def response_context(intent, message):
 
 
 class ViviChat:
-    def __init__(self, run_dir, router_file):
+    def __init__(self, run_dir, router_file, policy_run=None, scope_run=None, tourism_run=None):
         self.model, self.tokenizer, self.config = load_run(run_dir)
         self.router = Router.load(router_file)
+        trained_policy = policy_run and (policy_run / "policy-evaluation.json").is_file()
+        self.policies = StayPolicyChat(policy_run) if trained_policy else None
+        trained_scope = scope_run and (scope_run / "scope-router.pt").is_file()
+        self.scope = ScopeChat(scope_run) if trained_scope else None
+        self.tourism = TourismChat(tourism_run) if tourism_run else None
 
     def reply(self, message):
+        policy = self.policies.reply(message) if self.policies else None
+        if policy:
+            return policy
+        if self.tourism and (tourism := self.tourism.reply(message)):
+            return tourism
         intent, confidence = self.router.predict(message)
         normalized = normalize_message(message[:500])
         # Resolve well-defined context when the router is uncertain or confuses local weather with travel.
@@ -158,6 +171,16 @@ class ViviChat:
             intent, routing = "tim_phong", "context"
         else:
             routing = "classifier"
+        if self.scope and routing != "context":
+            protected_travel = intent == "hoi_du_lich" and mentioned_place(normalized)
+            protected_identity = intent == "nguoi_tao" and re.search(
+                r"\b(?:ai (?:tao|viet|lap trinh|xay dung)|viet vivi|danh sach thanh vien|cac thanh vien|dasani|truong nhom)\b",
+                normalized,
+            )
+            if not protected_identity and (not protected_travel or EXTERNAL_REQUEST.search(normalized)):
+                outside = self.scope.reply(message)
+                if outside:
+                    return outside
         result = {"intent": intent, "confidence": round(confidence, 3), "routing": routing}
         if intent == "nguoi_tao":
             return {**result, "scenario": "identify_creator", "source": "fixed", "text": CREATOR_REPLY}
@@ -211,9 +234,13 @@ def main():
     parser.add_argument("--message", required=True)
     parser.add_argument("--run", type=Path, default=ROOT / "runs" / "round-3-typos")
     parser.add_argument("--router", type=Path, default=ROOT / "runs" / "typo-router.pt")
+    parser.add_argument("--policy-run", type=Path, default=installed_policy_run())
+    parser.add_argument("--scope-run", type=Path, default=DEFAULT_SCOPE_RUN)
+    parser.add_argument("--tourism-run", type=Path, default=installed_tourism_run())
     args = parser.parse_args()
     torch.set_num_threads(2)
-    print(json.dumps(ViviChat(args.run, args.router).reply(args.message), ensure_ascii=False))
+    chat = ViviChat(args.run, args.router, args.policy_run, args.scope_run, args.tourism_run)
+    print(json.dumps(chat.reply(args.message), ensure_ascii=False))
 
 
 if __name__ == "__main__":

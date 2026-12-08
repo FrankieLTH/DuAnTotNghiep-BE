@@ -24,16 +24,32 @@ export interface ViviTourPreferences {
 
 export interface ViviItinerary extends ViviStayTimes {
   fromBooking: boolean;
+  fromRoomQuote?: boolean;
   bookingId?: number;
   apartment?: string;
   preferences: ViviTourPreferences;
   availablePlaces: Array<{ id: string; name: string }>;
   entries: Array<{
     name: string; activity: string; start: string; end: string; source: string;
-    travelMinutes: number; returnAt?: string;
+    travelMinutes: number; returnAt?: string; estimatedTicketVnd?: number;
   }>;
 }
 
+export interface ViviBudgetEstimate {
+  limitVnd: number;
+  roomVnd: number;
+  foodVnd: number;
+  transportVnd: number;
+  ticketsVnd: number;
+  totalVnd: number;
+  remainingVnd: number;
+  days: number;
+  guests: number;
+  foodPerPersonDayVnd: number;
+  transportPerStopVnd: number;
+}
+
+const currency = new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' });
 const timeZone = 'Asia/Ho_Chi_Minh';
 const dateTime = new Intl.DateTimeFormat('vi-VN', {
   timeZone, day: 'numeric', month: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false,
@@ -76,7 +92,8 @@ export function ViviItineraryCard({ itinerary, busy, onAdjust }: {
   return (
     <section aria-label="Lịch trình du lịch" className="mt-2 rounded-xl border border-[#E8DFD1] bg-white p-3 text-sm text-[#3E2C23]">
       <h3 className="font-semibold">Lịch đi chơi ở Vũng Tàu</h3>
-      <p className="mt-1 text-xs">{itinerary.fromBooking ? itinerary.apartment || 'Theo đơn đã xác thực' : 'Theo giờ bạn nhập'} · Giờ Việt Nam</p>
+      <p className="mt-1 text-xs">{itinerary.fromBooking ? itinerary.apartment || 'Theo đơn đã xác thực'
+        : itinerary.fromRoomQuote ? 'Lịch dự kiến theo phương án phòng' : 'Theo giờ bạn nhập'} · Giờ Việt Nam</p>
       <dl className="mt-2 grid grid-cols-2 gap-2 rounded-lg bg-[#FAF7F2] p-2 text-xs">
         <div><dt>Nhận phòng</dt><dd className="font-semibold">{formatStayTime(itinerary.checkIn)}</dd></div>
         <div><dt>Trả phòng</dt><dd className="font-semibold">{formatStayTime(itinerary.checkOut)}</dd></div>
@@ -95,6 +112,10 @@ export function ViviItineraryCard({ itinerary, busy, onAdjust }: {
                 <p className="text-xs">{day.format(new Date(entry.start))} · {clock.format(new Date(entry.start))}–{clock.format(new Date(entry.end))}</p>
                 <p className="font-semibold">{entry.name}</p>
                 <p className="text-xs">{entry.activity}</p>
+                {entry.estimatedTicketVnd !== undefined && (
+                  <p className="text-xs">{entry.estimatedTicketVnd === 0 ? 'Vé tham quan miễn phí'
+                    : 'Vé tham khảo cho nhóm ' + currency.format(entry.estimatedTicketVnd)}</p>
+                )}
                 <p className="text-xs">Di chuyển đến điểm này khoảng {entry.travelMinutes} phút.</p>
                 {entry.returnAt && (
                   <p className="text-xs">Dự kiến quay về lúc {clock.format(new Date(entry.returnAt))}.</p>
@@ -142,6 +163,34 @@ export function ViviItineraryCard({ itinerary, busy, onAdjust }: {
           </form>
         </details>
       )}
+    </section>
+  );
+}
+
+export function ViviBudgetCard({ budget }: { budget: ViviBudgetEstimate }) {
+  const lines = [
+    ['Ngân sách cho cả nhóm', budget.limitVnd],
+    ['Tiền phòng cả kỳ', budget.roomVnd],
+    ['Ăn uống dự trù', budget.foodVnd],
+    ['Di chuyển tại Vũng Tàu', budget.transportVnd],
+    ['Vé tham quan tham khảo', budget.ticketsVnd],
+    ['Tổng dự kiến', budget.totalVnd],
+    ['Còn lại dự kiến', budget.remainingVnd],
+  ] as const;
+  return (
+    <section aria-label="Chi phí chuyến đi" className="mt-2 rounded-lg bg-[#FAF7F2] p-2 text-xs">
+      <dl className="space-y-1">
+        {lines.map(([label, amount]) => (
+          <div key={label} className="flex justify-between gap-2">
+            <dt>{label}</dt><dd className="shrink-0 font-semibold">{currency.format(amount)}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="mt-2 leading-relaxed">
+        Dự trù {budget.guests} khách trong {budget.days} ngày. Tạm tính {currency.format(budget.foodPerPersonDayVnd)}/người/ngày
+        cho ăn uống và {currency.format(budget.transportPerStopVnd)}/điểm cho cả nhóm.
+        Chưa gồm chi phí đi đến Vũng Tàu, rời Vũng Tàu và các khoản phát sinh.
+      </p>
     </section>
   );
 }

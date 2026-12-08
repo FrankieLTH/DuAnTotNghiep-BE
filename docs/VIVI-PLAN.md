@@ -264,10 +264,28 @@ Phạm vi nghiệm thu này là câu mở đầu chạy local. Vòng 2 vẫn là
 - Theo [danh sách yêu cầu website](../x%C3%A1c%20%C4%91%E1%BB%8Bnh%20nh%E1%BB%AFng%20c%C3%A1i%20c%E1%BA%A7n%20l%C3%A0m.txt), [bộ hỏi đáp](../project/backend/src/modules/ai/vivi-faq.ts) bổ sung xem chi tiết phòng, loại lưu trú, email và OTP, quy trình đặt, PayOS và ví, trạng thái thanh toán, tra cứu đơn, giờ lưu trú, đổi phòng, gia hạn, hủy đơn và xem mã PIN qua kênh xác thực. Các câu trả lời nghiệp vụ lấy từ quy tắc hoặc dịch vụ của website. Mô hình sinh văn bản tự huấn luyện tiếp tục phục vụ các tình huống hội thoại hiện có.
 - Sau khi build backend, chạy `node --test test/vivi-search.cjs test/vivi-itinerary.cjs test/vivi-faq.cjs` tại `project/backend`.
 
+#### Huấn luyện thêm câu hỏi về nội quy lưu trú
+
+- [Bộ mẫu Việt ngữ](../project/vivi/data/stay-policies.json) bổ sung thú cưng, thức ăn ngoài và phí dọn dẹp, đặt món chay qua lễ tân, phí ăn uống và giặt ủi theo từng loại phòng, cùng lưu ý về tiếng ồn khi chơi đàn hoặc ca hát.
+- Checkpoint `stay-policies-v2` được huấn luyện riêng trên CPU với 192 cặp câu hỏi–trả lời và 846 mẫu nhận diện đã bổ sung biến thể gõ sai. Hai checkpoint trước tiếp tục phục vụ các tác vụ cũ. Câu sinh về nội quy được kiểm tra theo câu đã duyệt trước khi hiển thị.
+- [Báo cáo kiểm tra](../project/vivi/runs/stay-policies-v2/policy-evaluation.json) ghi nhận 25/25 câu trả lời do mô hình sinh khớp nội quy, 15/15 câu ngoài nhóm được chuyển về chat thông thường. Kiểm tra lại 335 đầu vào cũ hoặc ngoài nhóm cho kết quả giống bản trước khi thêm nội quy.
+
+#### Tối ưu hỏi đáp nội quy nhiều chủ đề
+
+- Tập mở rộng tăng lên 364 cặp huấn luyện sinh câu và 1.484 mẫu huấn luyện nhận diện, gồm câu gõ sai, câu có nhiều chủ đề và ví dụ cần hỏi lại. Vòng V4 dùng mô hình nhận diện nhiều nhãn, kết hợp tín hiệu từ các vế khi khách hỏi hai nội quy. Các câu hỏi phụ phí chung được hỏi lại khi thiếu chi tiết.
+- Cùng dữ liệu, seed, batch và 50 epoch, vòng sinh câu chạy 45,3 giây trên CPU Ryzen 5 6600H và 16,5 giây trên RTX 3050 Laptop, đo thời gian huấn luyện. Cả hai sinh đúng 49/49 câu khi được cấp sẵn chủ đề. Huấn luyện GPU dùng PyTorch 2.9.1 CUDA 12.6 trong môi trường riêng. Web nạp mô hình V4 trên CPU. [Gói PyTorch CUDA](https://pytorch.org/get-started/previous-versions/#v291)
+- [Báo cáo V4](../project/vivi/runs/stay-policies-v4/policy-evaluation.json) ghi nhận 90/92 ca đạt, so với 66/92 của V2 trên cùng tập. V4 đạt 12/12 câu nhiều chủ đề, 4/4 câu cần hỏi lại và giữ nguyên kết quả định tuyến trên 335 đầu vào hồi quy. [Tập thử thêm](../project/vivi/data/stay-policy-release.json) đạt 25/27 ca. Hai trường hợp còn trượt hỏi gián tiếp về đồ ăn mang vào hoặc phí dọn dẹp.
+
 #### Tình huống đặt phòng cần sửa trước khi tìm
 
 - [Tập hội thoại kiểm thử](../project/vivi/data/booking-edge-cases.jsonl) có 32 ca, gồm ngày đã qua, ngày không tồn tại, thứ tự nhận và trả phòng, lưu trú trong ngày, giới hạn 90 đêm, số khách, số phòng và các lượt khách sửa yêu cầu. Ngày thiếu năm dùng năm hiện tại. Khi đặt qua giao thừa, khách ghi rõ năm cho các ngày thuộc năm sau.
 - Vivi dùng số phòng trống từ cùng lần truy vấn dữ liệu mà luồng tìm giỏ sử dụng. Nếu khách chưa chọn cơ sở, số phòng được tính theo cơ sở còn nhiều phòng nhất vì một đơn chỉ gồm các phòng cùng cơ sở. Vivi phân biệt hết phòng, thiếu số phòng, còn phòng nhưng không có giỏ phù hợp và lỗi tải dữ liệu.
+
+#### Nhận diện câu hỏi ngoài phạm vi · 08/12/2026
+
+- [300 câu ngoài phạm vi](../project/vivi/data/out-of-scope.json) thuộc 15 nhóm, chia 210 câu train, 45 câu validation và 45 câu test. Các câu gần phạm vi như lập lịch, hỏi giá hoặc viết lời nhắn có dữ liệu phân biệt giữa tác vụ thông thường và thao tác của khách tại homestay.
+- Đã so sánh các vòng nhận diện nhị phân và nhiều lớp trên CPU và CUDA. Bộ sinh lời chuyển hướng được huấn luyện trên RTX 3050 với 420 cặp sau khi tạo thêm biến thể gõ sai. Bản được chọn giữ ngữ cảnh tìm phòng khi khách chen vào một câu ngoài phạm vi.
+- [Báo cáo checkpoint](../project/vivi/runs/out-of-scope-v1/scope-evaluation.json) ghi nhận 55/65 ca đạt, so với 25/65 trước bổ sung. Trong đó 35/45 câu ngoài phạm vi được nhận ra và 20/20 câu về website được giữ đúng luồng. Tập câu khó đạt 20/25. [Kiểm thử cuối](../project/vivi/runs/out-of-scope-v1/release-evaluation.json) đạt 29/30, giữ nguyên phản hồi của 320 câu hồi quy cũ.
 
 ### Bước 5 — Hoàn thiện robot và khung chat
 

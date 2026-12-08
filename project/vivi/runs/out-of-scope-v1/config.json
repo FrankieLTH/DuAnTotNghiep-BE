@@ -1,0 +1,17 @@
+{
+  "architecture": "GRU encoder-decoder with attention",
+  "model": {
+    "vocab_size": 896,
+    "padding_id": 0,
+    "embedding_size": 64,
+    "hidden_size": 96,
+    "scenario_count": 2,
+    "reference_count": 0
+  },
+  "max_input_tokens": 220,
+  "max_output_tokens": 128,
+  "scenario_ids": {
+    "redirect_general": 1
+  },
+  "reference_keys": []
+}
