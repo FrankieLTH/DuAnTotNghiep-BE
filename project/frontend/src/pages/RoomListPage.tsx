@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from 'react';
-import { guestOccupancy } from '@shared/helpers/clientBooking';
 import { SearchBookingBar } from '../components/home/SearchBookingBar';
 import { RecommendationSection } from '../components/room-list/RecommendationSection';
 import { bangkokDateString, addDaysBangkok } from '../utils/bangkokDate';
@@ -124,14 +123,15 @@ export const RoomListPage: React.FC<RoomListPageProps> = ({
 
   const handleBookRoom = (room: any) => {
     // Quy tắc: Trẻ <= 15 tuổi miễn tính sức chứa, chỉ người lớn và trẻ > 15 tuổi tính là 1 khách
-    const countableGuests = guestOccupancy(currentFilter.adults || 1, currentFilter.childrenAges || [], currentFilter.children || 0).capacityGuests;
+    const olderChildren = (currentFilter.childrenAges || []).filter((a) => a > 15).length;
+    const countableGuests = (currentFilter.adults || 1) + olderChildren;
     const totalPeople = (currentFilter.adults || 1) + (currentFilter.children || 0);
     const roomCapacity = room.maxGuests || 2;
     if (countableGuests > roomCapacity) {
       const needed = Math.ceil(countableGuests / roomCapacity);
       const childNote = currentFilter.children > 0 ? `, ${currentFilter.children} trẻ em` : '';
       setCapacityError(
-        `Phòng "${room.name}" sức chứa tối đa ${roomCapacity} khách. Đoàn bạn gồm ${totalPeople} người (${currentFilter.adults} người lớn${childNote}), cần ${countableGuests} chỗ tính theo sức chứa. Cần đặt ít nhất ${needed} phòng loại này để đủ chỗ cho đoàn.`
+        `Phòng "${room.name}" sức chứa tối đa ${roomCapacity} khách. Đoàn bạn gồm ${totalPeople} người (${currentFilter.adults} người lớn${childNote}), cần ${countableGuests} chỗ tính theo sức chứa (trẻ ≤15t được miễn tính sức chứa). Cần đặt ít nhất ${needed} phòng loại này để đủ chỗ cho đoàn.`
       );
       setTimeout(() => setCapacityError(null), 8000);
     }
@@ -598,12 +598,13 @@ export const RoomListPage: React.FC<RoomListPageProps> = ({
                   <div className="flex flex-col gap-2">
                     {/* Badge canh bao suc chua (chi tinh nguoi lon & tre > 15t) */}
                     {(() => {
-                      const countableGuests = guestOccupancy(currentFilter.adults || 1, currentFilter.childrenAges || [], currentFilter.children || 0).capacityGuests;
+                      const olderChildren = (currentFilter.childrenAges || []).filter((a) => a > 15).length;
+                      const countableGuests = (currentFilter.adults || 1) + olderChildren;
                       const roomCap = room.maxGuests || 2;
                       const roomNotEnough = countableGuests > roomCap;
                       return roomNotEnough ? (
                         <div className="text-[10px] text-[#8C5228] bg-[#FBF3E8] border border-[#ECD9C6] rounded-lg px-2 py-1 font-medium">
-                          Sức chứa {roomCap} khách — Cần {countableGuests} chỗ cho đoàn (miễn tối đa 1 trẻ dưới 10 tuổi / người lớn)
+                          Sức chứa {roomCap} khách — Cần {countableGuests} chỗ cho đoàn (Trẻ ≤15t miễn tính sức chứa)
                         </div>
                       ) : null;
                     })()}

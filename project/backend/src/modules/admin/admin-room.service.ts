@@ -8,18 +8,43 @@ import {
 import { DataSource } from 'typeorm';
 import { AuditLogService } from './audit-log.service';
 import { StaffContext } from '../../common/config/permissions.config';
+import { storeRoomImageUploads, UploadedRoomImage } from '../rooms/room-image-files';
 import {
   normalizeRoomNumber,
+  roomNumberCanonicalKey,
   suggestFloor,
   buildBatchPlan,
   computeRoomDisplayStatus,
 } from '@shared/rooms';
 
+function roomImageUrls(input: unknown): string[] | undefined {
+  if (input === undefined) return undefined;
+  if (!Array.isArray(input)) throw new BadRequestException('Danh sách ảnh không hợp lệ.');
+  const links = new Set<string>();
+  for (const entry of input) {
+    if (typeof entry !== 'string') throw new BadRequestException('URL ảnh không hợp lệ.');
+    const text = entry.trim();
+    if (!text) continue;
+    try {
+      const local = text.startsWith('/') && !text.startsWith('//') && !text.includes('\\');
+      const url = local ? new URL(text, 'https://room-image.invalid') : new URL(text);
+      if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || text.length > 255) throw new Error();
+      links.add(text);
+    } catch {
+      throw new BadRequestException('Ảnh cần URL HTTP(S) hoặc đường dẫn tuyệt đối bắt đầu bằng /, tối đa 255 ký tự.');
+    }
+  }
+  return [...links];
+}
 export interface CreateRoomTypeDto {
   name: string;
   apartment_id: number;
   base_price: number;
   max_occupancy: number;
+  child_capacity?: number;
+  max_extra_beds?: number;
+  extra_bed_price?: number;
+  child_surcharge?: number;
   description?: string;
   bed_config?: string;
   area?: number;
@@ -32,6 +57,10 @@ export interface UpdateRoomTypeDto {
   name?: string;
   base_price?: number;
   max_occupancy?: number;
+  child_capacity?: number;
+  max_extra_beds?: number;
+  extra_bed_price?: number;
+  child_surcharge?: number;
   description?: string;
   bed_config?: string;
   area?: number;
@@ -155,6 +184,10 @@ export class AdminRoomService {
         a.name AS apartment_name,
         rt.base_price,
         rt.max_occupancy,
+        rt.child_capacity,
+        rt.max_extra_beds,
+        rt.extra_bed_price,
+        rt.child_surcharge,
         rt.description,
         rt.bed_config,
         rt.area,
@@ -180,7 +213,7 @@ export class AdminRoomService {
     // Lấy kèm ảnh và tiện ích cho từng loại phòng
     for (const row of rows) {
       const images = await this.dataSource.query(
-        `SELECT id, image_url FROM ROOM_IMAGES WHERE room_types_id = ?`,
+        `SELECT id, image_url FROM ROOM_IMAGES WHERE room_types_id = ? ORDER BY id`,
         [row.id],
       );
       const amenities = await this.dataSource.query(
@@ -220,7 +253,7 @@ export class AdminRoomService {
     }
 
     const images = await this.dataSource.query(
-      `SELECT id, image_url FROM ROOM_IMAGES WHERE room_types_id = ?`,
+      `SELECT id, image_url FROM ROOM_IMAGES WHERE room_types_id = ? ORDER BY id`,
       [id],
     );
     const amenities = await this.dataSource.query(
@@ -241,7 +274,7 @@ export class AdminRoomService {
   /**
    * 3. TẠO LOẠI PHÒNG MỚI (CHỈ ADMIN)
    */
-  async createRoomType(dto: CreateRoomTypeDto, actor: string) {
+  async createRoomType(dto: CreateRoomTypeDto, actor: string, uploads: UploadedRoomImage[] = []) {
     if (!dto.name || !dto.name.trim()) {
       throw new BadRequestException('Tên loại phòng là bắt buộc.');
     }
@@ -256,44 +289,46 @@ export class AdminRoomService {
       throw new BadRequestException(`Không tìm thấy chi nhánh #${dto.apartment_id}`);
     }
 
-    const res = await this.dataSource.query(
-      `INSERT INTO room_types (name, base_price, max_occupancy, apartment_id, description, bed_config, area, is_active, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW())`,
-      [
-        dto.name.trim(),
-        Number(dto.base_price || 0),
-        Number(dto.max_occupancy || 2),
-        dto.apartment_id,
-        dto.description || '',
-        dto.bed_config || '1 giường đôi',
-        Number(dto.area || 28),
-        dto.is_active !== false ? 1 : 0,
-      ],
-    );
+    const imageUrls = [...new Set([...(roomImageUrls(dto.image_urls) || []), ...uploads.map(image => image.url)])];
+    const newId = await this.dataSource.transaction(async manager => {
+      const res = await manager.query(
+        `INSERT INTO room_types (name, base_price, max_occupancy, child_capacity, max_extra_beds, extra_bed_price, child_surcharge, apartment_id, description, bed_config, area, is_active, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())`,
+        [
+          dto.name.trim(),
+          Number(dto.base_price || 0),
+          Number(dto.max_occupancy || 2),
+          Number(dto.child_capacity ?? 1),
+          Number(dto.max_extra_beds ?? 1),
+          Number(dto.extra_bed_price ?? 200000),
+          Number(dto.child_surcharge ?? 150000),
+          dto.apartment_id,
+          dto.description || '',
+          dto.bed_config || '1 giường đôi',
+          Number(dto.area || 28),
+          dto.is_active !== false ? 1 : 0,
+        ],
+      );
 
-    const newId = res.insertId;
+      const newId = res.insertId;
 
-    // Lưu danh sách ảnh nếu có
-    if (dto.image_urls && dto.image_urls.length > 0) {
-      for (const url of dto.image_urls) {
-        if (url && url.trim()) {
-          await this.dataSource.query(
-            `INSERT INTO ROOM_IMAGES (room_types_id, image_url, created_at) VALUES (?, ?, NOW())`,
-            [newId, url.trim()],
+      await storeRoomImageUploads(manager, uploads);
+      for (const url of imageUrls) {
+        await manager.query('INSERT INTO ROOM_IMAGES (room_types_id, image_url, created_at) VALUES (?, ?, NOW())', [newId, url]);
+      }
+
+      // Lưu tiện ích liên kết nếu có
+      if (dto.amenity_ids && dto.amenity_ids.length > 0) {
+        for (const amenityId of dto.amenity_ids) {
+          await manager.query(
+            `INSERT INTO ROOM_AMENITIES (room_types_id, amenity_id) VALUES (?, ?)`,
+            [newId, amenityId],
           );
         }
       }
-    }
 
-    // Lưu tiện ích liên kết nếu có
-    if (dto.amenity_ids && dto.amenity_ids.length > 0) {
-      for (const amenityId of dto.amenity_ids) {
-        await this.dataSource.query(
-          `INSERT INTO ROOM_AMENITIES (room_types_id, amenity_id) VALUES (?, ?)`,
-          [newId, amenityId],
-        );
-      }
-    }
+      return newId;
+    });
 
     await this.auditLogService.log({
       actor,
@@ -309,68 +344,81 @@ export class AdminRoomService {
   /**
    * 4. CẬP NHẬT LOẠI PHÒNG (CHỈ ADMIN)
    */
-  async updateRoomType(id: number, dto: UpdateRoomTypeDto, actor: string) {
-    const [rt] = await this.dataSource.query(`SELECT * FROM room_types WHERE id = ?`, [id]);
-    if (!rt) {
-      throw new NotFoundException(`Không tìm thấy loại phòng #${id}`);
-    }
+  async updateRoomType(id: number, dto: UpdateRoomTypeDto, actor: string, uploads: UploadedRoomImage[] = []) {
+    const retainedUrls = roomImageUrls(dto.image_urls);
+    const { previous, updated } = await this.dataSource.transaction(async manager => {
+      const [rt] = await manager.query('SELECT * FROM room_types WHERE id = ? FOR UPDATE', [id]);
+      if (!rt) {
+        throw new NotFoundException(`Không tìm thấy loại phòng #${id}`);
+      }
 
-    const updated = {
-      name: dto.name !== undefined ? dto.name.trim() : rt.name,
-      base_price: dto.base_price !== undefined ? Number(dto.base_price) : rt.base_price,
-      max_occupancy: dto.max_occupancy !== undefined ? Number(dto.max_occupancy) : rt.max_occupancy,
-      description: dto.description !== undefined ? dto.description : rt.description,
-      bed_config: dto.bed_config !== undefined ? dto.bed_config : rt.bed_config,
-      area: dto.area !== undefined ? Number(dto.area) : rt.area,
-      is_active: dto.is_active !== undefined ? (dto.is_active ? 1 : 0) : rt.is_active,
-    };
+      const updated = {
+        name: dto.name !== undefined ? dto.name.trim() : rt.name,
+        base_price: dto.base_price !== undefined ? Number(dto.base_price) : rt.base_price,
+        max_occupancy: dto.max_occupancy !== undefined ? Number(dto.max_occupancy) : rt.max_occupancy,
+        child_capacity: dto.child_capacity !== undefined ? Number(dto.child_capacity) : Number(rt.child_capacity ?? 1),
+        max_extra_beds: dto.max_extra_beds !== undefined ? Number(dto.max_extra_beds) : Number(rt.max_extra_beds ?? 1),
+        extra_bed_price: dto.extra_bed_price !== undefined ? Number(dto.extra_bed_price) : Number(rt.extra_bed_price ?? 200000),
+        child_surcharge: dto.child_surcharge !== undefined ? Number(dto.child_surcharge) : Number(rt.child_surcharge ?? 150000),
+        description: dto.description !== undefined ? dto.description : rt.description,
+        bed_config: dto.bed_config !== undefined ? dto.bed_config : rt.bed_config,
+        area: dto.area !== undefined ? Number(dto.area) : rt.area,
+        is_active: dto.is_active !== undefined ? (dto.is_active ? 1 : 0) : rt.is_active,
+      };
 
-    await this.dataSource.query(
-      `UPDATE room_types 
-       SET name = ?, base_price = ?, max_occupancy = ?, description = ?, bed_config = ?, area = ?, is_active = ?
-       WHERE id = ?`,
-      [
-        updated.name,
-        updated.base_price,
-        updated.max_occupancy,
-        updated.description,
-        updated.bed_config,
-        updated.area,
-        updated.is_active,
-        id,
-      ],
-    );
+      await manager.query(
+        `UPDATE room_types
+         SET name = ?, base_price = ?, max_occupancy = ?, child_capacity = ?, max_extra_beds = ?, extra_bed_price = ?, child_surcharge = ?, description = ?, bed_config = ?, area = ?, is_active = ?
+         WHERE id = ?`,
+        [
+          updated.name,
+          updated.base_price,
+          updated.max_occupancy,
+          updated.child_capacity,
+          updated.max_extra_beds,
+          updated.extra_bed_price,
+          updated.child_surcharge,
+          updated.description,
+          updated.bed_config,
+          updated.area,
+          updated.is_active,
+          id,
+        ],
+      );
 
-    // Cập nhật lại ảnh nếu truyền
-    if (dto.image_urls) {
-      await this.dataSource.query(`DELETE FROM ROOM_IMAGES WHERE room_types_id = ?`, [id]);
-      for (const url of dto.image_urls) {
-        if (url && url.trim()) {
-          await this.dataSource.query(
-            `INSERT INTO ROOM_IMAGES (room_types_id, image_url, created_at) VALUES (?, ?, NOW())`,
-            [id, url.trim()],
+      let imageUrls: string[] | undefined;
+      if (retainedUrls !== undefined || uploads.length) {
+        const existing: { image_url: string }[] = retainedUrls === undefined ? await manager.query(
+          'SELECT image_url FROM ROOM_IMAGES WHERE room_types_id = ? AND room_id IS NULL ORDER BY id', [id],
+        ) : [];
+        imageUrls = [...new Set([...(retainedUrls ?? existing.map(image => image.image_url)), ...uploads.map(image => image.url)])];
+        await storeRoomImageUploads(manager, uploads);
+        await manager.query('DELETE FROM ROOM_IMAGES WHERE room_types_id = ? AND room_id IS NULL', [id]);
+        for (const url of imageUrls) {
+          await manager.query('INSERT INTO ROOM_IMAGES (room_types_id, image_url, created_at) VALUES (?, ?, NOW())', [id, url]);
+        }
+      }
+
+      // Cập nhật lại tiện ích nếu truyền
+      if (dto.amenity_ids) {
+        await manager.query(`DELETE FROM ROOM_AMENITIES WHERE room_types_id = ?`, [id]);
+        for (const amenityId of dto.amenity_ids) {
+          await manager.query(
+            `INSERT INTO ROOM_AMENITIES (room_types_id, amenity_id) VALUES (?, ?)`,
+            [id, amenityId],
           );
         }
       }
-    }
 
-    // Cập nhật lại tiện ích nếu truyền
-    if (dto.amenity_ids) {
-      await this.dataSource.query(`DELETE FROM ROOM_AMENITIES WHERE room_types_id = ?`, [id]);
-      for (const amenityId of dto.amenity_ids) {
-        await this.dataSource.query(
-          `INSERT INTO ROOM_AMENITIES (room_types_id, amenity_id) VALUES (?, ?)`,
-          [id, amenityId],
-        );
-      }
-    }
+      return { previous: rt, updated: { ...updated, image_urls: imageUrls } };
+    });
 
     await this.auditLogService.log({
       actor,
       action: 'UPDATE_ROOM_TYPE',
       entity_type: 'room_types',
       entity_id: id,
-      old_value: rt,
+      old_value: previous,
       new_value: updated,
     });
 
@@ -628,14 +676,18 @@ export class AdminRoomService {
       throw new BadRequestException('Bắt buộc nhập lý do bảo trì (initial_block_reason) khi chọn trạng thái ban đầu là Bảo trì.');
     }
 
-    // Kiểm tra UNIQUE (apartment_id, room_number)
-    const [duplicate] = await this.dataSource.query(
-      `SELECT room_id FROM ROOMS WHERE apartment_id = ? AND LOWER(room_number) = LOWER(?) AND deleted_at IS NULL`,
-      [dto.apartment_id, normalizedRoomNumber],
+    // Kiểm tra UNIQUE (apartment_id, room_number) kể cả biến thể tiền tố chữ (VD: P102 vs 102)
+    const targetCanonical = roomNumberCanonicalKey(normalizedRoomNumber);
+    const existingBranchRooms = await this.dataSource.query(
+      `SELECT room_id, room_number FROM ROOMS WHERE apartment_id = ? AND deleted_at IS NULL`,
+      [dto.apartment_id],
+    );
+    const duplicate = existingBranchRooms.find(
+      (r: any) => roomNumberCanonicalKey(r.room_number) === targetCanonical,
     );
     if (duplicate) {
       throw new BadRequestException(
-        `Số phòng "${normalizedRoomNumber}" đã tồn tại tại chi nhánh này. Vui lòng chọn số phòng khác.`,
+        `Số phòng "${normalizedRoomNumber}" đã tồn tại tại chi nhánh này (trùng với phòng "${duplicate.room_number}"). Vui lòng chọn số phòng khác.`,
       );
     }
 
@@ -865,12 +917,18 @@ export class AdminRoomService {
     let finalRoomNumber = room.room_number;
     if (dto.room_number) {
       finalRoomNumber = normalizeRoomNumber(dto.room_number);
-      const [duplicate] = await this.dataSource.query(
-        `SELECT room_id FROM ROOMS WHERE apartment_id = ? AND LOWER(room_number) = LOWER(?) AND room_id != ? AND deleted_at IS NULL`,
-        [targetAptId, finalRoomNumber, roomId],
+      const targetCanonical = roomNumberCanonicalKey(finalRoomNumber);
+      const existingBranchRooms = await this.dataSource.query(
+        `SELECT room_id, room_number FROM ROOMS WHERE apartment_id = ? AND room_id != ? AND deleted_at IS NULL`,
+        [targetAptId, roomId],
+      );
+      const duplicate = existingBranchRooms.find(
+        (r: any) => roomNumberCanonicalKey(r.room_number) === targetCanonical,
       );
       if (duplicate) {
-        throw new BadRequestException(`Số phòng "${finalRoomNumber}" đã được sử dụng tại chi nhánh này.`);
+        throw new BadRequestException(
+          `Số phòng "${finalRoomNumber}" đã được sử dụng tại chi nhánh này (trùng với phòng "${duplicate.room_number}").`,
+        );
       }
     }
 
@@ -1832,20 +1890,24 @@ export class AdminRoomService {
       }
     }
 
-    // 4. Kiểm tra trùng với các phòng đã có trong DB
+    // 4. Kiểm tra trùng với các phòng đã có trong DB (so khớp cả biến thể tiền tố chữ)
     const existingRooms = await this.dataSource.query(
       `SELECT room_number FROM ROOMS WHERE apartment_id = ? AND deleted_at IS NULL`,
       [dto.apartment_id],
     );
-    const existingNumbers = new Set(existingRooms.map((r: any) => normalizeRoomNumber(r.room_number)));
+    const existingByCanonical = new Map<string, string>();
+    for (const r of existingRooms) {
+      existingByCanonical.set(roomNumberCanonicalKey(r.room_number), r.room_number);
+    }
 
     for (const r of planResult.plan) {
-      if (existingNumbers.has(r.roomNumber)) {
+      const matchedExisting = existingByCanonical.get(roomNumberCanonicalKey(r.roomNumber));
+      if (matchedExisting) {
         errors.push({
           group: r.label,
           roomNumber: r.roomNumber,
           code: 'DUPLICATE_EXISTING',
-          message: `Số phòng ${r.roomNumber} đã tồn tại tại chi nhánh này.`,
+          message: `Số phòng ${r.roomNumber} đã tồn tại tại chi nhánh này (${matchedExisting}).`,
         });
       }
     }

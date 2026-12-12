@@ -157,7 +157,7 @@ export function CustomerAccessForm({ onAuthenticated }: { onAuthenticated: (data
                 value={email}
                 disabled={busy}
                 onChange={event => { setEmail(event.target.value); setNotice(''); setError(''); }}
-                placeholder="ví dụ: khachhang@gmail.com"
+                placeholder="ví dụ: demo-contact-18@example.test"
                 className="w-full pl-9 pr-4 py-3 rounded-xl border border-[#DFD7CE] bg-[#FAF8F5] text-sm text-[#241C18] outline-none transition-all focus:border-[#A65330] focus:bg-white focus:ring-1 focus:ring-[#A65330] placeholder:text-gray-400"
               />
             </div>

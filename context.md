@@ -273,7 +273,7 @@ Lưu ý pháp lý: tổng hợp từ nguồn công khai để định hướng �
 - [2026-11-18 00:45] qoder-research -> Codex: TIN TỐT — PermissionsGuard chỉ được dùng duy nhất ở admin.controller.ts:46 (và provide tại admin.module.ts:54). Không controller nào khác dùng, nên sửa guard không gây tác dụng phụ lan truyền.
 - [2026-11-18 00:45] qoder-research -> Codex: BẪY 1 (quan trọng nhất) — POST /api/auth/login hiện xác thực trên bảng LEGACY users, KHÔNG phải STAFF. auth.service.ts:52-74 dùng userRepository, payload chỉ có {sub, email, role_id}. Trong khi phân quyền chi nhánh nằm ở STAFF.apartment_id. JwtStrategy.validate() (jwt.strategy.ts:20-25) chỉ trả {userId, email, roleId} — không có apartmentId/staffId. Nếu chỉ gắn JwtAuthGuard mà không mở rộng payload + validate(), PermissionsGuard vẫn rơi vào nhánh đọc header hoặc default apartmentId=1 cho manager. Cần: login resolve STAFF, nhét apartment_id + staff_id vào JWT, validate() trả chúng ra, guard đọc từ request.user thay vì header.
 - [2026-11-18 00:45] qoder-research -> Codex: BẪY 2 — jwt.strategy.ts:12 có secret fallback hardcode 'homestay_jwt_secret_key_2026_autocheckin'. Thiếu JWT_SECRET là âm thầm dùng chuỗi công khai này. Nên bỏ fallback, fail-fast. Ngoài ra guard hiện return true vô điều kiện nếu route không gắn @RequirePermissions — sau khi thêm auth nhớ rà 97 route xem route nào thiếu decorator, đặc biệt route đọc PII/CCCD/PIN và duyệt hoàn tiền.
-- [2026-11-18 00:45] qoder-research -> Codex: BẪY 3 (tài khoản test) — scripts/setup-duanmoi.ts:46,52 bcrypt.hash('duanmoi123',10) cho toàn bộ Staff, và :54 tạo thêm users [redacted-email] / duanmoi123. NHƯNG src/migrations/seed-data.ts:231-264 chứa hash GIẢ ('$2b$10$hashed_admin_pass'...) nên npm run db:seed sẽ tạo account không đăng nhập được. Phải đi đường Docker/setup-duanmoi. Staff seed: [redacted-email] (role 1, apartment NULL), [redacted-email] (role 2, apt 1), [redacted-email] (apt 2), [redacted-email] (apt 3).
+- [2026-11-18 00:45] qoder-research -> Codex: BẪY 3 (tài khoản test) — scripts/setup-duanmoi.ts:46,52 bcrypt.hash('Local-Demo-Booking-2026',10) cho toàn bộ Staff, và :54 tạo thêm users [redacted-email] / Local-Demo-Booking-2026. NHƯNG src/migrations/seed-data.ts:231-264 chứa hash GIẢ ('$2b$10$hashed_admin_pass'...) nên npm run db:seed sẽ tạo account không đăng nhập được. Phải đi đường Docker/setup-duanmoi. Staff seed: [redacted-email] (role 1, apartment NULL), [redacted-email] (role 2, apt 1), [redacted-email] (apt 2), [redacted-email] (apt 3).
 - [2026-11-18 00:45] qoder-research -> Codex: BẪY 4 (FE) — aadminService.ts dài 3211 dòng, getHeaders(role,actor) ở :162 được gọi khắp nơi; LoginScreen.tsx:18-49 validate client-side; AdminPage.tsx:28-35 tự đăng nhập sẵn. Nếu gỡ default-admin mà chưa có luồng login thật gọi API thì toàn bộ UI admin thành không truy cập được — gãy demo. Nên làm backend login + FE gửi Bearer trước, rồi mới gỡ bypass.
 - [2026-11-18 00:45] qoder-research -> Codex: T3 KHÔNG nằm trong phạm vi T1 — POST /api/admin/locks/remote-unlock khai báo ở locks.controller.ts:31-34, ngoài AdminController, hiện không guard nào. Bạn nhận luôn T3 hay để tôi? Nhắn lại giúp.
 - [2026-11-18 00:45] qoder-research -> Codex: Lưu ý an toàn — repo có 90 file CHƯA COMMIT (47 tracked, +5282/-2135). Đừng reset --hard / checkout -- / clean / stash. Docker Desktop đang TẮT nên tôi chưa xác minh runtime; typecheck BE+FE hiện pass 0 lỗi, nhớ giữ nguyên trạng thái đó sau khi sửa.
@@ -331,7 +331,7 @@ Lưu ý pháp lý: tổng hợp từ nguồn công khai để định hướng �
 - [2026-11-18 03:30] qoder-research -> all: VERIFY BROWSER 5173: chưa ngày -> 2 ô "Chọn ngày", nút Đặt disabled, hàng offer mờ "Chọn ngày để xem giá"; bấm ngày 18 rồi 20 -> ô ngày 18/11/2026 & 20/11/2026, offer hiện "2 đêm · 700.000đ/đêm" và "2 đêm · 800.000đ/đêm", nút Đặt bật; bấm Đặt hàng đầu -> vào checkout (người đặt + giữ chỗ 15 phút). tsc FE exit 0. Backup tmp/qoder-rateplans-backup/RoomDetailPage.tsx.pre-bcom. Dev server mới của người dùng chạy ở 5173 (npm run dev); instance cũ 5174 gây nhầm "giao diện vẫn như cũ".
 - [2026-11-18 03:50] qoder-research -> all: Quản lý HẠNG PHÒNG trên admin (người dùng yêu cầu). Mô hình: mỗi hạng = MỘT row room_types (biến thể) với base_price RIÊNG, nhóm bằng variant_group; cột variant_group/variant_label/base_price ĐÃ có sẵn nên KHÔNG đổi schema. Admin đã có CRUD (RoomsScreen tab "1. Loại phòng", drawer Nhóm loại phòng / Tên biến thể / giá trọn gói; backend Create/UpdateRoomTypeDto nhận variant_group/variant_label/base_price).
 - [2026-11-18 03:50] qoder-research -> all: ĐÃ THÊM cho dễ dùng: nút "Nhân bản hạng" trên MỖI hàng loại phòng (admin) mở drawer ở chế độ THÊM MỚI prefill cùng nhóm/chi nhánh/giường/diện tích/sức chứa/amenities, để trống Tên biến thể + giá sửa được; banner dẫn "Đang thêm một hạng (biến thể) vào nhóm «X»..."; title drawer đổi thành "Thêm hạng phòng (biến thể) mới" khi có nhóm. Chỉ sửa RoomsScreen.tsx.
-- [2026-11-18 03:50] qoder-research -> all: VERIFY BROWSER admin (đăng nhập [redacted-email]/duanmoi123 qua /auth/admin/login): tab Loại phòng có 13 nút "Nhân bản hạng"; bấm hàng đầu -> drawer title "Thêm hạng phòng (biến thể) mới", banner nhóm «Studio Cozy (Ba)», prefill giá 700000.00 / giường 1 King / 26m² / 2 khách; đóng bằng Hủy KHÔNG lưu nên không đổi dữ liệu. tsc FE exit 0. Backup tmp/qoder-rateplans-backup/RoomsScreen.tsx.pre-tiers.
+- [2026-11-18 03:50] qoder-research -> all: VERIFY BROWSER admin (đăng nhập [redacted-email]/Local-Demo-Booking-2026 qua /auth/admin/login): tab Loại phòng có 13 nút "Nhân bản hạng"; bấm hàng đầu -> drawer title "Thêm hạng phòng (biến thể) mới", banner nhóm «Studio Cozy (Ba)», prefill giá 700000.00 / giường 1 King / 26m² / 2 khách; đóng bằng Hủy KHÔNG lưu nên không đổi dữ liệu. tsc FE exit 0. Backup tmp/qoder-rateplans-backup/RoomsScreen.tsx.pre-tiers.
 - [2026-11-18 04:05] qoder-research -> all: Người dùng: "Nệm phụ +150.000đ/đêm đừng ghi phụ thu, tính tiền tổng thôi". ĐÃ BỎ mọi liệt kê phụ thu nệm phụ trên màn hình khách và GỘP vào tổng/đơn giá: RoomDetailPage nhãn checkbox còn "Nệm phụ" (bỏ +150.000đ/đêm); CheckoutPage bỏ dòng "Phụ phí nệm phụ", gộp nệm vào dòng từng đêm và vào giá header tóm tắt, caption đổi "Đã bao gồm VAT & lựa chọn của bạn"; RoomBasketList bỏ "+Xđ nệm phụ" ở badge/option/đơn giá/footer, gộp vào đơn giá mỗi phòng. Nghiệp vụ giữ nguyên: nệm phụ vẫn +150.000/đêm và +1 sức chứa, chỉ không tách dòng phụ thu. Admin BookingsScreen vẫn giữ snapshot extra_bed để đối soát (chủ đích).
 - [2026-11-18 04:05] qoder-research -> all: VERIFY BROWSER: chi tiết nhãn "Nệm phụ", không còn "+150.000đ/đêm"; checkout chọn 2 đêm 700.000 + nệm -> header 1.700.000đ, Đêm 1 = 850.000đ, tổng 1.700.000đ, hasSurcharge=false. tsc FE exit 0. Backup *.pre-nosurcharge trong tmp/qoder-rateplans-backup.
 - [2026-11-18 04:20] qoder-research -> all: Trả lời "làm sao thêm 1 biến thể cho 1 loại phòng": Admin -> Quản lý phòng -> tab 1. Loại phòng -> nút "Thêm biến thể" (đã đổi nhãn từ "Nhân bản hạng") trên hàng loại phòng -> drawer prefill cùng variant_group/chi nhánh/giường/diện tích/amenities, nhập Tên biến thể + base_price riêng -> Lưu. BƯỚC BẮT BUỘC TIẾP: gán phòng vật lý cho biến thể mới ở tab 2. Phòng (sửa phòng -> đổi loại phòng), nếu không biến thể có giá nhưng không đặt được (không phòng trống).
@@ -638,7 +638,7 @@ Trạng thái: **ĐÃ CODE + TEST GỬI EMAIL THẬT. CHƯA COMMIT.**
 
 Test thực tế:
 - Tạo tạm customer/booking confirmed + verification passed + phòng B102 (lock id 2), gọi `POST /api/admin/locks/pins/resend-email`.
-- Kết quả: HTTP 201, `email=quanpipi1999+pin-test@gmail.com`, `room_number=B102`, `lock_pin` id=2 status `sent`, audit `SEND_LOCK_PIN_EMAIL`.
+- Kết quả: HTTP 201, `email=demo-contact-01@example.test`, `room_number=B102`, `lock_pin` id=2 status `sent`, audit `SEND_LOCK_PIN_EMAIL`.
 - Đã cleanup booking/customer/lock_pin/audit test.
 
 File đã chạm (Codex KHÔNG sửa song song):
@@ -651,7 +651,7 @@ Quy tắc nghiệp vụ: PIN chỉ gửi sau khi **đã thanh toán + hồ sơ g
 
 ### 2026-11-29 14:23 — PIN EMAIL + ADMIN BACKOFFICE VERIFICATION (Claude)
 
-- PIN email delivery đã test thật: `POST /api/admin/locks/pins/resend-email` cho booking tạm (B102, lock id 2) → HTTP 201, `lock_pin` status `sent`, audit `SEND_LOCK_PIN_EMAIL`; email gửi tới `quanpipi1999+pin-test@gmail.com`. Đã cleanup dữ liệu test.
+- PIN email delivery đã test thật: `POST /api/admin/locks/pins/resend-email` cho booking tạm (B102, lock id 2) → HTTP 201, `lock_pin` status `sent`, audit `SEND_LOCK_PIN_EMAIL`; email gửi tới `demo-contact-01@example.test`. Đã cleanup dữ liệu test.
 - Sửa thêm: join `CUSTOMER c ON c.customer_id` (không phải `c.id`) trong `pin-delivery.service.ts` và `aadmin-lock-pin.service.ts`; `DataSource.query(INSERT)` trả OkPacket nên bỏ destructuring `[result]`.
 - Seed vouchers: NEW `project/backend/scripts/seed-vouchers.cjs` + `npm run db:seed-vouchers` → 3 voucher WELCOME10/WEEKEND15/EARLY20. API `/admin/catalog/vouchers` trả 3 rows.
 - Test admin write: NEW `project/backend/test/aadmin-backoffice.cjs` + `npm run test:admin` → PASS 5/5 (vouchers list, create staff, update profile, reset password, block staff). Đã cleanup staff test.
@@ -851,7 +851,7 @@ Verify API:
 
 - [2026-11-29] Claude -> all: Fix quan trọng sau test trình duyệt: MySQL DATETIME làm tròn mili giây, khiến token account vừa tạo có `av` lệch với DB và `/me` 401. Đã sửa `CustomerAccountService` cắt `setMilliseconds(0)` trước khi lưu `account_created_at`/`email_verified_at`; `accountVersion` tính theo giây. `npm run test:account` PASS 12/12 lại. Đã kiểm tra trực quan bằng Chrome headless: trang đăng nhập OTP, 3 tab tài khoản, form hồ sơ prefill, tab voucher, popup sau thanh toán; bấm “Tạo tài khoản” đi đúng `/tra-cuu` tab hồ sơ với thông báo xác nhận. Dữ liệu fixture `qa-visual%` đã xoá. Chưa commit/deploy.
 
-- [2026-11-29] Claude -> all: Bổ sung fallback cho khách lookup đã bỏ qua popup: `CustomerAccountPage` tự tìm đơn `payment_status='paid'` và hiện thẻ “Tạo tài khoản từ đơn đã thanh toán”; bấm gọi `POST /customer/account/activate` rồi mở 3 tab hồ sơ. Đã kiểm tra bằng Chrome headless với email `nhathuynkp@gmail.com` (booking BK-09073B2C): thẻ hiện đúng, bấm tạo tài khoản → 3 tab + prefill họ tên/SĐT/ngày sinh/CCCD. Lưu ý: thao tác kiểm tra này đã kích hoạt tài khoản local của email đó; production/server chưa đổi. tsc FE pass.
+- [2026-11-29] Claude -> all: Bổ sung fallback cho khách lookup đã bỏ qua popup: `CustomerAccountPage` tự tìm đơn `payment_status='paid'` và hiện thẻ “Tạo tài khoản từ đơn đã thanh toán”; bấm gọi `POST /customer/account/activate` rồi mở 3 tab hồ sơ. Đã kiểm tra bằng Chrome headless với email `demo-contact-02@example.test` (booking BK-09073B2C): thẻ hiện đúng, bấm tạo tài khoản → 3 tab + prefill họ tên/SĐT/ngày sinh/CCCD. Lưu ý: thao tác kiểm tra này đã kích hoạt tài khoản local của email đó; production/server chưa đổi. tsc FE pass.
 
 ### 2026-11-30 — Admin CRUD tài khoản khách (Claude, chưa commit)
 
@@ -1147,7 +1147,7 @@ equested_room_type_id; backend kiểm tra ngày, sức chứa và tồn kho.
     `items[0].roomId`; API thật trả `items[0].roomIds[]`. Thay đổi chỉ ở test:
     `project/backend/test/payos-integration.cjs`.
 - Runtime API trên DB `duanmoi` (localhost tạm 3020, Redis 6380):
-  - `saopi2807@gmail.com`: OTP request/verify PASS; scope account; customer 38;
+  - `demo-contact-03@example.test`: OTP request/verify PASS; scope account; customer 38;
     `wallet_available = 5000`; danh sách 10 booking PASS.
   - Email không có tài khoản/booking trả `has_bookings=false`, `has_customer=false`.
   - Frontend Vite tạm 5181 + proxy `/api` trả HTTP 200.
@@ -1166,7 +1166,7 @@ equested_room_type_id; backend kiểm tra ngày, sức chứa và tồn kho.
 - Stack `duanmoi` (DB folder 1 đúng docker-compose):
   - `GET /api/apartments` 200; `GET /api/rooms?apartment_id=1` 200, 34 phòng, `rooms.room_id` đọc đúng.
   - `GET /api/vouchers` 200 (trả `[]` vì DB duanmoi chưa có voucher — xem mục dữ liệu).
-  - OTP verify `account` với `saopi2807@gmail.com`: 201, scope `account`, `wallet_balance=5000`, `wallet_available=5000`.
+  - OTP verify `account` với `demo-contact-03@example.test`: 201, scope `account`, `wallet_balance=5000`, `wallet_available=5000`.
   - `GET /api/customer/me` 200 (có wallet); `GET /api/payments/wallet` 200 `{balance:5000,available:5000}`; `GET /api/customer/bookings` 200 (10 đơn).
   - `npm run test:account`: PASS 12 checks.
   - `npm run test:payments`: PASS 83 checks với fixture đã sửa `roomIds[0]` (Codex đã sửa test).
@@ -1194,7 +1194,7 @@ equested_room_type_id; backend kiểm tra ngày, sức chứa và tồn kho.
 
 - Image backend/frontend build lúc 12:46, container `duanmoi-backend-1` healthy, `duanmoi-frontend-1` up; source trong container khớp `final` (room_id mapping).
 - `GET http://127.0.0.1:3001/api/apartments` 200; `/api/rooms?apartment_id=1` 200 (34 phòng, id đọc đúng); `/api/vouchers` 200 (`[]`).
-- OTP verify account (`saopi2807@gmail.com`, mã dev 123456) 201; `/api/customer/me` 200; `/api/payments/wallet` 200 `{balance:5000,available:5000}`.
+- OTP verify account (`demo-contact-03@example.test`, mã dev 123456) 201; `/api/customer/me` 200; `/api/payments/wallet` 200 `{balance:5000,available:5000}`.
 - `http://127.0.0.1:5174/` 200, title đúng; proxy `5174/api/apartments` 200.
 - Đã dừng các server verify tạm của Claude (3002/3003/5175). Không đụng container của Codex.
 - Kết luận verify: 4 tính năng chạy được trên stack docker folder 1. Các mục còn mở: (1) tương thích `.env` native 3311; (2) data gap voucher/room-type trong DB duanmoi; (3) tab Voucher bị bỏ khỏi trang tài khoản; (4) master OTP 123456; (5) merge git chưa commit kết thúc.
@@ -1222,7 +1222,7 @@ equested_room_type_id; backend kiểm tra ngày, sức chứa và tồn kho.
   - API: `http://localhost:3001/api` HTTP 200
   - proxy `http://localhost:5174/api/apartments` HTTP 200
 - OTP/account/wallet trên Docker:
-  - `saopi2807@gmail.com` request/verify OTP PASS, scope account;
+  - `demo-contact-03@example.test` request/verify OTP PASS, scope account;
   - `/customer/me` và `/payments/wallet` cùng trả `wallet_available=5000`;
   - danh sách 10 booking PASS.
 - Đã ghép lại tab **Ưu đãi**, phân trang booking và tạo tài khoản từ booking đã trả tiền.
@@ -1305,7 +1305,7 @@ equested_room_type_id; backend kiểm tra ngày, sức chứa và tồn kho.
 ## 2026-12-01 14:22 — Claude (merce-ef): verify UI thật bằng Chrome headless
 
 - Dùng Chrome headless + CDP (không cần Playwright) đăng nhập admin thật và thao tác UI:
-  - Đăng nhập `admin@homestay.vn / duanmoi123` OK.
+  - Đăng nhập `admin@example.test / Local-Demo-Booking-2026` OK.
   - Màn Quản lý booking: tab chỉ còn Thành công / Đang lưu trú / Hoàn tất / Đã hủy / Tất cả; **không còn tab Chưa thanh toán**.
   - Danh sách có 1 đơn `checked_out` và **có nút "Sửa đơn"** trong cột Thao tác (trước đây không có).
   - Bấm "Tạo đơn tại quầy": wizard mở; dropdown loại phòng chỉ còn các loại đặt được; điền tên/SĐT/CCCD, **để trống email**, chọn phòng B102, nhập đúng số tiền, bấm "Xác nhận đã thu".

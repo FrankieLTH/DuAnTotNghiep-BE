@@ -33,7 +33,11 @@ export interface ApartmentItem {
   name: string;
   address: string;
   city: string;
+  hotline?: string | null;
   status: string;
+  operation?: 'active' | 'maintenance' | 'temporarily_closed';
+  closure_start?: string | null;
+  closure_end?: string | null;
 }
 
 export interface RoomItem {
@@ -53,6 +57,10 @@ export interface RoomItem {
   status: 'available' | 'occupied' | 'maintenance' | 'inactive';
   base_price: number;
   max_occupancy: number;
+  child_capacity?: number;
+  max_extra_beds?: number;
+  extra_bed_price?: number;
+  child_surcharge?: number;
   area: string;
   bed_type: string;
   last_maintenance_date?: string;
@@ -454,12 +462,22 @@ export const SEED_VOUCHERS: VoucherItem[] = [
 const roomPreviewCache = new Map<number, RoomItem>();
 export function getCachedRoom(id: number): RoomItem | null { return roomPreviewCache.get(id) || null; }
 
-export async function getRooms(params?: {
+interface RoomListQuery {
   apartment_id?: number;
   status?: string;
   min_price?: number;
   max_price?: number;
-}): Promise<RoomItem[]> {
+}
+
+let pendingRoomCatalog: Promise<RoomItem[]> | undefined;
+
+export function getRooms(params?: RoomListQuery): Promise<RoomItem[]> {
+  if (params) return fetchRooms(params);
+  pendingRoomCatalog ??= fetchRooms().finally(() => { pendingRoomCatalog = undefined; });
+  return pendingRoomCatalog;
+}
+
+async function fetchRooms(params?: RoomListQuery): Promise<RoomItem[]> {
   const { data } = await api.get('/rooms', { params, timeout: 15000 });
   if (!Array.isArray(data)) throw new Error('Danh sách phòng không hợp lệ.');
   const rooms = data.map((r: any) => ({
@@ -524,24 +542,9 @@ export async function getRoomById(id: number): Promise<RoomItem> {
  * Service lấy danh sách chi nhánh (apartments)
  */
 export async function getApartments(): Promise<ApartmentItem[]> {
-  try {
-    const res = await api.get('/apartments', { timeout: 15000 });
-    if (res.data && Array.isArray(res.data) && res.data.length > 0) {
-      return res.data.map((item: any) => {
-        const match = SEED_APARTMENTS.find((sa) => sa.id === item.id);
-        return {
-          id: item.id,
-          name: item.name,
-          address: item.address,
-          city: match?.city || 'Việt Nam',
-          status: item.status || 'active',
-        };
-      });
-    }
-  } catch (err) {
-    // Fallback
-  }
-  return SEED_APARTMENTS;
+  const { data } = await api.get<ApartmentItem[]>('/apartments', { timeout: 15000 });
+  if (!Array.isArray(data)) throw new Error('Danh sách chi nhánh không hợp lệ.');
+  return data.map(item => ({ ...item, city: item.city || 'Việt Nam' }));
 }
 
 /**
@@ -665,8 +668,8 @@ export type GuestDeclaration = 'online' | 'reception';
 export interface BookingDraft {
   server_booking_id?: number;
   resume_stage?: 'booker' | 'guests' | 'payment';
-  guest_declaration?: GuestDeclaration;
   customer_scope?: 'account' | 'lookup';
+  guest_declaration?: GuestDeclaration;
   stay_type?: 'overnight' | 'daytime' | 'fullday';
   id: string;
   booking_code: string;

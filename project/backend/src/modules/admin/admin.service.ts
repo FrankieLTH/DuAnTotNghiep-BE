@@ -120,7 +120,7 @@ export class AdminService {
                    SELECT 1
                      FROM booking_rooms br
                      JOIN bookings b ON b.id = br.bookings_id
-                    WHERE br.room_id = r.id
+                    WHERE br.room_id = r.room_id
                       AND b.booking_status IN ('confirmed', 'checked_in', 'pending_payment', 'draft')
                       AND b.booked_start_time < ?
                       AND b.booked_end_time > ?
@@ -129,7 +129,7 @@ export class AdminService {
                  AND NOT EXISTS (
                    SELECT 1
                      FROM room_blocks rb
-                    WHERE rb.room_id = r.id
+                    WHERE rb.room_id = r.room_id
                       AND rb.from_at < ?
                       AND (rb.to_at IS NULL OR rb.to_at > ?)
                  )
@@ -170,7 +170,7 @@ export class AdminService {
               (
                 SELECT GROUP_CONCAT(DISTINCT r.room_number ORDER BY r.room_number SEPARATOR ', ')
                   FROM booking_rooms br
-                  JOIN rooms r ON r.id = br.room_id
+                  JOIN rooms r ON r.room_id = br.room_id
                  WHERE br.bookings_id = b.id
               ) AS room_numbers
          FROM bookings b

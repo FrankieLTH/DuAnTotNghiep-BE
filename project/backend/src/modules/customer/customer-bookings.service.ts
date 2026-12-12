@@ -6,47 +6,88 @@ import { randomUUID } from 'crypto';
 import { Customer } from '../../entities/user.entity';
 import { Room, RoomType } from '../../entities/room.entity';
 import { Booking, BookingRoom, BookingGuest, Payment, Transaction, Refund } from '../../entities/booking.entity';
-import { BookingStatus, BookingType, GuestType, GuestSlotStatus, VerificationStatus } from '@shared/enums';
+import { BookingStatus, BookingType, GuestType, GuestSlotStatus } from '@shared/enums';
 import { CustomerBookingQuery, GuestBookingDto, CompleteCheckoutDto, CheckoutBookerDto, SaveGuestDraftDto } from './customer.dto';
-import { computeStayWindow } from '@shared/recommendation';
+import { computeStayWindow, distributeGuests } from '@shared/recommendation';
+import {
+  calculateAgeAtCheckIn,
+  calculateChildSurcharges,
+  calculateExtraBedsNeeded,
+  getSuggestedCapacityDefaults,
+  ID_NUMBER_REGEX,
+  validateChildrenPerAdult,
+  validateGuestDocumentsUnique,
+} from '@shared/occupancy';
 import { customerNetPaid } from './customer-finance';
-import { EXTRA_BED_PRICE_PER_NIGHT } from '@shared/constants';
 import { bangkokDateString, isBangkokDateOnly, parseBangkokDate } from '../../common/utils/bangkok-date';
 
 @Injectable()
 export class CustomerBookingsService {
   constructor(private db: DataSource, private inventory: RoomInventoryService) {}
+
+  // [VIVI-LOCKED:START] Method phục vụ AI Vivi (theo docs/VIVI-PLAN.md) - Không sửa/gọi nếu không làm theo VIVI-PLAN.md
+  async itineraryStays(customerId: number, now: Date, bookingId?: number) {
+    const query = this.db.getRepository(Booking).createQueryBuilder('booking')
+      .leftJoin('booking.apartment', 'apartment')
+      .select([
+        'booking.id', 'booking.booking_code', 'booking.booking_status', 'booking.booked_start_time',
+        'booking.booked_end_time', 'booking.check_in_actual', 'booking.children', 'apartment.id', 'apartment.name',
+      ])
+      .where('booking.customer_id = :customerId', { customerId })
+      .andWhere('booking.booking_status IN (:...statuses)', {
+        statuses: [BookingStatus.CONFIRMED, BookingStatus.CHECKED_IN],
+      })
+      .andWhere('booking.booked_end_time > :now AND booking.check_out_actual IS NULL', { now })
+      .orderBy('booking.booked_start_time', 'ASC')
+      .addOrderBy('booking.id', 'ASC')
+      .take(10);
+    if (bookingId !== undefined) query.andWhere('booking.id = :bookingId', { bookingId });
+    return query.getMany();
+  }
+  // [VIVI-LOCKED:END]
+
   async list(customerId: number, query: CustomerBookingQuery) {
     const page = query.page || 1;
     const [bookings, total] = await this.db.getRepository(Booking).findAndCount({
       where: { customer_id: customerId, ...(query.status ? { booking_status: query.status as BookingStatus } : {}) },
-      relations: ['apartment', 'room', 'room.room_type', 'booking_rooms', 'booking_rooms.room_type', 'booking_rooms.room'],
+      relations: ['apartment', 'room', 'room.room_type', 'booking_rooms', 'booking_rooms.room_type', 'booking_rooms.room', 'guests'],
       order: { created_at: 'DESC', id: 'DESC' }, skip: (page - 1) * 10, take: 10,
     });
     const ids = bookings.map(b => b.id);
     const payments = ids.length ? await this.db.getRepository(Payment).find({ where: { booking_id: In(ids) } }) : [];
     const transactions = ids.length ? await this.db.getRepository(Transaction).find({ where: { booking_id: In(ids) } }) : [];
     const refunds = ids.length ? await this.db.getRepository(Refund).find({ where: { booking_id: In(ids) } }) : [];
-    return { items: bookings.map(b => this.serialize(b, payments.filter(p => p.booking_id === b.id), transactions.filter(t => t.booking_id === b.id), refunds.filter(r => r.booking_id === b.id))), total, page, page_size: 10 };
+    const reviews = ids.length ? await this.db.query(`SELECT id, booking_id, rating, comment, staff_reply AS admin_reply, created_at FROM reviews WHERE is_demo = 0 AND booking_id IN (${ids.map(() => '?').join(',')})`, ids) : [];
+    return { items: bookings.map(b => ({ ...this.serialize(b, payments.filter(p => p.booking_id === b.id), transactions.filter(t => t.booking_id === b.id), refunds.filter(r => r.booking_id === b.id)), review: reviews.find((rv: any) => Number(rv.booking_id) === b.id) || null })), total, page, page_size: 10 };
   }
   async detail(customerId: number, id: number) {
     // Ownership is part of the query: another customer's ID behaves like a missing ID.
     const b = await this.db.getRepository(Booking).findOne({
       where: { id, customer_id: customerId },
-      relations: ['apartment', 'room', 'room.room_type', 'booking_rooms', 'booking_rooms.room_type', 'booking_rooms.room'],
+      relations: ['apartment', 'room', 'room.room_type', 'booking_rooms', 'booking_rooms.room_type', 'booking_rooms.room', 'guests'],
     });
     if (!b) throw new NotFoundException('Không tìm thấy booking.');
     const payments = await this.db.getRepository(Payment).find({ where: { booking_id: id }, order: { created_at: 'DESC' } });
     const transactions = await this.db.getRepository(Transaction).find({ where: { booking_id: id }, order: { created_at: 'DESC' } });
     const refunds = await this.db.getRepository(Refund).find({ where: { booking_id: id }, order: { created_at: 'DESC' } });
+    const [review] = await this.db.query(`SELECT id, booking_id, rating, comment, staff_reply AS admin_reply, created_at FROM reviews WHERE booking_id = ? AND is_demo = 0 LIMIT 1`, [id]);
     return {
       ...this.serialize(b, payments, transactions, refunds),
+      review: review || null,
       payments: payments.map(p => ({ id: p.id, amount: Number(p.amount), status: p.payment_status, paid_at: p.paid_at })),
       transactions: transactions.map(t => ({ id: t.id, type: t.type, amount: Number(t.amount), payment_method: t.payment_method, created_at: t.created_at })),
       refunds: refunds
         .map(r => ({ id: r.id, amount: Number(r.refund_amount), status: r.status, created_at: r.created_at })),
       verification_status: b.verification_status,
       guest_declaration: b.checkout_data?.guest_declaration ?? 'online',
+      guests: (b.guests || []).map((g: any) => ({
+        id: g.id,
+        full_name: g.full_name || '',
+        guest_type: g.guest_type,
+        age_at_checkin: g.age_at_checkin,
+        id_status: g.id_status || (g.birth_cert_verified ? 'birth_cert_verified' : g.doc_number ? 'valid' : b.checkout_data?.guest_declaration === 'reception' ? 'reception' : 'missing'),
+        doc_number_masked: g.doc_number ? `${String(g.doc_number).slice(0, 3)}******${String(g.doc_number).slice(-3)}` : null,
+      })),
     };
   }
   private serialize(b: Booking, payments: Payment[], transactions: Transaction[], refunds: Refund[] = []) {
@@ -56,15 +97,17 @@ export class CustomerBookingsService {
     const payment_status = paid >= total && total > 0 ? 'paid' : paid > 0 ? 'partial' : 'unpaid';
     return {
       id: b.id, booking_code: b.booking_code, booking_status: b.booking_status,
+      apartment_id: b.apartment_id || b.room?.apartment?.id || null,
       apartment_name: b.apartment?.name || b.room?.apartment?.name || null,
+      stay_type: b.stay_type || 'fullday',
       address: b.apartment?.address || null, booked_start_time: b.booked_start_time, booked_end_time: b.booked_end_time,
       adults: b.adults, children: b.children, total_price: total, discount_amount: Number(b.discount_amount),
       paid_amount: paid, remaining_amount: Math.max(0, total - paid), payment_status,
       hold_expires_at: b.hold_expires_at, created_at: b.created_at,
       can_resume: (b.booking_status === 'expired' || (['draft', 'pending_payment'].includes(b.booking_status) && !!b.hold_expires_at && b.hold_expires_at <= new Date())) && isStayBookableNow(b.booked_start_time, b.booked_end_time) && !!b.checkout_data?.booker && paid === 0,
       can_continue: ['draft', 'pending_payment'].includes(b.booking_status) && !!b.hold_expires_at && b.hold_expires_at > new Date(),
-      rooms: b.booking_rooms?.length ? b.booking_rooms.map(r => ({ room_type_name: r.room_type?.name, room_number: ['confirmed','checked_in','checked_out'].includes(b.booking_status) && paid >= total ? r.room?.room_number || null : null }))
-        : b.room ? [{ room_type_name: b.room.room_type?.name, room_number: ['confirmed','checked_in','checked_out'].includes(b.booking_status) && paid >= total ? b.room.room_number : null }] : [],
+      rooms: b.booking_rooms?.length ? b.booking_rooms.map(r => ({ room_type_id: r.room_types_id || r.room_type?.id || null, room_type_name: r.room_type?.name, room_number: ['confirmed','checked_in','checked_out'].includes(b.booking_status) && paid >= total ? r.room?.room_number || null : null }))
+        : b.room ? [{ room_type_id: (b.room as any).room_types_id || b.room.room_type?.id || null, room_type_name: b.room.room_type?.name, room_number: ['confirmed','checked_in','checked_out'].includes(b.booking_status) && paid >= total ? b.room.room_number : null }] : [],
     };
   }
   private ensureCheckoutOpen(booking: Booking) {
@@ -112,9 +155,7 @@ export class CustomerBookingsService {
       booking.hold_expires_at = new Date(Math.floor((Date.now() + 30 * 60000) / 1000) * 1000);
       const guests = booking.checkout_data?.guests || [];
       const completedGuests = await manager.getRepository(BookingGuest).countBy({ bookings_id: id });
-      const readyForPayment = booking.checkout_data?.guest_declaration === 'reception'
-        || (completedGuests === booking.adults + booking.children && guests.length === completedGuests && guests.every(g => g.slot_status === 'confirmed'));
-      booking.booking_status = readyForPayment ? BookingStatus.PENDING_PAYMENT : BookingStatus.DRAFT;
+      booking.booking_status = completedGuests === booking.adults + booking.children && guests.length === completedGuests && guests.every(g => g.slot_status === 'confirmed') ? BookingStatus.PENDING_PAYMENT : BookingStatus.DRAFT;
       await manager.getRepository(Booking).save(booking);
     });
     return this.checkout(customerId, id);
@@ -147,9 +188,11 @@ export class CustomerBookingsService {
       room_type_id: types[0]?.room_type_id, room_type_name: types[0]?.room_type_name || '', room_type_image: '', booking_rooms: types,
       num_rooms: booking.booking_rooms.length, check_in_date: date(booking.booked_start_time), check_out_date: date(booking.booked_end_time),
       stay_type: booking.stay_type || 'fullday', nights: stayNights,
-      num_adults: booking.adults, num_children: booking.children, children_ages: [], price_breakdown: [],
+      num_adults: booking.adults, num_children: booking.children, children_ages: saved.extras?.child_ages || [], price_breakdown: [],
       extra_bed_fee: Number(saved.extras?.extra_bed_total || 0), has_extra_bed: Number(saved.extras?.extra_bed_total || 0) > 0,
-      room_subtotal: Number(booking.total_price) - Number(saved.extras?.extra_bed_total || 0), extra_fee_total: Number(saved.extras?.extra_bed_total || 0), service_total: 0, discount_amount: Number(booking.discount_amount), total_price: Number(booking.total_price),
+      room_subtotal: Number(booking.total_price) - Number(saved.extras?.extra_bed_total || 0) - Number(saved.extras?.child_surcharge_total || 0),
+      extra_fee_total: Number(saved.extras?.extra_bed_total || 0) + Number(saved.extras?.child_surcharge_total || 0),
+      service_total: 0, discount_amount: Number(booking.discount_amount), total_price: Number(booking.total_price),
       hold_expires_at: booking.hold_expires_at.getTime(), status: booking.booking_status === 'draft' ? 'pending_info' : 'pending_payment',
       resume_stage: booking.booking_status === 'draft' ? 'guests' : 'payment',
       guest_declaration: saved.guest_declaration ?? 'online',
@@ -188,54 +231,101 @@ export class CustomerBookingsService {
       const booking = await manager.getRepository(Booking).findOne({ where: { id, customer_id: customerId }, lock: { mode: 'pessimistic_write' } });
       if (!booking) throw new NotFoundException('Không tìm thấy booking.');
       this.ensureCheckoutOpen(booking);
+
       const declaration = data.guest_declaration ?? 'online';
       const guestCount = booking.adults + booking.children;
       const reception = declaration === 'reception';
-      if (reception && data.guests.length) throw new BadRequestException('Khai báo tại lễ tân không nhận thông tin người ở qua web.');
+
+      if (reception && data.guests?.length) {
+        throw new BadRequestException('Khai báo tại lễ tân không nhận thông tin người ở qua web.');
+      }
+
       if (!reception) {
-        if (data.guests.length !== guestCount || data.guests.filter(g => g.guest_type === 'adult').length !== booking.adults) throw new BadRequestException('Danh sách người ở chưa khớp số khách đã đặt.');
-        const documents = data.guests.map(g => g.id_number?.trim()).filter(Boolean);
-        if (new Set(documents).size !== documents.length) throw new BadRequestException('Giấy tờ của các thành viên bị trùng.');
-        for (const guest of data.guests) {
+        if (!data.guests || data.guests.length !== guestCount || data.guests.filter(g => g.guest_type === 'adult').length !== booking.adults) {
+          throw new BadRequestException('Danh sách người ở chưa khớp số khách đã đặt.');
+        }
+
+        const docCheckInputs: Array<{ index: number; name: string; docNumber?: string | null; age?: number | null }> = [];
+        for (let i = 0; i < data.guests.length; i++) {
+          const guest = data.guests[i];
           const dob = parseBangkokDate(guest.date_of_birth);
-          if (!isBangkokDateOnly(guest.date_of_birth) || dob >= booking.booked_start_time) throw new BadRequestException('Ngày sinh của thành viên không hợp lệ.');
-          const age = Math.floor((booking.booked_start_time.getTime() - dob.getTime()) / (365.25 * 86400000));
-          if ((guest.guest_type === 'adult' || age >= 10) && !guest.id_number?.trim()) throw new BadRequestException('Thiếu số giấy tờ của người ở.');
+          if (!isBangkokDateOnly(guest.date_of_birth) || dob >= booking.booked_start_time) {
+            throw new BadRequestException('Ngày sinh của thành viên không hợp lệ.');
+          }
+          const age = calculateAgeAtCheckIn(guest.date_of_birth, booking.booked_start_time) ?? 0;
+          const doc = guest.id_number?.trim() || '';
+          // Trẻ < 10 tuổi được phép để trống giấy tờ lúc đặt; người lớn (>=15) và trẻ 10-14t bắt buộc đủ 12 số khi khai báo online
+          if ((guest.guest_type === 'adult' || age >= 10) && !doc) {
+            throw new BadRequestException(`${guest.full_name || `Khách #${i + 1}`}: Bắt buộc nhập số giấy tờ (12 chữ số) hoặc chọn Khai báo tại lễ tân.`);
+          }
+          if (doc && !ID_NUMBER_REGEX.test(doc)) {
+            throw new BadRequestException(`${guest.full_name || `Khách #${i + 1}`}: Số giấy tờ phải gồm đúng 12 chữ số.`);
+          }
+          docCheckInputs.push({ index: i, name: guest.full_name || `Khách #${i + 1}`, docNumber: doc || null, age });
+        }
+
+        const dupErrors = validateGuestDocumentsUnique(docCheckInputs, false);
+        if (dupErrors.length > 0) {
+          throw new BadRequestException(dupErrors[0].message);
         }
       }
 
       const alreadyDeferred = reception && booking.checkout_data?.guest_declaration === 'reception' && booking.booking_status === BookingStatus.PENDING_PAYMENT;
       if (!alreadyDeferred) {
         const booker = booking.checkout_data?.booker;
-        // The reception form edits existing guest slots. Blank slots remain unverified.
+        await manager.getRepository(BookingGuest).delete({ bookings_id: id });
         const rows = reception
           ? Array.from({ length: guestCount }, (_, i) => {
               const isBooker = i === 0 && booker?.is_staying !== false;
-              return { bookings_id: id, full_name: isBooker ? booker?.full_name || '' : '', guest_type: isBooker ? GuestType.PRIMARY : GuestType.ADDITIONAL, is_staying: true, status: GuestSlotStatus.EMPTY };
+              return {
+                bookings_id: id,
+                full_name: isBooker ? booker?.full_name || '' : '',
+                guest_type: isBooker ? GuestType.PRIMARY : GuestType.ADDITIONAL,
+                is_staying: true,
+                id_status: 'reception',
+                status: GuestSlotStatus.EMPTY,
+              };
             })
-          : data.guests.map(g => ({ bookings_id: id, full_name: g.full_name.trim(), date_of_birth: new Date(`${g.date_of_birth}T00:00:00+07:00`), guest_type: g.is_booker ? GuestType.PRIMARY : GuestType.ADDITIONAL, is_staying: true, doc_type: g.id_type as any, doc_number: g.id_number?.trim() || null, status: GuestSlotStatus.EMPTY }));
-        const guests = manager.getRepository(BookingGuest);
-        await guests.delete({ bookings_id: id });
-        await guests.save(rows);
-        booking.checkout_data = { ...booking.checkout_data, guest_declaration: declaration, guests: data.guests.map((g, i) => ({ ...g, id: `slot-${i + 1}`, slot_index: i + 1, slot_status: 'confirmed', retry_count: 0 })) };
+          : data.guests.map(g => {
+              const age = calculateAgeAtCheckIn(g.date_of_birth, booking.booked_start_time);
+              const doc = g.id_number?.trim() || null;
+              return {
+                bookings_id: id,
+                full_name: g.full_name.trim(),
+                date_of_birth: new Date(`${g.date_of_birth}T00:00:00+07:00`),
+                age_at_checkin: age,
+                guest_type: g.is_booker ? GuestType.PRIMARY : GuestType.ADDITIONAL,
+                is_staying: true,
+                doc_type: g.id_type as any,
+                doc_number: doc,
+                id_status: doc ? 'valid' : (age !== null && age < 10 ? 'exempt_under_10' : 'missing'),
+                status: doc ? GuestSlotStatus.CONFIRMED : GuestSlotStatus.EMPTY,
+              };
+            });
+        await manager.getRepository(BookingGuest).save(rows as any);
+        booking.checkout_data = {
+          ...booking.checkout_data,
+          guest_declaration: declaration,
+          guests: reception ? [] : data.guests.map((g, i) => ({ ...g, id: `slot-${i + 1}`, slot_index: i + 1, slot_status: 'confirmed', retry_count: 0 })),
+        };
         booking.booking_status = BookingStatus.PENDING_PAYMENT;
-        booking.verification_status = VerificationStatus.PENDING;
+        booking.verification_status = 'pending' as any;
         await manager.getRepository(Booking).save(booking);
       }
-      return { booking_id: id, booking_code: booking.booking_code, booking_status: booking.booking_status, total_price: Number(booking.total_price), hold_expires_at: booking.hold_expires_at };
+      return { booking_id: id, booking_code: booking.booking_code, booking_status: booking.booking_status, guest_declaration: declaration, total_price: Number(booking.total_price), hold_expires_at: booking.hold_expires_at };
     });
   }
 
   async createGuestBooking(data: GuestBookingDto, draft = false) {
+    const ratioCheck = validateChildrenPerAdult(data.adults, data.children);
+    if (!ratioCheck.valid) {
+      throw new BadRequestException(ratioCheck.error);
+    }
     const selected = data.selected_rooms || (data.room_type_id ? [{ room_type_id: data.room_type_id, quantity: data.num_rooms || 1, extra_beds: 0, room_ids: undefined }] : []);
     const quantities = new Map<number, number>();
-    const extraBeds = new Map<number, number>();
     for (const item of selected) {
-      if ((item.extra_beds || 0) > item.quantity) throw new BadRequestException('Mỗi phòng chỉ được chọn tối đa một nệm phụ.');
       quantities.set(item.room_type_id, (quantities.get(item.room_type_id) || 0) + item.quantity);
-      extraBeds.set(item.room_type_id, (extraBeds.get(item.room_type_id) || 0) + (item.extra_beds || 0));
     }
-    const extraBedCount = [...extraBeds.values()].reduce((sum, count) => sum + count, 0);
     const roomCount = [...quantities.values()].reduce((a, b) => a + b, 0);
     if (!roomCount || roomCount > 10 || roomCount > data.adults) throw new BadRequestException('Chọn từ 1 đến 10 phòng, mỗi phòng có ít nhất một người lớn.');
     const stayType = data.stay_type || 'fullday';
@@ -258,21 +348,85 @@ export class CustomerBookingsService {
         types.push(type);
       }
       if (new Set(types.map(t => t.apartment_id)).size !== 1) throw new BadRequestException('Các phòng phải thuộc cùng một chi nhánh.');
-      if (types.reduce((sum, t) => sum + t.max_occupancy * quantities.get(t.id), extraBedCount) < data.adults) throw new BadRequestException('Số khách vượt sức chứa phòng.');
-      const available=await this.inventory.available(types.map(t=>t.id),start,end,manager,0,types[0].apartment_id);
-      const used=new Set<number>();const quoted:any[]=[];
-      for(const selection of selected){
-        const requested=selection.room_ids;
-        if(requested && (!Array.isArray(requested)||requested.length!==selection.quantity||new Set(requested).size!==requested.length))throw new BadRequestException('Danh sách phòng cụ thể không khớp số lượng.');
-        const candidates=available.filter(u=>u.type.id===selection.room_type_id&&!used.has(u.room.id)&&(!requested||requested.includes(u.room.id)));
-        if(candidates.length<selection.quantity)throw new BadRequestException('Không còn đủ phòng cho thời gian đã chọn. Phòng có đặc điểm này có thể đã được giữ hoặc đang bảo trì.');
-        for(const [index,unit]of candidates.slice(0,selection.quantity).entries()){
-          used.add(unit.room.id);quoted.push({unit,snapshot:this.inventory.snapshot(unit,window.nightsOrDays,window.priceFactor,index<(selection.extra_beds||0))});
+
+      // Phân bổ khách và tính tự động nệm phụ ở server (không tin số liệu client gửi)
+      const guestDistribution = distributeGuests(data.adults, data.children, roomCount);
+      const available = await this.inventory.available(types.map(t => t.id), start, end, manager, 0, types[0].apartment_id);
+      const used = new Set<number>();
+      const quoted: Array<{
+        unit: any;
+        snapshot: any;
+        slotAdults: number;
+        slotChildren: number;
+        extraBedsNeeded: number;
+        extraBedTotal: number;
+      }> = [];
+
+      let slotIndex = 0;
+      let totalExtraBeds = 0;
+      let totalExtraBedPrice = 0;
+      const extraBedsByType = new Map<number, number>();
+
+      for (const selection of selected) {
+        const requested = selection.room_ids;
+        if (requested && (!Array.isArray(requested) || requested.length !== selection.quantity || new Set(requested).size !== requested.length)) {
+          throw new BadRequestException('Danh sách phòng cụ thể không khớp số lượng.');
+        }
+        const candidates = available.filter(u => u.type.id === selection.room_type_id && !used.has(u.room.id) && (!requested || requested.includes(u.room.id)));
+        if (candidates.length < selection.quantity) {
+          throw new BadRequestException('Không còn đủ phòng cho thời gian đã chọn. Phòng có đặc điểm này có thể đã được giữ hoặc đang bảo trì.');
+        }
+        for (const unit of candidates.slice(0, selection.quantity)) {
+          const slot = guestDistribution[slotIndex++] || { adults: 1, children: 0 };
+          const def = getSuggestedCapacityDefaults(unit.type.name);
+          const adultCap = Number(unit.type.max_occupancy || def.adult_capacity);
+          const childCap = Number((unit.type as any).child_capacity ?? def.child_capacity);
+          const maxExtra = Number((unit.type as any).max_extra_beds ?? def.max_extra_beds);
+          const ebPrice = Number((unit.type as any).extra_bed_price ?? def.extra_bed_price);
+
+          const ebRes = calculateExtraBedsNeeded({
+            adults: slot.adults,
+            children: slot.children,
+            adultCapacity: adultCap,
+            childCapacity: childCap,
+            maxExtraBeds: maxExtra,
+          });
+          if (!ebRes.valid) {
+            throw new BadRequestException(ebRes.error || 'Phòng này không đủ chỗ cho đoàn, chọn phòng lớn hơn hoặc đặt thêm phòng');
+          }
+
+          const roomEbTotal = ebRes.extraBedsNeeded * ebPrice * window.nightsOrDays;
+          totalExtraBeds += ebRes.extraBedsNeeded;
+          totalExtraBedPrice += roomEbTotal;
+          extraBedsByType.set(unit.type.id, (extraBedsByType.get(unit.type.id) || 0) + ebRes.extraBedsNeeded);
+
+          used.add(unit.room.id);
+          quoted.push({
+            unit,
+            snapshot: this.inventory.snapshot(unit, window.nightsOrDays, window.priceFactor, ebRes.extraBedsNeeded > 0),
+            slotAdults: slot.adults,
+            slotChildren: slot.children,
+            extraBedsNeeded: ebRes.extraBedsNeeded,
+            extraBedTotal: roomEbTotal,
+          });
         }
       }
-      let total=quoted.reduce((sum,q)=>sum+q.snapshot.room_total,0);
-      const extraBedTotal = extraBedCount * EXTRA_BED_PRICE_PER_NIGHT * window.nightsOrDays;
-      total += extraBedTotal;
+
+      const childAges = Array.isArray(data.child_ages) && data.child_ages.length === data.children
+        ? data.child_ages
+        : Array.from({ length: data.children }, () => 8);
+      const primaryType = quoted[0]?.unit?.type || types[0];
+      const primaryChildSurcharge = Number((primaryType as any).child_surcharge ?? getSuggestedCapacityDefaults(primaryType.name).child_surcharge);
+      const childCalc = calculateChildSurcharges({
+        adults: data.adults,
+        childAges,
+        childSurchargePerNight: primaryChildSurcharge,
+        nights: window.nightsOrDays,
+      });
+
+      const roomSubtotal = quoted.reduce((sum, q) => sum + q.snapshot.room_total, 0);
+      const total = roomSubtotal + totalExtraBedPrice + childCalc.totalChildSurcharge;
+
       const customer = await manager.getRepository(Customer).findOneBy({ email: data.email.trim().toLowerCase(), is_blocked: false, is_hidden: false });
       if (!customer) throw new BadRequestException('Vui lòng xác thực email người đặt trước.');
       if (!customer.account_created_at) await manager.getRepository(Customer).update(customer.id, { full_name: data.full_name, phone: data.phone || customer.phone });
@@ -283,15 +437,103 @@ export class CustomerBookingsService {
         room_type_id: types[0]?.id || null,
         stay_type: stayType, start_at: start, end_at: end, booked_start_time: start, booked_end_time: end,
         adults: data.adults, children: data.children, booking_status: draft ? BookingStatus.DRAFT : BookingStatus.PENDING_PAYMENT,
-        checkout_data: { extras: { extra_beds_by_type: Object.fromEntries(extraBeds), extra_bed_nightly_rate: EXTRA_BED_PRICE_PER_NIGHT, extra_bed_total: extraBedTotal }, booker: { full_name: data.full_name, email: data.email.trim().toLowerCase(), phone: data.phone || '', is_staying: data.is_staying !== false, consent_data_protection: true } },
+        checkout_data: {
+          extras: {
+            extra_beds_by_type: Object.fromEntries(extraBedsByType),
+            extra_beds_total: totalExtraBeds,
+            extra_bed_total: totalExtraBedPrice,
+            child_surcharge_total: childCalc.totalChildSurcharge,
+            child_surcharge_lines: childCalc.lines,
+            child_ages: childAges,
+          },
+          pricing_breakdown: {
+            nights: window.nightsOrDays,
+            room_subtotal: roomSubtotal,
+            extra_bed_total: totalExtraBedPrice,
+            child_surcharge_total: childCalc.totalChildSurcharge,
+            child_lines: childCalc.lines,
+            total_price: Math.round(total),
+          },
+          booker: { full_name: data.full_name, email: data.email.trim().toLowerCase(), phone: data.phone || '', is_staying: data.is_staying !== false, consent_data_protection: true },
+        },
         total_price: Math.round(total), hold_expires_at: new Date(Math.floor((Date.now() + 30 * 60000) / 1000) * 1000),
       });
-      let adultsLeft=data.adults;
-      for(const [index,q]of quoted.entries()){
-        const adults=Math.min(q.unit.type.max_occupancy+(q.snapshot.extra_bed?1:0),adultsLeft-(quoted.length-index-1));adultsLeft-=adults;
-        await manager.getRepository(BookingRoom).save({bookings_id:booking.id,room_types_id:q.unit.type.id,room_id:q.unit.room.id,unit_price:q.snapshot.room_total,pricing_snapshot:q.snapshot,adults,children:index===0?data.children:0});
+      for (const [index, q] of quoted.entries()) {
+        await manager.getRepository(BookingRoom).save({
+          bookings_id: booking.id,
+          room_types_id: q.unit.type.id,
+          room_id: q.unit.room.id,
+          unit_price: q.snapshot.room_total,
+          pricing_snapshot: q.snapshot,
+          adults: q.slotAdults,
+          children: q.slotChildren,
+          extra_beds: q.extraBedsNeeded,
+          extra_bed_total: q.extraBedTotal,
+          child_surcharge_total: index === 0 ? childCalc.totalChildSurcharge : 0,
+        });
       }
-      return { booking_id: booking.id, booking_code: booking.booking_code, booking_status: booking.booking_status, total_price: Number(booking.total_price), hold_expires_at: booking.hold_expires_at };
+      return {
+        booking_id: booking.id,
+        booking_code: booking.booking_code,
+        booking_status: booking.booking_status,
+        total_price: Number(booking.total_price),
+        hold_expires_at: booking.hold_expires_at,
+        pricing_breakdown: {
+          nights: window.nightsOrDays,
+          room_subtotal: roomSubtotal,
+          extra_beds_total: totalExtraBeds,
+          extra_bed_total: totalExtraBedPrice,
+          child_surcharge_total: childCalc.totalChildSurcharge,
+          child_lines: childCalc.lines,
+        },
+      };
+    });
+  }
+
+  async submitReview(customerId: number, bookingId: number, data: { rating: number; comment: string }) {
+    const rating = Number(data?.rating);
+    if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+      throw new BadRequestException('Số sao đánh giá phải từ 1 đến 5.');
+    }
+    const comment = typeof data?.comment === 'string' ? data.comment.trim() : '';
+    if (comment.length < 5) {
+      throw new BadRequestException('Vui lòng nhập nhận xét tối thiểu 5 ký tự.');
+    }
+    return this.db.transaction(async manager => {
+      const booking = await manager.getRepository(Booking).findOne({
+        where: { id: bookingId, customer_id: customerId, is_archived: false },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!booking) throw new NotFoundException('Không tìm thấy booking.');
+      if (booking.booking_status !== BookingStatus.CHECKED_OUT) {
+        throw new BadRequestException('Chỉ đơn đặt phòng đã hoàn thành (đã trả phòng) mới có thể đánh giá.');
+      }
+      const [existing] = await manager.query(
+        `SELECT id, is_demo FROM reviews WHERE booking_id = ? FOR UPDATE`, [bookingId],
+      );
+      if (existing && Number(existing.is_demo) !== 1) {
+        throw new ConflictException('Bạn đã đánh giá đơn đặt phòng này trước đó.');
+      }
+      const now = new Date();
+      let reviewId = existing?.id;
+      if (existing) {
+        await manager.query(
+          `UPDATE reviews SET rating = ?, comment = ?, is_demo = 0, is_hidden = 0,
+             staff_reply = NULL, replied_by = NULL, replied_at = NULL, created_at = ? WHERE id = ?`,
+          [rating, comment, now, reviewId],
+        );
+      } else {
+        const result = await manager.query(
+          `INSERT INTO reviews (booking_id, customer_id, apartment_id, rating, comment, created_at)
+           VALUES (?, ?, ?, ?, ?, ?)`,
+          [bookingId, customerId, booking.apartment_id, rating, comment, now],
+        );
+        reviewId = result.insertId;
+      }
+      return {
+        success: true,
+        review: { id: reviewId, booking_id: bookingId, rating, comment, admin_reply: null, created_at: now.toISOString() },
+      };
     });
   }
 }

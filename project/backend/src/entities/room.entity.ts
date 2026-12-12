@@ -1,6 +1,7 @@
 import {
   Entity,
   PrimaryGeneratedColumn,
+  PrimaryColumn,
   Column,
   CreateDateColumn,
   UpdateDateColumn,
@@ -28,6 +29,12 @@ export class Apartment {
 
   @Column({ type: 'enum', enum: ['active', 'hidden', 'inactive', 'under_construction'], default: 'active' })
   status: 'active' | 'hidden' | 'inactive' | 'under_construction';
+
+  @Column({ type: 'date', nullable: true })
+  closure_start: string | null;
+
+  @Column({ type: 'date', nullable: true })
+  closure_end: string | null;
 
   @CreateDateColumn()
   created_at: Date;
@@ -63,6 +70,18 @@ export class RoomType {
 
   @Column()
   max_occupancy: number;
+
+  @Column({ type: 'int', default: 1 })
+  child_capacity: number;
+
+  @Column({ type: 'int', default: 1 })
+  max_extra_beds: number;
+
+  @Column('decimal', { precision: 12, scale: 2, default: 200000 })
+  extra_bed_price: number;
+
+  @Column('decimal', { precision: 12, scale: 2, default: 150000 })
+  child_surcharge: number;
 
   @Column({ type: 'text', nullable: true })
   description: string;
@@ -266,6 +285,18 @@ export class RoomImage {
 
   @CreateDateColumn()
   created_at: Date;
+}
+
+@Entity('room_image_files')
+export class RoomImageFile {
+  @PrimaryColumn({ type: 'char', length: 64, charset: 'ascii', collation: 'ascii_bin' })
+  storage_key: string;
+
+  @Column({ type: 'varchar', length: 32 })
+  mime_type: string;
+
+  @Column({ type: 'mediumblob', select: false })
+  content: Buffer;
 }
 
 @Entity('services')

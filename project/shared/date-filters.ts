@@ -2,7 +2,7 @@
 // SHARED ADMIN BOOKING DATE FILTERS (ASIA/HO_CHI_MINH UTC+7)
 // ========================================================
 
-export type DateView = 'all' | 'today' | 'upcoming';
+export type DateView = 'all' | 'today' | 'checkin_today' | 'checkout_today' | 'upcoming';
 export type DateSub =
   | 'all'
   | 'checkin'
@@ -69,6 +69,14 @@ export function matchesDateFilter(
   const startMs = new Date(rawStart).getTime();
   const endMs = new Date(rawEnd).getTime();
   const nowMs = now.getTime();
+
+  // 0. SẮP CHECK-IN HÔM NAY / SẮP CHECK-OUT HÔM NAY
+  if (view === 'checkin_today') {
+    return booking.booking_status === 'confirmed' && startDateVN === todayVN;
+  }
+  if (view === 'checkout_today') {
+    return booking.booking_status === 'checked_in' && endDateVN === todayVN;
+  }
 
   // 1. HÔM NAY
   if (view === 'today') {

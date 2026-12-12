@@ -26,10 +26,10 @@ export class PaymentsService {
     } finally { this.syncing = false; }
   }
   constructor(private db: DataSource, private gateway: PayosGateway, private config: ConfigService, private mail: CustomerMailService, private inventory: RoomInventoryService, private pinDelivery: PinDeliveryService) {}
-  private demoCharge(amount: number): number | null {
+  private demoCharge(): number | null {
     const enabled = String(this.config.get('PAYOS_DEMO_MODE', 'false')).toLowerCase() === 'true';
     const demo = Math.round(Number(this.config.get('PAYOS_DEMO_AMOUNT', 0)));
-    return enabled && Number.isSafeInteger(demo) && demo > 0 && demo < amount ? demo : null;
+    return enabled && Number.isSafeInteger(demo) && demo > 0 ? demo : null;
   }
 
   private async owned(customerId: number, id: number) {
@@ -38,12 +38,14 @@ export class PaymentsService {
     return booking;
   }
   private view(payment: Payment) {
-    return { payment_id: payment.id, booking_id: payment.booking_id, amount: Number(payment.amount), status: payment.payment_status,
+    return { payment_id: payment.id, booking_id: payment.booking_id, amount: Number(payment.amount),
+      payos_amount: Number(payment.provider_data?.demo_amount ?? payment.amount),
+      demo: payment.provider_data?.demo_amount != null, status: payment.payment_status,
       checkout_url: payment.provider_data?.checkout_url, order_code: payment.provider_data?.order_code, review_required: !!payment.provider_data?.review_required, wallet_used: Number(payment.provider_data?.wallet_reserved || 0) };
   }
   async wallet(customerId: number) {
     const customer = await this.db.getRepository(Customer).findOneByOrFail({ id: customerId });
-    return { balance: Number(customer.wallet_balance || 0), available: Math.max(0, Number(customer.wallet_balance || 0) - Number(customer.wallet_reserved || 0)) };
+    return { balance: Number(customer.wallet_balance || 0), available: Math.max(0, Number(customer.wallet_balance || 0) - Number(customer.wallet_reserved || 0)), demo_payos_amount: this.demoCharge() };
   }
   private checkoutUrl(value: string) {
     try { const url = new URL(value); if (url.protocol === 'https:' && (url.hostname === 'pay.payos.vn' || url.hostname.endsWith('.payos.vn'))) return url.href; } catch {}
@@ -54,8 +56,21 @@ export class PaymentsService {
     // Reconcile an earlier attempt before offering another link; never overwrite a paid receipt.
     const previous = await this.db.getRepository(Payment).findOne({ where: { booking_id: bookingId, payment_status: 'pending' }, order: { id: 'DESC' } });
     if (previous?.provider_data?.link_id) await this.reconcile(previous);
-    const payment = await this.db.transaction(async manager => {
+    const heldRooms = useWallet ? await this.db.getRepository(BookingRoom).findBy({ bookings_id: bookingId }) : [];
+    const lockedTypes = [...new Set(heldRooms.map(room => room.room_types_id))].sort((a, b) => a - b);
+    const decision = await this.db.transaction(async manager => {
+      for (const id of lockedTypes) {
+        await manager.getRepository(RoomType).findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
+      }
       const booking = await manager.getRepository(Booking).findOne({ where: { id: bookingId, customer_id: customerId }, lock: { mode: 'pessimistic_write' } });
+      if (!booking) throw new NotFoundException('Không tìm thấy đơn đặt phòng.');
+      if (booking.booking_status === BookingStatus.CONFIRMED) {
+        const receipt = await manager.getRepository(Transaction).findOneBy({
+          booking_id: bookingId, type: TransactionType.PAYMENT, payment_method: 'customer_wallet',
+          transaction_code: `WALLET_PAYMENT_${bookingId}`,
+        });
+        if (receipt) return { kind: 'wallet' as const, walletUsed: Number(receipt.amount), settledNow: false };
+      }
       if (booking.booking_status !== BookingStatus.PENDING_PAYMENT || !booking.hold_expires_at || booking.hold_expires_at <= new Date()) {
         throw new ConflictException('Đơn chưa đủ thông tin, đã hết giữ chỗ hoặc đã được xử lý. Vui lòng xem lại đơn.');
       }
@@ -69,24 +84,25 @@ export class PaymentsService {
         const pendingDemo = Number(pending.provider_data.demo_amount || 0) > 0;
         const pendingRemaining = Number(pending.amount) + Number(pending.provider_data.wallet_reserved || 0) - (pendingDemo ? 0 : Number(pending.provider_data.received_amount || 0));
         if (pendingRemaining !== remaining || pending.provider_data.hold_until !== booking.hold_expires_at.toISOString()) throw new ConflictException('Đơn đã thay đổi. Vui lòng liên hệ homestay để kiểm tra giao dịch trước đó.');
-        return pending;
+        return { kind: 'payos' as const, payment: pending };
       }
       const customer = await manager.getRepository(Customer).findOne({ where: { id: customerId }, lock: { mode: 'pessimistic_write' } });
       const available = Math.max(0, Math.floor(Number(customer.wallet_balance || 0) - Number(customer.wallet_reserved || 0)));
       const walletAmount = useWallet ? Math.min(available, remaining) : 0;
       const amount = remaining - walletAmount;
-      if (walletAmount > 0) {
-        customer.wallet_reserved = Number(customer.wallet_reserved || 0) + walletAmount;
-        await manager.getRepository(Customer).save(customer);
-      }
       if (amount === 0) {
         const rooms = await manager.getRepository(BookingRoom).findBy({ bookings_id: bookingId });
-        const availableRooms = await this.inventory.available([...new Set(rooms.map(r => r.room_types_id))], booking.booked_start_time, booking.booked_end_time, manager, booking.id);
-        if (!rooms.length || [...new Set(rooms.map(r => r.room_types_id))].some(typeId => availableRooms.filter(unit => unit.type.id === typeId).length < rooms.filter(line => line.room_types_id === typeId).length)) throw new ConflictException('Phòng không còn trống. Số dư chưa bị trừ.');
+        const typeIds = [...new Set(rooms.map(room => room.room_types_id))];
+        if (typeIds.some(id => !lockedTypes.includes(id))) {
+          throw new ConflictException('Danh sách phòng vừa thay đổi. Vui lòng kiểm tra lại đơn trước khi thanh toán.');
+        }
+        const availableRooms = await this.inventory.available(typeIds, booking.booked_start_time, booking.booked_end_time, manager, booking.id, booking.apartment_id);
+        const assignedRoomsAvailable = rooms.every(line => !line.room_id || availableRooms.some(unit => unit.room.id === line.room_id));
+        const enoughRooms = typeIds.every(typeId => availableRooms.filter(unit => unit.type.id === typeId).length >= rooms.filter(line => line.room_types_id === typeId).length);
+        if (!rooms.length || !assignedRoomsAvailable || !enoughRooms) throw new ConflictException('Phòng không còn trống. Số dư chưa bị trừ.');
         if (!transactions.length) {
           for (const old of payments.filter(p => p.payment_status === 'paid')) await manager.getRepository(Transaction).save(manager.getRepository(Transaction).create({ booking_id: bookingId, type: TransactionType.PAYMENT, amount: old.amount, payment_method: 'legacy_payment', transaction_code: `PAYMENT_${old.id}`, note: 'Đối soát khoản thu đã lưu' }));
         }
-        customer.wallet_reserved = Number(customer.wallet_reserved) - walletAmount;
         customer.wallet_balance = Number(customer.wallet_balance) - walletAmount;
         await manager.getRepository(Customer).save(customer);
         await manager.getRepository(Transaction).save(manager.getRepository(Transaction).create({ booking_id: bookingId, type: TransactionType.PAYMENT, amount: walletAmount, payment_method: 'customer_wallet', transaction_code: `WALLET_PAYMENT_${bookingId}`, note: 'Thanh toán bằng số dư khách hàng' }));
@@ -95,7 +111,11 @@ export class PaymentsService {
         await manager.getRepository(Booking).save(booking);
         if (booking.voucher_id) await manager.query('UPDATE vouchers SET used_count = used_count + 1 WHERE id = ?', [booking.voucher_id]);
         await manager.getRepository(AuditLog).save(manager.getRepository(AuditLog).create({ actor: `customer:${customerId}`, action: 'WALLET_PAYMENT_CONFIRMED', entity_type: 'BOOKINGS', entity_id: bookingId, new_value: JSON.stringify({ amount: walletAmount }) }));
-        return null;
+        return { kind: 'wallet' as const, walletUsed: walletAmount, settledNow: true };
+      }
+      if (walletAmount > 0) {
+        customer.wallet_reserved = Number(customer.wallet_reserved || 0) + walletAmount;
+        await manager.getRepository(Customer).save(customer);
       }
       const methods = manager.getRepository(PaymentMethod);
       let method = await methods.findOne({
@@ -109,19 +129,23 @@ export class PaymentsService {
       if (!method) {
         method = await methods.save(methods.create({ method_name: 'Thanh toán PayOS VietQR', provider_code: 'PAYOS', is_active: true }));
       }
-      const demoCharge = this.demoCharge(amount);
+      const demoCharge = this.demoCharge();
       let row = await manager.getRepository(Payment).save(manager.getRepository(Payment).create({ booking_id: bookingId, payment_method_id: method.id, amount, payment_status: 'pending' }));
       // PayOS order codes must stay unique across database resets (payment ids restart at 1),
       // otherwise PayOS returns a link created by an earlier deployment. Time-based codes avoid it.
       const orderCode = Date.now() * 1000 + (row.id % 1000);
       row.transaction_id = `PAYOS_${orderCode}`;
       row.provider_data = { order_code: orderCode, hold_until: booking.hold_expires_at.toISOString(), wallet_reserved: walletAmount, ...(demoCharge ? { demo_amount: demoCharge } : {}) };
-      return manager.getRepository(Payment).save(row);
+      return { kind: 'payos' as const, payment: await manager.getRepository(Payment).save(row) };
     });
-    if (!payment) {
-      try { await this.pinDelivery.ensureAndSend(bookingId, 'system'); } catch (error) { this.log.warn(`PIN delivery after wallet payment failed for booking ${bookingId}: ${(error as Error).message}`); }
-      return { booking_id: bookingId, amount: 0, status: 'paid', wallet_used: 0 };
+    if (decision.kind === 'wallet') {
+      if (decision.settledNow) {
+        try { await this.pinDelivery.ensureAndSend(bookingId, 'system'); }
+        catch (error) { this.log.warn(`PIN delivery after wallet payment failed for booking ${bookingId}: ${(error as Error).message}`); }
+      }
+      return { booking_id: bookingId, amount: 0, payos_amount: 0, status: 'paid', wallet_used: decision.walletUsed };
     }
+    const { payment } = decision;
     const charge = Number(payment.provider_data?.demo_amount ?? payment.amount);
     const origin = clientOrigin || this.getFrontendOrigin();
     if (payment.provider_data.checkout_url && payment.provider_data.origin === origin) return this.view(payment);
@@ -174,7 +198,7 @@ export class PaymentsService {
     const expectedAmount = Number(original.provider_data?.demo_amount ?? original.amount);
     if (Number(state.orderCode) !== original.provider_data?.order_code || Number(state.amount) !== expectedAmount || !state.id || (original.provider_data.link_id && state.id !== original.provider_data.link_id)) throw new BadRequestException('Giao dịch PayOS không khớp với đơn đã lưu.');
     if (state.status === 'PAID' && (!Number.isFinite(Number(state.amountPaid)) || Number(state.amountPaid) < expectedAmount || Number(state.amountRemaining) !== 0)) throw new BadRequestException('PayOS chưa xác nhận đủ tiền của đơn.');
-    let receipt: { to: string; code: string; amount: number; review: boolean } | null = null;
+    let receipt: { to: string; code: string; amount: number; demoValue?: number; review: boolean } | null = null;
     let pinBookingId: number | null = null;
     await this.db.transaction(async manager => {
       const bookedRooms = await manager.getRepository(BookingRoom).findBy({ bookings_id: original.booking_id });
@@ -202,7 +226,7 @@ export class PaymentsService {
           : delta;
         if (demoAmount > 0) row.provider_data.demo_credited = credited + ledgerAmount;
         if (ledgerAmount > 0) {
-          await manager.getRepository(Transaction).save(manager.getRepository(Transaction).create({ booking_id: booking.id, type: TransactionType.PAYMENT, amount: ledgerAmount, payment_method: demoAmount > 0 ? 'payos_demo' : 'payos', transaction_code: `${row.transaction_id}:${received}`, note: demoAmount > 0 ? `Thanh toán demo PayOS đủ ${demoAmount.toLocaleString('vi-VN')} đ, ghi nhận ${ledgerAmount.toLocaleString('vi-VN')} đ giá trị thật` : 'Khoản thu đã đối soát PayOS' }));
+          await manager.getRepository(Transaction).save(manager.getRepository(Transaction).create({ booking_id: booking.id, type: TransactionType.PAYMENT, amount: ledgerAmount, payment_method: demoAmount > 0 ? 'payos_demo' : 'payos', transaction_code: `${row.transaction_id}:${received}`, note: demoAmount > 0 ? `PayOS đã thu ${demoAmount.toLocaleString('vi-VN')} đ, ghi nhận ${ledgerAmount.toLocaleString('vi-VN')} đ giá trị đơn demo` : 'Khoản thu đã đối soát PayOS' }));
         }
       }
       row.provider_data = { ...row.provider_data, received_amount: Math.max(captured, received), provider_status: state.status, link_id: state.id };
@@ -251,7 +275,7 @@ export class PaymentsService {
         if (booking.verification_status === 'passed') pinBookingId = booking.id;
       }
       await manager.getRepository(AuditLog).save(manager.getRepository(AuditLog).create({ actor: 'payos', action: review ? 'PAYMENT_REVIEW_REQUIRED' : 'PAYMENT_CONFIRMED', entity_type: 'BOOKINGS', entity_id: booking.id, old_value: JSON.stringify({ booking_status: oldStatus }), new_value: JSON.stringify({ payment_id: row.id, amount: Number(row.amount), received_amount: Number(state.amountPaid), review_required: review, booking_status: booking.booking_status }) }));
-      if (booking.customer?.email) receipt = { to: booking.customer.email, code: booking.booking_code, amount: demoAmount > 0 ? Number(original.amount) : Number(state.amountPaid), review };
+      if (booking.customer?.email) receipt = { to: booking.customer.email, code: booking.booking_code, amount: Number(state.amountPaid), demoValue: demoAmount > 0 ? Number(original.amount) : undefined, review };
     });
     if (pinBookingId) {
       try { await this.pinDelivery.ensureAndSend(pinBookingId, 'system'); }
@@ -259,7 +283,11 @@ export class PaymentsService {
     }
     // Email is a notification after commit; an SMTP failure can never roll back or duplicate money.
     if (receipt) {
-      try { await this.mail.send(receipt.to, `Đã nhận thanh toán · ${receipt.code}`, `Đồi Bông Gòn đã nhận thanh toán ${receipt.amount.toLocaleString('vi-VN')} đ cho đơn ${receipt.code}. ${receipt.review ? 'Đơn cần homestay kiểm tra lại tình trạng giữ phòng. Vui lòng liên hệ hỗ trợ.' : 'Đơn đặt phòng đã được xác nhận.'} Tra cứu thông tin tại ${this.getFrontendOrigin()}/tra-cuu. Mã vào cửa chỉ hiển thị khi đủ điều kiện lưu trú.`); }
+      const received = receipt.amount.toLocaleString('vi-VN');
+      const paymentText = receipt.demoValue == null
+        ? `Đồi Bông Gòn đã nhận thanh toán ${received} đ cho đơn ${receipt.code}.`
+        : `PayOS đã nhận ${received} đ cho giao dịch demo của đơn ${receipt.code}. Giá trị ghi nhận trong hệ thống demo là ${receipt.demoValue.toLocaleString('vi-VN')} đ.`;
+      try { await this.mail.send(receipt.to, `Đã nhận thanh toán · ${receipt.code}`, `${paymentText} ${receipt.review ? 'Đơn cần homestay kiểm tra lại tình trạng giữ phòng. Vui lòng liên hệ hỗ trợ.' : 'Đơn đặt phòng đã được xác nhận.'} Tra cứu thông tin tại ${this.getFrontendOrigin()}/tra-cuu. Mã vào cửa chỉ hiển thị khi đủ điều kiện lưu trú.`); }
       catch { this.log.warn(`Payment ${paymentId}: receipt email was not delivered; payment remains recorded.`); }
     }
   }

@@ -20,8 +20,8 @@ async function verify() {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      email: 'admin@homestay.vn',
-      password: 'duanmoi123',
+      email: 'admin@example.test',
+      password: 'Local-Demo-Booking-2026',
     }),
   });
 

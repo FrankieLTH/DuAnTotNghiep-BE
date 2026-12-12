@@ -1,0 +1,5 @@
+CREATE TABLE IF NOT EXISTS room_image_files (
+  storage_key CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL PRIMARY KEY,
+  mime_type VARCHAR(32) NOT NULL,
+  content MEDIUMBLOB NOT NULL
+) ENGINE=InnoDB;

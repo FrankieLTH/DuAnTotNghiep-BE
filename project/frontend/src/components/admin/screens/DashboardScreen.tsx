@@ -10,12 +10,13 @@ import {
   formatMoney,
   ConfirmDialog,
 } from '../AdminUI';
-import { IconCompare, IconRefresh } from '../AdminIcons';
+import { IconCompare } from '../AdminIcons';
+import { RevenueChart, REVENUE_BRANCH_COLORS } from './RevenueChart';
 import { AdminUser } from '../AdminLayout';
 
 interface DashboardScreenProps {
   currentUser: AdminUser;
-  selectedBranchId: number; // 0 = all, 1 = CN1, 2 = CN2
+  selectedBranchId: number; // 0 = all branches
   onNavigateToBooking: (bookingId?: string) => void;
   onShowToast: (msg: string, type?: 'success' | 'error' | 'warning' | 'info') => void;
 }
@@ -60,8 +61,6 @@ type DashboardStats = {
   generated_at: string;
 };
 
-const CHART_COLORS = ['#B4532A', '#D97706', '#0F766E', '#2563EB'];
-
 export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   currentUser,
   selectedBranchId,
@@ -105,27 +104,21 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     return () => { active = false; };
   }, [currentUser.id, currentUser.role, currentUser.email, currentUser.branchId, selectedBranchId]);
 
-  const stats = dashboardStats;
+  const scopedBranchId = currentUser.role === 'manager' ? (currentUser.branchId ?? 0) : selectedBranchId;
+  const stats = dashboardStats?.period === period && (dashboardStats.apartment_id ?? 0) === scopedBranchId
+    ? dashboardStats
+    : null;
   const revenueValue = Number(stats?.revenue || 0);
   const bookingCount = Number(stats?.booking_count || 0);
   const vacantRooms = `${Number(stats?.vacant_rooms_count || 0)} / ${Number(stats?.total_rooms_count || 0)}`;
   const pendingRefundCount = pendingRefunds.length;
-  const chartData = stats?.revenue_series || [];
-  const chartBranches = stats?.branches || [];
-  const chartBranchIds = selectedBranchId === 0
-    ? chartBranches.map((branch) => branch.id)
-    : chartBranches.filter((branch) => branch.id === selectedBranchId).map((branch) => branch.id);
-  const chartMax = Math.max(
-    1,
-    ...chartData.flatMap((row) => chartBranchIds.map((branchId) => Math.max(0, Number(row.by_branch[String(branchId)] || 0)))),
-  );
   const branchComparison = stats?.branch_comparison || [];
 
   const statItems = [
     {
       label: 'Tổng Doanh Thu',
       value: formatMoney(revenueValue),
-      subValue: 'Doanh thu thực ghi nhận trong kỳ',
+      subValue: 'Tiền thu trừ hoàn tiền trong kỳ',
       highlight: true,
     },
     {
@@ -178,7 +171,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     <div className="space-y-6">
       {/* Period Filter Bar & Comparison Button */}
       <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-3 border border-[#E5E0D8] rounded-[6px]">
-        <div className="flex items-center gap-1.5 text-xs">
+        <div className="flex flex-wrap items-center gap-1.5 text-xs">
           <span className="font-medium text-[#78716C] mr-1">Xem theo kỳ:</span>
           {(['week', 'month', 'quarter', 'year', 'all'] as const).map((pKey) => {
             const labels = {
@@ -191,6 +184,8 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
             return (
               <button
                 key={pKey}
+                type="button"
+                aria-pressed={period === pKey}
                 onClick={() => setPeriod(pKey)}
                 className={`px-3 py-1.5 rounded-[4px] font-medium transition-colors cursor-pointer ${
                   period === pKey
@@ -225,75 +220,14 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
       {/* KPI Stat Row */}
       <StatRow items={statItems} />
 
-      {/* Bar Chart: Doanh thu theo ngày */}
-      <div className="bg-white border border-[#E5E0D8] rounded-[6px] p-5">
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-4 pb-3 border-b border-[#E5E0D8]">
-          <div>
-            <h2 className="text-base font-semibold text-[#1C1917]">
-              Biểu đồ doanh thu {period === 'week' ? '7 ngày gần nhất' : 'theo chu kỳ'}
-            </h2>
-            <p className="text-xs text-[#78716C] mt-0.5">
-              Đơn vị: VNĐ • Cột màu đất nung thể hiện doanh thu thực nhận
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-4 text-xs">
-            {chartBranchIds.map((branchId, index) => {
-              const branch = chartBranches.find((item) => item.id === branchId);
-              return (
-                <div key={branchId} className="flex items-center gap-1.5">
-                  <span className="w-3 h-3 rounded-sm" style={{ backgroundColor: CHART_COLORS[index % CHART_COLORS.length] }} />
-                  <span className="text-[#44403C]">{branch?.name || `Chi nhánh #${branchId}`}</span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Clean Bar Visualization */}
-        <div className="pt-4 pb-2">
-          {chartData.length === 0 ? (
-            <p className="py-16 text-center text-xs text-[#78716C]">Chưa có giao dịch trong kỳ đã chọn.</p>
-          ) : (
-            <div className="flex items-end gap-3 min-w-full h-56 border-b border-[#E5E0D8] px-2 overflow-x-auto">
-              {chartData.map((row) => {
-                const totalVal = chartBranchIds.reduce(
-                  (sum, branchId) => sum + Number(row.by_branch[String(branchId)] || 0),
-                  0,
-                );
-                return (
-                  <div key={row.key} className="flex flex-col items-center h-full justify-end group min-w-[58px] flex-1">
-                    <div className="text-[11px] font-mono font-medium text-[#78716C] mb-1.5 tabular-nums opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap">
-                      {formatMoney(totalVal)}
-                    </div>
-                    <div className="w-full max-w-[70px] flex items-end gap-1 h-44 justify-center">
-                      {chartBranchIds.map((branchId, branchIndex) => {
-                        const value = Number(row.by_branch[String(branchId)] || 0);
-                        const branch = chartBranches.find((item) => item.id === branchId);
-                        const heightPct = Math.max(0, Math.round((Math.max(0, value) / chartMax) * 100));
-                        return (
-                          <div
-                            key={branchId}
-                            className="w-1/2 rounded-t-[2px] hover:opacity-90 transition-all cursor-pointer"
-                            style={{
-                              height: `${heightPct}%`,
-                              minHeight: value > 0 ? '2px' : '0',
-                              backgroundColor: CHART_COLORS[branchIndex % CHART_COLORS.length],
-                            }}
-                            title={`${branch?.name || `Chi nhánh #${branchId}`}: ${formatMoney(value)}`}
-                          />
-                        );
-                      })}
-                    </div>
-                    <span className="text-xs text-[#78716C] mt-2 font-medium truncate w-full text-center">
-                      {row.label}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      </div>
+      <RevenueChart
+        key={scopedBranchId}
+        points={stats?.revenue_series ?? []}
+        branches={dashboardStats?.branches ?? []}
+        selectedBranchId={scopedBranchId}
+        loading={dashboardLoading || (!stats && !dashboardError)}
+        error={Boolean(dashboardError)}
+      />
       {/* Two Short Lists: Checkouts & Pending Refunds */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Short List 1: Sắp trả phòng hôm nay */}
@@ -462,7 +396,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
               <tr>
                 <th className="p-2.5">Chỉ số vận hành</th>
                 {branchComparison.map((branch, index) => (
-                  <th key={branch.apartment_id} className="p-2.5 font-semibold" style={{ color: CHART_COLORS[index % CHART_COLORS.length] }}>
+                  <th key={branch.apartment_id} className="p-2.5 font-semibold" style={{ color: REVENUE_BRANCH_COLORS[index % REVENUE_BRANCH_COLORS.length] }}>
                     {branch.name}
                   </th>
                 ))}

@@ -7,6 +7,7 @@ import { BookingsScreen } from '../components/admin/screens/BookingsScreen';
 import { RoomsScreen } from '../components/admin/screens/RoomsScreen';
 import { BranchesScreen } from '../components/admin/screens/BranchesScreen';
 import { CustomersScreen } from '../components/admin/screens/CustomersScreen';
+import { ReviewsScreen } from '../components/admin/screens/ReviewsScreen';
 import { VouchersScreen } from '../components/admin/screens/VouchersScreen';
 import { StaffScreen } from '../components/admin/screens/StaffScreen';
 import { AuditLogsScreen } from '../components/admin/screens/AuditLogsScreen';
@@ -31,6 +32,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onGoHome }) => {
   // Navigation and active branch
   const [activeScreen, setActiveScreen] = useState<AdminScreenKey>('dashboard');
   const [selectedBranchId, setSelectedBranchId] = useState<number>(0); // 0 = all branches
+  const [roomTab, setRoomTab] = useState<'rooms' | 'types'>('rooms');
   const [searchTargetBooking, setSearchTargetBooking] = useState<string>('');
 
   // Toast notifications
@@ -113,6 +115,12 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onGoHome }) => {
           subtitle: 'Hồ sơ khách hàng, phân loại tài khoản tự động và lịch sử booking theo chi nhánh',
           isViewOnly: false,
         };
+      case 'reviews':
+        return {
+          title: 'Đánh giá từ khách hàng',
+          subtitle: 'Xem nhận xét, điểm đánh giá theo chi nhánh và phản hồi khách hàng',
+          isViewOnly: false,
+        };
       case 'vouchers':
         return {
           title: 'Mã giảm giá & Khuyến mãi',
@@ -189,18 +197,32 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onGoHome }) => {
           <RoomsScreen
             currentUser={currentUser}
             selectedBranchId={selectedBranchId}
+            initialTab={roomTab}
             onShowToast={showToast}
           />
         )}
 
         {/* Screen 5: Quản lý chi nhánh (Admin only) */}
         {activeScreen === 'branches' && (
-          <BranchesScreen currentUser={currentUser} onShowToast={showToast} />
+          <BranchesScreen currentUser={currentUser} onShowToast={showToast} onManageRooms={(id, tab) => {
+            setSelectedBranchId(id);
+            setRoomTab(tab);
+            setActiveScreen('rooms');
+          }} />
         )}
 
         {/* Screen 6: Quản lý khách hàng */}
         {activeScreen === 'customers' && (
           <CustomersScreen currentUser={currentUser} onShowToast={showToast} />
+        )}
+
+        {/* Screen 6b: Đánh giá khách hàng */}
+        {activeScreen === 'reviews' && (
+          <ReviewsScreen
+            currentUser={currentUser}
+            selectedBranchId={selectedBranchId}
+            onShowToast={showToast}
+          />
         )}
 
         {/* Screen 7: Mã giảm giá */}

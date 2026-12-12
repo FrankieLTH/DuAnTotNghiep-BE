@@ -30,7 +30,7 @@ async function api(path, options = {}) {
   try {
     const login = await api('/auth/admin/login', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: 'admin@homestay.vn', password: 'duanmoi123' }),
+      body: JSON.stringify({ email: 'admin@example.test', password: 'Local-Demo-Booking-2026' }),
     });
     const token = login.body?.access_token;
     if (!token) throw new Error('Admin login failed: ' + JSON.stringify(login.body));

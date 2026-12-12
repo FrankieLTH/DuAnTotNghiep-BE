@@ -6,8 +6,8 @@ require('dotenv').config();
 const mysql = require('mysql2/promise');
 
 const API = (process.env.TEST_API_URL || 'http://127.0.0.1:3002/api').replace(/\/$/, '');
-const ADMIN_EMAIL = process.env.TEST_ADMIN_EMAIL || 'admin@homestay.vn';
-const ADMIN_PASSWORD = process.env.TEST_ADMIN_PASSWORD || 'duanmoi123';
+const ADMIN_EMAIL = process.env.TEST_ADMIN_EMAIL || 'admin@example.test';
+const ADMIN_PASSWORD = process.env.TEST_ADMIN_PASSWORD || 'Local-Demo-Booking-2026';
 
 async function api(path, options = {}) {
   const response = await fetch(API + path, options);

@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { guestOccupancy, suggestedRooms, roomsAfterGuestChange } from '@shared/helpers/clientBooking';
-import { SEED_APARTMENTS, getApartments, ApartmentItem, SearchParams } from '../../services/dataService';
+import { getApartments, ApartmentItem, SearchParams } from '../../services/dataService';
 import { bangkokDateString, addDaysBangkok } from '../../utils/bangkokDate';
+import { branchNotice } from '../../utils/branchAvailability';
 
 interface SearchBookingBarProps {
   initialParams?: Partial<SearchParams>;
@@ -14,20 +15,26 @@ export const SearchBookingBar: React.FC<SearchBookingBarProps> = ({
   onSearch,
   className = '',
 }) => {
-  const [apartments,setApartments]=useState<ApartmentItem[]>(SEED_APARTMENTS);
-  useEffect(()=>{let active=true;getApartments().then(rows=>{if(active&&rows.length){setApartments(rows);setBranchId(current=>rows.some(a=>a.id===current)?current:rows[0].id);}}).catch(()=>{});return()=>{active=false;};},[]);
+  const [apartments, setApartments] = useState<ApartmentItem[]>([]);
+  useEffect(() => {
+    let active = true;
+    getApartments().then(rows => { if (active) setApartments(rows); }).catch(() => {});
+    return () => { active = false; };
+  }, []);
 
   const todayStr = bangkokDateString();
   const defaultCheckOutStr = addDaysBangkok(2);
 
   // States
   const [branchId, setBranchId] = useState<number>(
-    initialParams?.branchId || apartments[0]?.id || 1
+    initialParams?.branchId ?? 0
   );
   const [checkIn, setCheckIn] = useState<string>(initialParams?.checkIn || todayStr);
   const [checkOut, setCheckOut] = useState<string>(
     initialParams?.checkOut || defaultCheckOutStr
   );
+  const selectedBranch = apartments.find(apartment => apartment.id === branchId);
+  const selectedBranchNotice = selectedBranch && branchNotice(selectedBranch, checkIn, checkOut);
   const [adults, setAdults] = useState<number>(initialParams?.adults ?? 2);
   const [children, setChildren] = useState<number>(initialParams?.children ?? 0);
   const [childrenAges, setChildrenAges] = useState<number[]>(
@@ -209,10 +216,11 @@ export const SearchBookingBar: React.FC<SearchBookingBarProps> = ({
               <span className="text-xs sm:text-sm font-semibold text-[#241C18] truncate">
                 {branchId === 0
                   ? 'Tất cả cơ sở (Vũng Tàu)'
-                  : (apartments.find((a) => a.id === branchId)?.name ?? 'Chọn cơ sở')}
+                  : (selectedBranch?.name ?? 'Chọn cơ sở')}
               </span>
               <span className="text-xs text-[#73665C] ml-1">▾</span>
             </div>
+            {selectedBranchNotice && <span className="block text-[11px] font-semibold text-[#8C5228] mt-1">{selectedBranchNotice}</span>}
           </button>
 
           {/* Popover chọn chi nhánh đồng bộ với Khách & Phòng */}
@@ -240,7 +248,7 @@ export const SearchBookingBar: React.FC<SearchBookingBarProps> = ({
                 >
                   <div>
                     <span className="font-bold text-xs block">Tất cả cơ sở (Vũng Tàu)</span>
-                    <span className="text-[11px] text-[#73665C] block mt-0.5">Hệ thống 3 cơ sở tại Vũng Tàu</span>
+                    {apartments.length > 0 && <span className="text-[11px] text-[#73665C] block mt-0.5">Hệ thống {apartments.length} cơ sở tại Vũng Tàu</span>}
                   </div>
                   {branchId === 0 && <span className="text-[#C4572E] font-bold text-xs">✓ Đang chọn</span>}
                 </button>
@@ -248,6 +256,7 @@ export const SearchBookingBar: React.FC<SearchBookingBarProps> = ({
                 {/* Danh sách từng cơ sở */}
                 {apartments.map((apt) => {
                   const isActive = apt.id === branchId;
+                  const notice = branchNotice(apt, checkIn, checkOut);
                   return (
                     <button
                       key={apt.id}
@@ -266,6 +275,7 @@ export const SearchBookingBar: React.FC<SearchBookingBarProps> = ({
                       <div className="min-w-0 pr-2">
                         <span className="font-bold text-xs block truncate">{apt.name}</span>
                         <span className="text-[11px] text-[#73665C] block truncate mt-0.5">{apt.address}</span>
+                        {notice && <span className="block text-[11px] font-semibold text-[#8C5228] mt-1">{notice}</span>}
                       </div>
                       {isActive && <span className="text-[#C4572E] font-bold text-xs shrink-0">✓ Đang chọn</span>}
                     </button>
@@ -283,6 +293,7 @@ export const SearchBookingBar: React.FC<SearchBookingBarProps> = ({
           </label>
           <input
             type="date"
+            aria-label="Ngày nhận phòng"
             min={todayStr}
             value={checkIn}
             onInvalid={(e) => e.currentTarget.setCustomValidity('Ngày nhận phòng không thể là ngày đã qua. Vui lòng chọn từ hôm nay trở đi.')}
@@ -310,6 +321,7 @@ export const SearchBookingBar: React.FC<SearchBookingBarProps> = ({
           </div>
           <input
             type="date"
+            aria-label="Ngày trả phòng"
             min={checkIn || todayStr}
             value={checkOut}
             onInvalid={(e) => e.currentTarget.setCustomValidity('Ngày trả phòng cần sau ngày nhận phòng. Vui lòng chọn lại.')}

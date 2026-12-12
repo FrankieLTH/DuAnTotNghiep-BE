@@ -2,6 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Apartment, Room, Service } from '../../entities/room.entity';
+import { branchOperationColumns } from './branch-availability';
 
 @Injectable()
 export class RoomsService {
@@ -15,7 +16,8 @@ export class RoomsService {
   ) {}
 
   async getApartments() {
-    return this.apartmentRepository.find({ where: { status: 'active' } });
+    return this.apartmentRepository.query(`SELECT a.id, a.name, a.address, a.hotline, a.status,
+      ${branchOperationColumns('a')} FROM apartments a ORDER BY a.id`);
   }
 
   async getRooms(query: { apartment_id?: number; min_price?: number; max_price?: number; status?: string }) {
@@ -99,6 +101,51 @@ export class RoomsService {
 
   async getServices() {
     return this.serviceRepository.find({ where: { is_active: true } });
+  }
+
+  async getRoomFacilities() {
+    return this.roomRepository.manager.query(`
+      SELECT DISTINCT f.id, f.name, f.category
+      FROM room_features f
+      JOIN room_feature_map m ON m.feature_id = f.id
+      JOIN rooms r ON r.room_id = m.room_id
+      JOIN room_types t ON t.id = r.room_type_id
+      WHERE f.is_active = 1 AND t.is_active = 1
+        AND r.is_hidden = 0 AND r.deleted_at IS NULL AND r.status <> 'inactive'
+      ORDER BY f.category, f.name
+    `);
+  }
+
+  async getCustomerReviews() {
+    return this.roomRepository.manager.query(`
+      SELECT review.id, review.rating, review.is_demo, review.created_at,
+        CASE WHEN CHAR_LENGTH(TRIM(review.comment)) > 480
+          THEN CONCAT(LEFT(TRIM(review.comment), 480), '…')
+          ELSE TRIM(review.comment)
+        END AS comment,
+        CASE WHEN review.is_demo = 1 AND TRIM(customer.full_name) REGEXP '[0-9]+$'
+          THEN CONCAT('Khách ', REGEXP_SUBSTR(TRIM(customer.full_name), '[0-9]+$'))
+          ELSE CONCAT(UPPER(LEFT(TRIM(customer.full_name), 1)), '. ',
+            SUBSTRING_INDEX(TRIM(customer.full_name), ' ', -1))
+        END AS author,
+        CASE WHEN review.is_demo = 1 AND TRIM(customer.full_name) REGEXP '[0-9]{2,}$'
+          THEN CONCAT(UPPER(LEFT(TRIM(customer.full_name), 1)), RIGHT(TRIM(customer.full_name), 2))
+          ELSE UPPER(CONCAT(LEFT(TRIM(customer.full_name), 1),
+            LEFT(SUBSTRING_INDEX(TRIM(customer.full_name), ' ', -1), 1)))
+        END AS avatar_initials,
+        apartment.name AS apartment_name
+      FROM reviews review
+      JOIN bookings booking ON booking.id = review.booking_id
+        AND booking.customer_id = review.customer_id
+        AND booking.apartment_id = review.apartment_id
+      JOIN customer ON customer.customer_id = review.customer_id
+      JOIN apartments apartment ON apartment.id = review.apartment_id
+      WHERE review.is_hidden = 0 AND customer.is_hidden = 0 AND CHAR_LENGTH(TRIM(customer.full_name)) > 0
+        AND booking.booking_status = 'checked_out' AND booking.is_archived = 0
+        AND review.rating BETWEEN 1 AND 5 AND CHAR_LENGTH(TRIM(review.comment)) > 0
+      ORDER BY review.is_demo, review.created_at DESC, review.id DESC
+      LIMIT 5
+    `);
   }
   async getAmenities(){return this.roomRepository.manager.query('SELECT id,name,category FROM amenities ORDER BY category,name');}
   private async parentOf(typeIds:number[]){

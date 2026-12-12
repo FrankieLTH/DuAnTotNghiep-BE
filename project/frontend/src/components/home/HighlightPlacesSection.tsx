@@ -1,160 +1,98 @@
-import React, { useState } from 'react';
+import { useState, type CSSProperties, type PointerEvent } from 'react';
 
-interface HighlightPlacesSectionProps {
-  onExploreMore?: () => void;
+const places = [
+  { id: 'bach-dinh', name: 'Bạch Dinh', area: 'Đường Trần Phú', lat: 10.35073, lon: 107.06862, author: 'Phó Nháy', file: 'Bạch Dinh.jpg', license: 'Phạm vi công cộng' },
+  { id: 'bai-truoc', name: 'Bãi Trước', area: 'Vịnh trung tâm', lat: 10.34472, lon: 107.0742, author: 'NDTK08', file: 'Bai Truoc Vung Tau.jpg', license: 'CC BY 4.0', licenseUrl: 'https://creativecommons.org/licenses/by/4.0/' },
+  { id: 'hai-dang', name: 'Hải đăng Vũng Tàu', area: 'Núi Nhỏ', lat: 10.33411, lon: 107.07769, author: 'BrightRaven', file: 'Vung Tau lighthouse.JPG', license: 'CC BY 3.0', licenseUrl: 'https://creativecommons.org/licenses/by/3.0/' },
+  { id: 'bai-sau', name: 'Bãi Sau', area: 'Đường Thùy Vân', lat: 10.33580, lon: 107.08895, author: 'Willyvu', file: 'Ảnh đẹp Vũng Tàu - Biển bãi sau - Gần Hòn Bà.jpg', license: 'CC BY-SA 4.0', licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/' },
+  { id: 'nghinh-phong', name: 'Mũi Nghinh Phong', area: 'Cuối đường Hạ Long', lat: 10.32047, lon: 107.08372, author: 'Chuhai07', file: 'Mũi Nghinh Phong 05022026.jpg', license: 'CC0', licenseUrl: 'https://creativecommons.org/publicdomain/zero/1.0/' },
+];
+
+const homestayPin = {
+  lat: (places[1].lat + places[3].lat) / 2,
+  lon: (places[1].lon + places[3].lon) / 2,
+};
+
+// Bounds of the static OpenStreetMap-based map artwork, north at the top.
+function position(place: { lat: number; lon: number }): CSSProperties {
+  return {
+    '--marker-x': `${100 * (place.lon - 107.043) / (107.112 - 107.043)}%`,
+    '--marker-y': `${100 * (10.367 - place.lat) / (10.367 - 10.313)}%`,
+  } as CSSProperties;
 }
 
-export const HighlightPlacesSection: React.FC<HighlightPlacesSectionProps> = ({ onExploreMore }) => {
-  const [activeCategory, setActiveCategory] = useState('all');
+export function HighlightPlacesSection({ onExploreMore }: { onExploreMore: () => void }) {
+  const [hovered, setHovered] = useState<string | null>(null);
+  const [focused, setFocused] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
+  const activeId = hovered ?? focused ?? selected;
+  const preview = places.find(place => place.id === activeId);
 
-  const categories = [
-    { id: 'all', label: 'Tất cả' },
-    { id: 'beach', label: 'Bãi biển' },
-    { id: 'nature', label: 'Thiên nhiên' },
-    { id: 'checkin', label: 'Điểm ngắm cảnh' },
-    { id: 'culture', label: 'Văn hóa bản địa' },
-  ];
-
-  const places = [
-    {
-      id: 1,
-      title: 'Bãi Trước',
-      category: 'beach',
-      image: 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=600&q=80',
-    },
-    {
-      id: 2,
-      title: 'Mũi Nghinh Phong',
-      category: 'beach',
-      image: 'https://images.unsplash.com/photo-1519046904884-53103b34b206?auto=format&fit=crop&w=600&q=80',
-    },
-    {
-      id: 3,
-      title: 'Bãi Sau',
-      category: 'beach',
-      image: 'https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=600&q=80',
-    },
-    {
-      id: 4,
-      title: 'Đảo Hòn Bà',
-      category: 'nature',
-      image: 'https://images.unsplash.com/photo-1505118380757-91f5f5632de0?auto=format&fit=crop&w=600&q=80',
-    },
-    {
-      id: 5,
-      title: 'Đồi Con Heo',
-      category: 'nature',
-      image: 'https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=600&q=80',
-    },
-    {
-      id: 6,
-      title: 'Hồ Mây Park',
-      category: 'nature',
-      image: 'https://images.unsplash.com/photo-1470071459604-3b5ec3a7fe05?auto=format&fit=crop&w=600&q=80',
-    },
-    {
-      id: 7,
-      title: 'Rừng Nguyên Sinh',
-      category: 'nature',
-      image: 'https://images.unsplash.com/photo-1448375240586-882707db888b?auto=format&fit=crop&w=600&q=80',
-    },
-    {
-      id: 8,
-      title: 'Bến Thuyền Marina',
-      category: 'checkin',
-      image: 'https://images.unsplash.com/photo-1544551763-46a013bb70d5?auto=format&fit=crop&w=600&q=80',
-    },
-    {
-      id: 9,
-      title: 'Bãi Rạng Ghềnh Đá',
-      category: 'beach',
-      image: 'https://images.unsplash.com/photo-1510414842594-a61c69b5ae57?auto=format&fit=crop&w=600&q=80',
-    },
-    {
-      id: 10,
-      title: 'Phòng Trà View Đồi',
-      category: 'checkin',
-      image: 'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?auto=format&fit=crop&w=600&q=80',
-    },
-    {
-      id: 11,
-      title: 'Ngắm Sao Núi Nhỏ',
-      category: 'culture',
-      image: 'https://images.unsplash.com/photo-1506703719100-a0f3a48c0f86?auto=format&fit=crop&w=600&q=80',
-    },
-    {
-      id: 12,
-      title: 'Hoàng Hôn Biển Vàng',
-      category: 'beach',
-      image: 'https://images.unsplash.com/photo-1495616811223-4d98c6e9c869?auto=format&fit=crop&w=600&q=80',
-    },
-  ];
-
-  const filteredPlaces =
-    activeCategory === 'all'
-      ? places
-      : places.filter((p) => p.category === activeCategory);
+  function previewEvents(id: string) {
+    return {
+      onPointerEnter: (event: PointerEvent) => { if (event.pointerType === 'mouse') setHovered(id); },
+      onPointerLeave: () => setHovered(current => current === id ? null : current),
+      onFocus: () => setFocused(id),
+      onBlur: () => setFocused(current => current === id ? null : current),
+      onClick: () => setSelected(id),
+    };
+  }
 
   return (
-    <section className="py-20 md:py-28 px-4 max-w-7xl mx-auto font-sans">
-      {/* Tiêu đề & CTA */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between mb-8 gap-4">
-        <div>
-          <span className="text-xs uppercase tracking-[0.25em] font-semibold text-[#9E472A] block mb-2">
-            Hành trình khám phá
-          </span>
-          <h2 className="font-serif font-bold text-3xl sm:text-4xl text-[#1E1B18] tracking-wide">
-            Địa điểm nổi bật quanh Homestay
-          </h2>
+    <section id="dia-diem-noi-bat" className="mx-auto max-w-7xl scroll-mt-48 px-5 py-16 sm:px-8 md:scroll-mt-32 md:py-24 lg:px-12" aria-labelledby="home-places-heading">
+      <div className="home-places">
+        <div className="home-place-copy">
+          <h2 id="home-places-heading" className="home-feature-heading font-serif">Địa điểm nổi bật quanh homestay</h2>
+          <p className="mt-3 text-sm text-[#5e5145]">Chọn địa điểm để xem ảnh tại vị trí tương ứng.</p>
+          <ol className="home-place-list">
+            {places.map((place, index) => (
+              <li key={place.id}>
+                <button type="button" data-active={activeId === place.id} aria-pressed={selected === place.id} {...previewEvents(place.id)}>
+                  <span className="home-place-number" aria-hidden="true">{index + 1}</span>
+                  <span><span className="block font-semibold">{place.name}</span><span className="text-xs text-[#604d40]">{place.area}</span></span>
+                </button>
+              </li>
+            ))}
+          </ol>
+          <button type="button" onClick={onExploreMore} className="home-section-link">Khám phá Vũng Tàu →</button>
         </div>
-        <button
-          onClick={onExploreMore}
-          className="inline-flex items-center gap-2 border border-[#1E1B18] text-[#1E1B18] hover:bg-[#1E1B18] hover:text-white px-5 py-2 rounded-lg text-xs font-semibold tracking-wider transition-colors self-start sm:self-auto cursor-pointer"
-        >
-          <span>Xem bản đồ chi tiết</span>
-          <span>→</span>
-        </button>
-      </div>
-
-      {/* Filter Tabs */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-4 mb-8 scrollbar-none">
-        {categories.map((cat) => (
-          <button
-            key={cat.id}
-            onClick={() => setActiveCategory(cat.id)}
-            className={`px-4 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer border ${
-              activeCategory === cat.id
-                ? 'bg-[#1E1B18] text-white border-[#1E1B18]'
-                : 'bg-white text-[#736B63] hover:text-[#1E1B18] border-[#E8E3DA]'
-            }`}
-          >
-            {cat.label}
-          </button>
-        ))}
-      </div>
-
-      {/* Grid 12 ảnh */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
-        {filteredPlaces.map((place) => (
-          <div
-            key={place.id}
-            className="group relative rounded-xl overflow-hidden aspect-[4/3] shadow-xs hover:shadow-md transition-all duration-300 cursor-pointer"
-          >
-            <img
-              src={place.image}
-              alt={place.title}
-              className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-500 ease-out"
-            />
-            <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/15 to-transparent pointer-events-none" />
-
-            <div className="absolute bottom-0 left-0 right-0 p-3.5 text-white">
-              <h3 className="font-serif font-bold text-sm sm:text-base text-white group-hover:text-amber-200 transition-colors">
-                {place.title}
-              </h3>
-            </div>
+        <div className="home-map-wrap">
+          <div className="home-map" aria-label="Vị trí các điểm tham quan ở Vũng Tàu">
+            <img className="home-map-base" src="/vung-tau/map.webp" alt="" width="1400" height="1100" loading="lazy" decoding="async" />
+            <span className="home-map-north" aria-hidden="true">Bắc ↑</span>
+            <span className="home-map-sea" aria-hidden="true">Biển Đông</span>
+            <span className="home-map-homestay-pin" style={position(homestayPin)} role="img" aria-label="Đồi Bông Gòn, vị trí minh họa">
+              <img src="/logo-mark-cream.png" width="44" height="44" alt="" />
+            </span>
+            {places.map((place, index) => (
+              <button type="button" className="home-place-marker home-place-number" key={place.id}
+                style={position(place)} data-active={activeId === place.id} aria-pressed={selected === place.id}
+                aria-label={`${index + 1}. ${place.name}`} {...previewEvents(place.id)}>{index + 1}</button>
+            ))}
+            {preview && (
+              <figure key={preview.id} className="home-map-preview" style={position(preview)} data-below={preview.lat > 10.347}>
+                <div className="home-map-preview-photo">
+                  <img src={`/vung-tau/${preview.id}.webp`} alt="" decoding="async" />
+                  <figcaption>{preview.name}</figcaption>
+                </div>
+              </figure>
+            )}
+            <a className="home-map-credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>
           </div>
-        ))}
+          <details className="home-photo-credits">
+            <summary>Nguồn ảnh địa danh</summary>
+            <ul>{places.map(place => (
+              <li key={place.id}>
+                <a href={`https://commons.wikimedia.org/wiki/File:${encodeURIComponent(place.file.replace(/ /g, '_'))}`} target="_blank" rel="noreferrer">
+                  {place.name} · {place.author}
+                </a>
+                {' · '}{place.licenseUrl ? <a href={place.licenseUrl} target="_blank" rel="noreferrer">{place.license}</a> : place.license}
+              </li>
+            ))}</ul>
+            <p>Ảnh từ Wikimedia Commons, đã đổi kích thước và hiển thị cắt khung.</p>
+          </details>
+        </div>
       </div>
     </section>
   );
-};
+}

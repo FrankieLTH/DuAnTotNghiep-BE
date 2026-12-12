@@ -11,15 +11,15 @@
     },
     {
       "key": "adminEmail",
-      "value": "admin@homestay.vn"
+      "value": "admin@example.test"
     },
     {
       "key": "adminPassword",
-      "value": "duanmoi123"
+      "value": "Local-Demo-Booking-2026"
     },
     {
       "key": "email",
-      "value": "nhathuynkp@gmail.com"
+      "value": "demo-contact-02@example.test"
     },
     {
       "key": "otpCode",

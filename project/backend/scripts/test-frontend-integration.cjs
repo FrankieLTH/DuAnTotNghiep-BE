@@ -17,7 +17,7 @@ async function testFrontendIntegration() {
   const login = await req('/auth/admin/login', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email: 'admin@homestay.vn', password: 'duanmoi123' }),
+    body: JSON.stringify({ email: 'admin@example.test', password: 'Local-Demo-Booking-2026' }),
   });
 
   if (!login.ok || !login.body?.access_token) {

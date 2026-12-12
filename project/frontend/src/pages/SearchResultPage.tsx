@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { guestOccupancy } from '@shared/helpers/clientBooking';
 import { SearchBookingBar } from '../components/home/SearchBookingBar';
 import { useRealtimeSync } from '../hooks/useRealtimeSync';
 import { bangkokDateString, addDaysBangkok } from '../utils/bangkokDate';
+import { branchNotice } from '../utils/branchAvailability';
 import {
   SEED_APARTMENTS, getApartments, getRooms,
   SearchParams,
@@ -10,6 +10,8 @@ import {
   BookingGuestSlot,
 } from '../services/dataService';
 import { suggestRoomTypes, SuggestedRoomType } from '../../../shared/helpers/roomSuggestion';
+import { guestOccupancy } from '@shared/helpers/clientBooking';
+import { calculateChildSurcharges, getSuggestedCapacityDefaults } from '@shared/occupancy';
 import { RoomBasketList } from '../components/room-list/RoomBasketList';
 import type { Basket } from '@shared/index';
 
@@ -55,6 +57,9 @@ interface BranchData {
   ratingText: string;
   ratingScore: string;
   rooms: RoomData[];
+  status?: string;
+  closure_start?: string | null;
+  closure_end?: string | null;
 }
 
 export const SearchResultPage: React.FC<SearchResultPageProps> = ({
@@ -83,20 +88,38 @@ export const SearchResultPage: React.FC<SearchResultPageProps> = ({
   // Tổng số người trong đoàn (người lớn + trẻ em)
   const totalPeople = (currentParams.adults || 1) + (currentParams.children || 0);
 
-  // Quy tắc mới cho trẻ em:
-  // - Dưới 10 tuổi: Không cần CCCD & Không tính 1 khách vào sức chứa
-  // - 10 đến 15 tuổi: Cần CCCD & Không tính 1 khách vào sức chứa
-  // - Trên 15 tuổi: Cần CCCD & Tính là 1 khách vào sức chứa
+  // Quy tắc tính sức chứa & phụ thu:
+  // - Người lớn (>=15t) tính 1 suất; trẻ 10-14t tính vào sức chứa + phụ thu 50%; trẻ <10t miễn phí tối đa 1 bé/NL.
   const childrenAges = currentParams.childrenAges || [];
-  const occupancy = guestOccupancy(currentParams.adults || 1, childrenAges, currentParams.children || 0);
-  const countableGuests = occupancy.capacityGuests;
+  let childrenOver15Count = 0;
+  let children10To15Count = 0;
+  let childrenUnder10Count = 0;
+
+  for (let i = 0; i < (currentParams.children || 0); i++) {
+    const age = childrenAges[i] !== undefined ? childrenAges[i] : 8;
+    if (age >= 15) {
+      childrenOver15Count++;
+    } else if (age >= 10) {
+      children10To15Count++;
+    } else {
+      childrenUnder10Count++;
+    }
+  }
+
+  const occupancyInfo = guestOccupancy(
+    currentParams.adults || 1,
+    Array.from({ length: currentParams.children || 0 }, (_, i) => childrenAges[i] !== undefined ? childrenAges[i] : 8),
+    currentParams.children || 0
+  );
+  // Số khách tính vào sức chứa phòng gồm người lớn + trẻ từ 10t trở lên (và trẻ <10t vượt định mức miễn phí)
+  const countableGuests = occupancyInfo.capacityGuests + childrenOver15Count;
   const totalGuests = countableGuests; // Giữ biến tương thích
 
   // State lưu số lượng phòng được chọn: { [roomId]: count }
   const [selectedRoomCounts, setSelectedRoomCounts] = useState<Record<number, number>>({});
   const [errorNotice, setErrorNotice] = useState<string | null>(null);
   const [visibleCount, setVisibleCount] = useState<number>(2); // Hiển thị 2 chi nhánh đầu tiên, có nút Xem thêm
-  const [, setSyncKey] = useState<number>(0);
+  const [syncKey, setSyncKey] = useState<number>(0);
 
   // Lắng nghe sự kiện realtime từ Admin: cập nhật tình trạng phòng trống ngay khi Admin tạo / hủy đơn
   useRealtimeSync({
@@ -409,11 +432,15 @@ export const SearchResultPage: React.FC<SearchResultPageProps> = ({
     Promise.all([getApartments(), getRooms()])
       .then(([apts, rooms]) => {
         if (!active) return;
+        setLiveError(false);
         setLiveBranches(apts.map(apt => ({
           ...seedBranches[0],
           id: apt.id,
           name: apt.name,
           address: apt.address,
+          status: apt.status,
+          closure_start: apt.closure_start,
+          closure_end: apt.closure_end,
           rooms: rooms.filter(r => r.apartment_id === apt.id && r.status !== 'maintenance' && r.status !== 'inactive')
             .map(r => ({
               ...seedBranches[0].rooms[0],
@@ -433,9 +460,9 @@ export const SearchResultPage: React.FC<SearchResultPageProps> = ({
             })),
         })));
       })
-      .catch(() => { if (active) setLiveError(true); });
+      .catch(() => { if (active) { setLiveError(true); setLiveBranches(null); } });
     return () => { active = false; };
-  }, []);
+  }, [syncKey]);
   const branches = liveBranches || [];
   const displayedBranches = branches.filter((branch) => {
     if (!currentParams.branchId || currentParams.branchId === 0) {
@@ -443,6 +470,11 @@ export const SearchResultPage: React.FC<SearchResultPageProps> = ({
     }
     return branch.id === currentParams.branchId;
   });
+  const unavailableBranches = displayedBranches.flatMap(branch => {
+    const notice = branchNotice(branch, currentParams.checkIn, currentParams.checkOut);
+    return notice ? [{ id: branch.id, name: branch.name, notice }] : [];
+  });
+  const selectedBranchUnavailable = currentParams.branchId > 0 && unavailableBranches.length > 0;
 
   // Xử lý nút "Tiếp tục đặt phòng - Cơ sở này"
   const handleProceedBranchBooking = (branch: BranchData) => {
@@ -470,7 +502,7 @@ export const SearchResultPage: React.FC<SearchResultPageProps> = ({
     if (countableGuests > totalSelectedCapacity) {
       const childDetailStr =
         currentParams.children > 0
-          ? `, ${currentParams.children} trẻ em (${occupancy.chargeableChildren} trẻ tính sức chứa, ${occupancy.freeChildren} trẻ miễn tính sức chứa)`
+          ? `, ${currentParams.children} trẻ em (${childrenOver15Count} trẻ >15t tính sức chứa, ${childrenUnder10Count + children10To15Count} trẻ ≤15t miễn tính sức chứa)`
           : '';
       setErrorNotice(
         `Đoàn của bạn gồm ${totalPeople} người (${currentParams.adults} người lớn${childDetailStr}), cần ${countableGuests} chỗ tính theo sức chứa. Nhưng các phòng đã chọn chỉ có sức chứa tối đa ${totalSelectedCapacity} khách. Vui lòng chọn thêm phòng hoặc đổi sang loại phòng có sức chứa lớn hơn.`
@@ -657,6 +689,20 @@ export const SearchResultPage: React.FC<SearchResultPageProps> = ({
       slotIdx++;
     }
 
+    const extraBedFee = Number(basket.extraMattressTotal || selectedItems.reduce((s, it) => s + Number(it.extraMattressFee || 0), 0));
+    const childAgesList = Array.from({ length: currentParams.children || 0 }, (_, i) =>
+      currentParams.childrenAges?.[i] !== undefined ? currentParams.childrenAges[i] : 8
+    );
+    const primarySurchargeRate = getSuggestedCapacityDefaults(firstItem.roomTypeName || '').child_surcharge;
+    const childSurchargeFee = calculateChildSurcharges({
+      adults: currentParams.adults || 1,
+      childAges: childAgesList,
+      childSurchargePerNight: primarySurchargeRate,
+      nights: calculatedNights,
+    }).totalChildSurcharge;
+    const roomSubtotal = Math.max(0, basket.totalPrice - extraBedFee);
+    const finalTotal = roomSubtotal + extraBedFee + childSurchargeFee;
+
     const draft: BookingDraft = {
       id: `draft_${Date.now()}`,
       booking_code: `BK-2026-${Math.floor(1000 + Math.random() * 9000)}`,
@@ -669,15 +715,15 @@ export const SearchResultPage: React.FC<SearchResultPageProps> = ({
       num_rooms: basket.totalRooms,
       booking_rooms: selectedBookingRooms,
       total_capacity: basket.totalCapacity,
-      has_extra_bed: !!basket.extraMattressTotal,
-      extra_bed_fee: basket.extraMattressTotal || 0,
+      has_extra_bed: extraBedFee > 0,
+      extra_bed_fee: extraBedFee,
       stay_type: (currentParams.stayType || 'fullday') as BookingDraft['stay_type'],
       check_in_date: currentParams.checkIn,
       check_out_date: currentParams.checkOut,
       nights: calculatedNights,
       num_adults: currentParams.adults,
       num_children: currentParams.children,
-      children_ages: currentParams.childrenAges,
+      children_ages: childAgesList,
       price_breakdown: [
         {
           date: currentParams.checkIn,
@@ -688,11 +734,11 @@ export const SearchResultPage: React.FC<SearchResultPageProps> = ({
           finalPricePerRoom: firstItem.basePrice || Math.round(firstItem.unitPrice / calculatedNights),
         },
       ],
-      room_subtotal: basket.totalPrice - (basket.extraMattressTotal || 0),
-      extra_fee_total: basket.extraMattressTotal || 0,
+      room_subtotal: roomSubtotal,
+      extra_fee_total: extraBedFee + childSurchargeFee,
       service_total: 0,
       discount_amount: basket.discountAmount || 0,
-      total_price: basket.totalPrice,
+      total_price: finalTotal,
       hold_expires_at: Date.now() + 30 * 60 * 1000,
       status: 'pending_info',
       booker: {
@@ -792,7 +838,7 @@ export const SearchResultPage: React.FC<SearchResultPageProps> = ({
             <span className="w-2 h-2 rounded-full bg-[#C4572E]"></span>
             <span>Các cơ sở lưu trú</span>
             <span>•</span>
-            <span className="text-[#C4572E] font-bold">{displayedBranches.length} cơ sở sẵn sàng</span>
+            <span className="text-[#C4572E] font-bold">{displayedBranches.length - unavailableBranches.length} cơ sở nhận đặt trong kỳ này</span>
           </div>
 
           <div className="flex items-center gap-2 text-[11px] font-medium text-[#73665C]">
@@ -806,7 +852,12 @@ export const SearchResultPage: React.FC<SearchResultPageProps> = ({
 
       {/* CÔNG TẮC CHẾ ĐỘ HIỂN THỊ: THEO GIỎ PHÒNG (MẶC ĐỊNH) HOẶC XEM TỪNG LOẠI PHÒNG */}
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pb-10">
-        <RoomBasketList
+        {unavailableBranches.length > 0 && <section aria-label="Tình trạng chi nhánh" className="mb-5 rounded-xl border border-[#ECD9C6] bg-[#FBF3E8] p-4 text-sm text-[#6B3A20]">
+          <ul className="space-y-1">{unavailableBranches.map(branch => <li key={branch.id}><strong>{branch.name}</strong> · {branch.notice}</li>)}</ul>
+          {selectedBranchUnavailable && <p className="mt-2">Chọn chi nhánh khác hoặc đổi ngày lưu trú để xem phòng.</p>}
+        </section>}
+        {!selectedBranchUnavailable && <RoomBasketList
+          key={syncKey}
           criteria={{
             apartmentId: currentParams.branchId > 0 ? currentParams.branchId : undefined,
             checkIn: currentParams.checkIn,
@@ -819,7 +870,7 @@ export const SearchResultPage: React.FC<SearchResultPageProps> = ({
           }}
           onSelectBasket={handleSelectBasket}
           onSelectRoomDetail={onSelectRoomDetail}
-        />
+        />}
       </div>
 
       {/* 4. Banner Voucher Sang Trọng Ở Cuối Trang (Y hệt ảnh 1) */}

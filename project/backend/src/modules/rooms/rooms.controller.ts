@@ -1,4 +1,5 @@
-import { Controller, Get, Param, Query, ParseIntPipe, BadRequestException } from '@nestjs/common';
+import { Controller, Get, Param, Query, ParseIntPipe, BadRequestException, NotFoundException, Res, StreamableFile } from '@nestjs/common';
+import type { Response } from 'express';
 import { RoomsService } from './rooms.service';
 import { RecommendationService } from './recommendation.service';
 import { BasketService } from './basket.service';
@@ -20,6 +21,16 @@ export class RoomsController {
     private readonly inventory: RoomInventoryService,
   ) {}
 
+  @Get('room-type-images/:key')
+  async roomTypeImage(@Param('key') key: string, @Res({ passthrough: true }) response: Response) {
+    if (!/^[a-f0-9]{64}$/.test(key)) throw new NotFoundException();
+    const [file] = await this.db.query('SELECT mime_type, content FROM room_image_files WHERE storage_key = ?', [key]);
+    if (!file) throw new NotFoundException();
+    response.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    response.setHeader('X-Content-Type-Options', 'nosniff');
+    return new StreamableFile(file.content, { type: file.mime_type });
+  }
+
   @Get('room-types/:id/variants')
   async roomTypeVariants(@Param('id',ParseIntPipe) id:number) {
     const type=await this.db.getRepository(RoomType).findOneBy({id,is_active:true});
@@ -40,6 +51,10 @@ export class RoomsController {
       variantLabel:row.name,
       basePrice:Number(row.base_price),
       maxOccupancy:row.max_occupancy,
+      childCapacity:Number(row.child_capacity ?? 1),
+      maxExtraBeds:Number(row.max_extra_beds ?? 1),
+      extraBedPrice:Number(row.extra_bed_price ?? 200000),
+      childSurcharge:Number(row.child_surcharge ?? 150000),
       amenities:amenRows.filter(r=>Number(r.typeId)===row.id).map(r=>({id:Number(r.id),name:r.name,category:r.category}))
     }));
   }
@@ -117,6 +132,16 @@ export class RoomsController {
 
   @Get('amenities')
   async getAmenities(){return this.roomsService.getAmenities();}
+
+  @Get('room-facilities')
+  async getRoomFacilities() {
+    return this.roomsService.getRoomFacilities();
+  }
+
+  @Get('customer-reviews')
+  async getCustomerReviews() {
+    return this.roomsService.getCustomerReviews();
+  }
 
   @Get('rooms/baskets')
   async getBaskets(

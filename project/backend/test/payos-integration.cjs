@@ -1,4 +1,4 @@
-// Real local MySQL/Redis + HTTP/auth; PayOS and SMTP are mocked. Never moves real money.
+// Real local MySQL and HTTP/auth; PayOS and SMTP are mocked. Never moves real money.
 require('dotenv').config({ path: require('node:path').join(__dirname, '../.env'), quiet: true });
 require('../register-paths.cjs'); require('reflect-metadata');
 const assert = require('node:assert/strict'), crypto = require('node:crypto');
@@ -16,8 +16,9 @@ const { EXTRA_BED_PRICE_PER_NIGHT } = require('../dist/shared/constants');
 if (process.env.DB_DATABASE !== 'duanmoi' || !['127.0.0.1','localhost'].includes(process.env.DB_HOST)) throw new Error('Local duanmoi fixtures only');
 const states = new Map(), created = [], sessions = [], customers = [], mails = [];
 const demoEnabled = String(process.env.PAYOS_DEMO_MODE || 'false').toLowerCase() === 'true';
+const demoAmount = Number(process.env.PAYOS_DEMO_AMOUNT);
 const verifier = new PayosGateway({ get: key => ({ PAYOS_CLIENT_ID:'qa-client', PAYOS_API_KEY:'qa-api', PAYOS_CHECKSUM_KEY:'qa-signature' })[key] });
-let app, db, auth, base, checks=0, creates=0, failCreate=false, failGet=false, badCreate=false, timeoutCreate=false, mailFails=false, day=0;
+let app, db, auth, base, checks=0, creates=0, gatewayReads=0, failCreate=false, failGet=false, badCreate=false, timeoutCreate=false, mailFails=false, day=0;
 const gateway = {
   verify: body => verifier.verify(body),
   create: async data => {
@@ -31,7 +32,7 @@ const gateway = {
     if (timeoutCreate) { timeoutCreate=false; throw new Error('Simulated timeout after provider created link'); }
     return { ...state, amount:badCreate?1:state.amount, currency:'VND', paymentLinkId:state.id, checkoutUrl:`https://pay.payos.vn/web/${state.id}` };
   },
-  get: async code => { if (failGet || !states.has(code)) throw new Error('Simulated unavailable provider'); return {...states.get(code)}; },
+  get: async code => { gatewayReads++; if (failGet || !states.has(code)) throw new Error('Simulated unavailable provider'); return {...states.get(code)}; },
 };
 function webhook(payment, overrides={}) {
   const state=states.get(payment.order_code);
@@ -53,7 +54,7 @@ function webhook(payment, overrides={}) {
   const d=++day, start=`2034-02-${String(d).padStart(2,'0')}`, end=`2034-02-${String(d+1).padStart(2,'0')}`;
   const result=await api('/customer/booking-drafts',{email:customers[0].email,full_name:'QA payos booker',phone:'0912345678',is_staying:true,selected_rooms:[{room_type_id:type.id,quantity:1}],stay_type:'fullday',adults:1,children:0,check_in_date:start,check_out_date:end});
   created.push(result.booking_id);
-  if(complete)await api(`/customer/bookings/${result.booking_id}/checkout`,{guests:[{full_name:'QA Test Guest',date_of_birth:'2000-01-01',guest_type:'adult',is_booker:true,is_foreigner:false,id_type:'passport',id_number:'QA-FAKE-DOCUMENT'}]},guest,200,'PUT');
+  if(complete)await api(`/customer/bookings/${result.booking_id}/checkout`,{guests:[{full_name:'QA Test Guest',date_of_birth:'2000-01-01',guest_type:'adult',is_booker:true,is_foreigner:false,id_type:'passport',id_number:'000000000001'}]},guest,200,'PUT');
   return result.booking_id;
  }
  const id=await prepare();
@@ -65,6 +66,8 @@ function webhook(payment, overrides={}) {
  const incomplete=await prepare(false);await api('/payments/create-payos-url',{booking_id:incomplete},guest,409);
  const payment=await api('/payments/create-payos-url',{booking_id:id,amount:1,return_base_url:'https://evil.example',email:'evil@example.test'});
  const stored=await db.getRepository(entities.Booking).findOneByOrFail({id});assert.equal(payment.amount,Number(stored.total_price));assert.ok(payment.checkout_url.startsWith('https://pay.payos.vn/'));assert.equal(creates,1);
+ assert.equal(payment.payos_amount,demoEnabled ? demoAmount : payment.amount);
+ assert.equal(states.get(payment.order_code).amount,payment.payos_amount);
  const again=await api('/payments/create-payos-url',{booking_id:id},account);assert.equal(again.payment_id,payment.payment_id);assert.equal(creates,1);
  await api('/webhooks/payos',{booking_id:id,status:'PAID'},null,400);
  const fake=webhook(payment);fake.signature='invalid';await api('/webhooks/payos',fake,null,400);
@@ -109,12 +112,15 @@ function webhook(payment, overrides={}) {
  assert.ok(baskets.length);assert.ok(baskets.every(b=>b.totalRooms===1&&b.apartmentId===type.apartment_id));
  const room=await db.getRepository(rooms.Room).findOneByOrFail({id:baskets[0].items[0].roomIds[0]});assert.equal(room.room_type_id,baskets[0].items[0].roomTypeId);
  const selected=baskets[0].items[0];
- const extra=await api('/customer/booking-drafts',{email:customers[0].email,full_name:'QA basket mattress',phone:'0912345678',is_staying:true,selected_rooms:[{room_type_id:selected.roomTypeId,quantity:1,extra_beds:1}],stay_type:'fullday',adults:2,children:0,check_in_date:'2034-05-01',check_out_date:'2034-05-03',total_price:1,extra_bed_fee:1});created.push(extra.booking_id);
- const expectedExtraBed=EXTRA_BED_PRICE_PER_NIGHT*2;const restored=await api(`/customer/bookings/${extra.booking_id}/checkout`);assert.equal(restored.extra_bed_fee,expectedExtraBed);assert.equal(restored.total_price,baskets[0].totalPrice+expectedExtraBed);assert.equal(restored.booking_rooms[0].has_extra_bed,true);assert.equal(restored.booking_rooms[0].price*2+expectedExtraBed,restored.total_price);
- await api('/customer/booking-drafts',{email:customers[0].email,full_name:'QA invalid mattress',phone:'0912345678',is_staying:true,selected_rooms:[{room_type_id:selected.roomTypeId,quantity:1,extra_beds:2}],stay_type:'fullday',adults:2,children:0,check_in_date:'2034-05-01',check_out_date:'2034-05-03'},guest,400);
+ const extraRoomType=await db.getRepository(rooms.RoomType).findOneByOrFail({id:selected.roomTypeId});
+ const adultsWithExtraBed=Number(extraRoomType.max_occupancy)+1;
+ const extra=await api('/customer/booking-drafts',{email:customers[0].email,full_name:'QA basket mattress',phone:'0912345678',is_staying:true,selected_rooms:[{room_type_id:selected.roomTypeId,quantity:1,extra_beds:1}],stay_type:'fullday',adults:adultsWithExtraBed,children:0,check_in_date:'2034-05-01',check_out_date:'2034-05-03',total_price:1,extra_bed_fee:1});created.push(extra.booking_id);
+ const expectedExtraBed=Number(extraRoomType.extra_bed_price ?? EXTRA_BED_PRICE_PER_NIGHT)*2;const restored=await api(`/customer/bookings/${extra.booking_id}/checkout`);assert.equal(restored.extra_bed_fee,expectedExtraBed);assert.equal(restored.total_price,baskets[0].totalPrice+expectedExtraBed);assert.equal(restored.booking_rooms[0].has_extra_bed,true);assert.equal(restored.booking_rooms[0].price*2+expectedExtraBed,restored.total_price);
+ await api('/customer/booking-drafts',{email:customers[0].email,full_name:'QA invalid mattress',phone:'0912345678',is_staying:true,selected_rooms:[{room_type_id:selected.roomTypeId,quantity:1,extra_beds:2}],stay_type:'fullday',adults:adultsWithExtraBed+Number(extraRoomType.max_extra_beds),children:0,check_in_date:'2034-05-01',check_out_date:'2034-05-03'},guest,400);
  await db.getRepository(entities.Booking).update(extra.booking_id,{booking_status:'expired',hold_expires_at:new Date(Date.now()-60000)});
  const resumedExtra=await api(`/customer/bookings/${extra.booking_id}/resume`,{});assert.equal(resumedExtra.extra_bed_fee,expectedExtraBed);assert.equal(resumedExtra.total_price,restored.total_price);
- await api(`/customer/bookings/${extra.booking_id}/checkout`,{guests:[{full_name:'QA Adult One',date_of_birth:'2000-01-01',guest_type:'adult',is_booker:true,is_foreigner:false,id_type:'passport',id_number:'QA-BED-1'},{full_name:'QA Adult Two',date_of_birth:'2001-01-01',guest_type:'adult',is_booker:false,is_foreigner:false,id_type:'passport',id_number:'QA-BED-2'}]},guest,200,'PUT');
+ const bedGuests=Array.from({length:adultsWithExtraBed},(_,index)=>({full_name:`QA Adult ${index+1}`,date_of_birth:'2000-01-01',guest_type:'adult',is_booker:index===0,is_foreigner:false,id_type:'passport',id_number:String(index+1).padStart(12,'0')}));
+ await api(`/customer/bookings/${extra.booking_id}/checkout`,{guests:bedGuests},guest,200,'PUT');
  const extraPayment=await api('/payments/create-payos-url',{booking_id:extra.booking_id});assert.equal(extraPayment.amount,restored.total_price);
  // Wallet reservation is not spent until the provider confirms the remaining payment.
  await db.getRepository(users.Customer).update(customers[0].id,{wallet_balance:100000,wallet_reserved:0});
@@ -138,7 +144,19 @@ function webhook(payment, overrides={}) {
  // Full wallet payment confirms once, without creating a PayOS link.
  const fullId=await prepare(),fullBooking=await db.getRepository(entities.Booking).findOneByOrFail({id:fullId});
  await db.getRepository(users.Customer).update(customers[0].id,{wallet_balance:Number(fullBooking.total_price),wallet_reserved:0});
- assert.equal((await api('/payments/create-payos-url',{booking_id:fullId,use_wallet:true})).status,'paid');
+ const walletGatewayCalls=[creates,gatewayReads];
+ const walletReceipts=await Promise.all([
+  api('/payments/create-payos-url',{booking_id:fullId,use_wallet:true}),
+  api('/payments/create-payos-url',{booking_id:fullId,use_wallet:true}),
+ ]);
+ for(const receipt of walletReceipts){
+  assert.equal(receipt.status,'paid');
+  assert.equal(receipt.payos_amount,0);
+  assert.equal(receipt.wallet_used,Number(fullBooking.total_price));
+  assert.equal(receipt.checkout_url,undefined);
+ }
+ assert.deepEqual([creates,gatewayReads],walletGatewayCalls);
+ assert.equal(await db.getRepository(entities.Transaction).countBy({booking_id:fullId,payment_method:'customer_wallet'}),1);
  assert.equal((await api(`/customer/bookings/${fullId}`)).booking_status,'confirmed');
  walletCustomer=await db.getRepository(users.Customer).findOneByOrFail({id:customers[0].id});
  assert.equal(Number(walletCustomer.wallet_balance),0);assert.equal(Number(walletCustomer.wallet_reserved),0);
@@ -153,10 +171,32 @@ function webhook(payment, overrides={}) {
  assert.equal((await api(`/customer/bookings/${fullId}`)).booking_status,'cancelled');
  await assert.rejects(()=>management.reviewRequest({role:'admin',actor:'qa-admin',staffId:null,apartmentId:null},request.id,{status:'approved',staff_reply:'Duyet lai yeu cau hoan tien.'}));
  assert.equal(Number((await db.getRepository(users.Customer).findOneByOrFail({id:customers[0].id})).wallet_balance),Number(refund.refund_amount));
- // The actual refund credit pays part of the customer's next booking.
+ // Part of the actual refund credit covers a cheaper booking on its own.
+ const coverId=await prepare(),credit=Number(refund.refund_amount),coverTotal=Math.floor(credit/2);
+ await db.getRepository(entities.Booking).update(coverId,{total_price:coverTotal});
+ const assigned=await db.getRepository(entities.BookingRoom).findOneByOrFail({bookings_id:coverId});
+ const beforeCoverGateway=[creates,gatewayReads];
+ try{
+  await db.getRepository(rooms.Room).update(assigned.room_id,{status:'maintenance'});
+  await api('/payments/create-payos-url',{booking_id:coverId,use_wallet:true},guest,409);
+  assert.equal((await api(`/customer/bookings/${coverId}`)).booking_status,'pending_payment');
+  const afterReject=await api('/payments/wallet');
+  assert.equal(afterReject.balance,credit);assert.equal(afterReject.available,credit);
+  assert.equal(await db.getRepository(entities.Transaction).countBy({booking_id:coverId}),0);
+ } finally { await db.getRepository(rooms.Room).update(assigned.room_id,{status:'available'}); }
+ const coverReceipt=await api('/payments/create-payos-url',{booking_id:coverId,use_wallet:true});
+ assert.equal(coverReceipt.wallet_used,coverTotal);assert.equal(coverReceipt.payos_amount,0);
+ assert.equal((await api(`/customer/bookings/${coverId}`)).remaining_amount,0);
+ assert.deepEqual([creates,gatewayReads],beforeCoverGateway);
+ assert.equal((await api('/payments/wallet')).balance,credit-coverTotal);
+ // The rest pays part of another booking. Demo PayOS still charges the same
+ // amount even when the nominal remainder is only one dong.
  const nextId=await prepare(),nextBooking=await db.getRepository(entities.Booking).findOneByOrFail({id:nextId});
+ if(demoEnabled)await db.getRepository(entities.Booking).update(nextId,{total_price:credit-coverTotal+1});
  const nextPayment=await api('/payments/create-payos-url',{booking_id:nextId,use_wallet:true});
- assert.equal(nextPayment.amount,Number(nextBooking.total_price)-Number(refund.refund_amount));
+ assert.equal(nextPayment.amount,demoEnabled ? 1 : Number(nextBooking.total_price)-(credit-coverTotal));
+ assert.equal(nextPayment.payos_amount,demoEnabled ? demoAmount : nextPayment.amount);
+ assert.equal(states.get(nextPayment.order_code).amount,nextPayment.payos_amount);
  const nextState=states.get(nextPayment.order_code);nextState.status='PAID';nextState.amountPaid=nextState.amount;nextState.amountRemaining=0;
  await api(`/payments/bookings/${nextId}/status`);
  assert.equal((await api(`/customer/bookings/${nextId}`)).booking_status,'confirmed');
@@ -168,6 +208,6 @@ function webhook(payment, overrides={}) {
  console.log(`PASS: ${checks} HTTP checks; PayOS reconciliation, wallet reservation/release, full and split wallet payment, 50% refund credit, next-booking spend, rejection and replay safety. All gateway and email calls mocked.`);
 })().catch(e=>{console.error(e.stack);process.exitCode=1;}).finally(async()=>{
  if(db?.isInitialized){for(const id of created){await db.getRepository(entities.AuditLog).delete({entity_type:'BOOKINGS',entity_id:id});await db.getRepository(entities.Transaction).delete({booking_id:id});await db.getRepository(entities.Refund).delete({booking_id:id});await db.getRepository(entities.Booking).delete(id);}for(const c of customers)await db.getRepository(users.Customer).delete(c.id);}
- if(auth&&sessions.length)await auth.redis.del(...sessions.map(id=>`customer:session:${id}`));
+ if(auth?.redis.status==='ready'&&sessions.length)await auth.redis.del(...sessions.map(id=>`customer:session:${id}`));
  if(app)await app.close();
 });

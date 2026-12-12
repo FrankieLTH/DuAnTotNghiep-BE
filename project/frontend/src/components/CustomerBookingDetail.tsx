@@ -6,7 +6,13 @@ export const requestStatusLabels = { pending: 'Chờ tiếp nhận', reviewing: 
 const money = (n: number) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(n);
 const date = (s: string) => new Date(s).toLocaleString('vi-VN', { timeZone: 'Asia/Bangkok', dateStyle: 'medium', timeStyle: 'short' });
 
-export function CustomerBookingDetail({ booking: b, canManage, onClose, scope = 'account', onContinue, resuming, onBookRoom, requestsOnly = false }: { booking: CustomerBooking; canManage: boolean; onClose: () => void; scope?: CustomerScope; onContinue?: () => void; resuming?: boolean; onBookRoom?: () => void; requestsOnly?: boolean }) {
+export function CustomerBookingDetail({ booking: b, canManage, onClose, scope = 'account', onContinue, resuming, onBookRoom, onPlanTrip, requestsOnly = false }: {
+  booking: CustomerBooking; canManage: boolean; onClose: () => void; scope?: CustomerScope;
+  onContinue?: () => void; resuming?: boolean; onBookRoom?: () => void;
+  // [VIVI-LOCKED] Prop nối tới AI Vivi (docs/VIVI-PLAN.md)
+  onPlanTrip?: () => void;
+  requestsOnly?: boolean;
+}) {
   const [requests, setRequests] = useState<CustomerRequest[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -22,6 +28,13 @@ export function CustomerBookingDetail({ booking: b, canManage, onClose, scope = 
   const [pins, setPins] = useState<CustomerPin[] | null>(null);
   const [pinError, setPinError] = useState('');
   const [pinBusy, setPinBusy] = useState(false);
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewComment, setReviewComment] = useState('');
+  const [reviewBusy, setReviewBusy] = useState(false);
+  const [reviewError, setReviewError] = useState('');
+  const [submittedReview, setSubmittedReview] = useState(b.review || null);
+  useEffect(() => { setSubmittedReview(b.review || null); }, [b.id, b.review]);
   useEffect(() => {
     let active = true; setLoading(true); setLoadError('');
     customerService.requests(b.id, scope).then(rows => { if (active) setRequests(rows); })
@@ -54,7 +67,7 @@ export function CustomerBookingDetail({ booking: b, canManage, onClose, scope = 
   };
   const active = ['draft', 'pending_payment', 'confirmed', 'checked_in'].includes(b.booking_status) && Date.parse(b.booked_end_time) > Date.now();
   const changeable = ['confirmed', 'checked_in'].includes(b.booking_status) && active;
-  const requestTypes = (Object.keys(requestLabels) as CustomerRequestType[]).filter(t => t === 'refund' ? b.paid_amount > 0 && ['confirmed', 'cancelled'].includes(b.booking_status) && Date.parse(b.booked_start_time) > Date.now() : t === 'cancel' ? active && Date.parse(b.booked_start_time) > Date.now() : changeable);
+  const requestTypes = (Object.keys(requestLabels) as CustomerRequestType[]).filter(t => t === 'refund' ? b.paid_amount > 0 && ['confirmed', 'cancelled'].includes(b.booking_status) : t === 'cancel' ? active && b.booking_status !== 'checked_in' : changeable);
   const labels: Record<string, string> = { draft: 'Chờ hoàn tất thông tin', pending_payment: 'Chờ thanh toán', confirmed: 'Đã xác nhận', checked_in: 'Đang lưu trú', checked_out: 'Đã trả phòng', expired: 'Đã hết hạn giữ phòng', cancelled: 'Đã hủy' };
   const holdEnded = ['draft', 'pending_payment'].includes(b.booking_status) && !!b.hold_expires_at && Date.parse(b.hold_expires_at) <= Date.now();
   return <section aria-label="Chi tiết booking" className="ca-detail-content bd-layout">
@@ -63,10 +76,39 @@ export function CustomerBookingDetail({ booking: b, canManage, onClose, scope = 
         <p className="bd-eyebrow">THÔNG TIN LƯU TRÚ</p>
         <h2>{b.apartment_name || 'Chưa có chi nhánh'}</h2><p className="ca-muted">{b.address || 'Chưa có địa chỉ'}</p>
         <div className="bd-dates"><div><span>Nhận phòng</span><strong>{date(b.booked_start_time)}</strong></div><div><span>Trả phòng</span><strong>{date(b.booked_end_time)}</strong></div></div>
+        {/* [VIVI-LOCKED:START] Nút mở lịch trình AI Vivi (docs/VIVI-PLAN.md) */}
+        {changeable && onPlanTrip && (
+          <button type="button" className="ca-button ca-secondary mt-3" onClick={onPlanTrip}>Lên lịch đi chơi với bé Bông</button>
+        )}
+        {/* [VIVI-LOCKED:END] */}
         <h3>Phòng đã đặt</h3><ul className="ca-rooms">{b.rooms.map((r, i) => <li key={i}><strong>{r.room_type_name || 'Loại phòng'}</strong><span>{r.room_number ? `Số phòng: ${r.room_number}` : 'Số phòng sẽ được thông báo sau khi phân phòng'}</span></li>)}</ul>
         <p className="bd-guest-count">{b.adults} người lớn{b.children > 0 ? ` · ${b.children} trẻ em` : ''}</p>
         {b.guest_declaration === 'reception' && b.verification_status !== 'passed' && ['confirmed', 'pending_payment'].includes(b.booking_status) && (
           <p className="ca-small">Khai báo tại lễ tân. Vui lòng mang giấy tờ tùy thân khi nhận phòng.</p>
+        )}
+        {!!b.guests?.length && (
+          <div style={{ marginTop: 10 }}>
+            <h3>Trạng thái giấy tờ khách lưu trú</h3>
+            <ul className="ca-rooms">
+              {b.guests.map((g, idx) => {
+                const statusMap: Record<string, string> = {
+                  valid: 'Hợp lệ (đã nhập 12 số)',
+                  reception: 'Khai báo tại lễ tân',
+                  birth_cert_verified: 'Đã xác nhận giấy khai sinh',
+                  exempt_under_10: 'Trẻ < 10 tuổi (chưa cần giấy tờ)',
+                  missing: 'Thiếu giấy tờ',
+                  invalid: 'Sai định dạng giấy tờ',
+                };
+                const stText = statusMap[g.id_status || ''] || (g.doc_number_masked ? 'Đã có giấy tờ' : 'Chưa cập nhật');
+                return (
+                  <li key={idx}>
+                    <strong>{g.full_name || `Khách #${idx + 1}`}</strong>
+                    <span>{stText}{g.doc_number_masked ? ` (${g.doc_number_masked})` : ''}</span>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
         )}
       </section>
       <aside className="bd-card bd-payment">
@@ -88,6 +130,61 @@ export function CustomerBookingDetail({ booking: b, canManage, onClose, scope = 
     {!!b.refunds?.length && <><h3>Theo dõi hoàn tiền</h3>{b.refunds.map(r => <p className="ca-ledger-row" key={r.id}><span>{({ requested: 'Đã yêu cầu', approved: 'Đã duyệt', rejected: 'Từ chối', processed: 'Đã xử lý' } as Record<string, string>)[r.status] || r.status}<small>{date(r.created_at)}</small></span><strong>{money(r.amount)}</strong></p>)}</>}
     </section>}
     {!requestsOnly && canManage && <section className="bd-card bd-access"><h3>Mã khóa phòng</h3><p className="ca-small">Mã khóa mở phòng thông minh (Smart Lock) hiển thị ngay sau khi đơn đã xác nhận thanh toán.</p>{pins ? <><ul className="ca-pin-list">{pins.map((p, i) => <li key={i}><span>{p.room_number ? (p.room_number.startsWith('Phòng') ? p.room_number : `Phòng ${p.room_number}`) : 'Phòng'}</span><strong>{p.pin}</strong><small>Hạn dùng: {date(p.valid_until)}</small></li>)}</ul><button className="ca-link" onClick={() => setPins(null)}>Ẩn mã</button></> : <button className="ca-button ca-secondary" disabled={pinBusy} onClick={reveal}>{pinBusy ? 'Đang lấy mã…' : 'Xem mã khóa phòng'}</button>}{pinError && <p className="ca-alert" role="alert">{pinError}</p>}</section>}
+    {!requestsOnly && b.booking_status === 'checked_out' && (
+      <section className="bd-card bd-support">
+        <div className="ca-row"><h3>Đánh giá phòng</h3></div>
+        {submittedReview ? (
+          <div className="ca-form">
+            <p><strong>{'★'.repeat(submittedReview.rating)}{'☆'.repeat(Math.max(0, 5 - submittedReview.rating))}</strong> ({submittedReview.rating}/5 sao)</p>
+            <p>{submittedReview.comment}</p>
+            {submittedReview.admin_reply && <blockquote>Phản hồi từ Homestay: {submittedReview.admin_reply}</blockquote>}
+          </div>
+        ) : canManage ? (
+          !reviewOpen ? (
+            <button type="button" className="ca-button" onClick={() => { setReviewOpen(true); setReviewError(''); }}>Đánh giá phòng</button>
+          ) : (
+            <form
+              className="ca-form ca-request-form"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setReviewBusy(true); setReviewError('');
+                try {
+                  const res = await customerService.submitReview(b.id, { rating: reviewRating, comment: reviewComment.trim() }, scope);
+                  setSubmittedReview(res.review);
+                  setReviewOpen(false);
+                  setReviewComment('');
+                } catch (err) { setReviewError(customerError(err)); }
+                finally { setReviewBusy(false); }
+              }}
+            >
+              <label>Mức độ hài lòng (1–5 sao)</label>
+              <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
+                {[1, 2, 3, 4, 5].map(star => (
+                  <button
+                    key={star}
+                    type="button"
+                    onClick={() => setReviewRating(star)}
+                    className={`ca-button ${reviewRating >= star ? '' : 'ca-secondary'}`}
+                    style={{ padding: '4px 10px' }}
+                  >
+                    {star} ★
+                  </button>
+                ))}
+              </div>
+              <label htmlFor="review-comment">Nhận xét của bạn</label>
+              <textarea id="review-comment" required minLength={5} rows={3} value={reviewComment} onChange={e => setReviewComment(e.target.value)} disabled={reviewBusy} placeholder="Chia sẻ trải nghiệm của bạn về phòng và dịch vụ..." />
+              {reviewError && <p className="ca-alert" role="alert">{reviewError}</p>}
+              <div className="ca-actions">
+                <button className="ca-button" disabled={reviewBusy || reviewComment.trim().length < 5}>{reviewBusy ? 'Đang gửi…' : 'Gửi đánh giá'}</button>
+                <button className="ca-link" type="button" onClick={() => setReviewOpen(false)} disabled={reviewBusy}>Hủy</button>
+              </div>
+            </form>
+          )
+        ) : (
+          <p className="ca-small">Đăng nhập để gửi đánh giá cho đơn lưu trú này.</p>
+        )}
+      </section>
+    )}
     <section className="bd-card bd-support"><div className="ca-row"><h3>Yêu cầu hủy / hoàn và hỗ trợ</h3><button className="ca-link" disabled={loading} onClick={() => setReload(n => n + 1)}>Làm mới</button></div>
       {canManage && requestTypes.length > 0 && <><p className="ca-small">Nhân viên sẽ xác nhận khả năng đáp ứng và chi phí. Yêu cầu hủy/hoàn phải được admin duyệt hoặc từ chối. Nếu được duyệt, 50% tiền đã thanh toán sẽ cộng vào số dư dùng cho đơn sau.</p><div className="ca-request-actions">{requestTypes.map(t => <button key={t} className="ca-button ca-secondary" aria-pressed={type === t} disabled={busy || requests.some(r => r.type === t && ['pending', 'reviewing'].includes(r.status))} onClick={() => { setType(t); setError(''); setNotice(''); }}>{requestLabels[t]}</button>)}</div></>}
       {!canManage && <p className="ca-small">Đăng nhập ở mục tài khoản để cập nhật hồ sơ, xem mã và gửi yêu cầu.</p>}

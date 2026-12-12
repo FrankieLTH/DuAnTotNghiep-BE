@@ -44,6 +44,7 @@ export const ContactFloatingWidget: React.FC = () => {
   return (
     <aside
       aria-label="Kênh liên hệ trực tiếp 24/7"
+      data-contact-expanded={mobileExpanded}
       className="fixed bottom-20 sm:bottom-6 right-4 sm:right-6 z-40 flex flex-col items-end gap-2.5 font-sans pointer-events-auto"
     >
       {/* Mobile: Speed Dial */}

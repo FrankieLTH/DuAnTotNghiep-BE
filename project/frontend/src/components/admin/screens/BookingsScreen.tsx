@@ -1,5 +1,5 @@
 import { CustomerRequestsPanel } from '../CustomerRequestsPanel';
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   TableContainer,
   TableHeader,
@@ -25,6 +25,7 @@ import {
   IconEdit,
 } from '../AdminIcons';
 import { AdminUser } from '../AdminLayout';
+import { calculateAgeAtCheckIn, getServiceQuotaForGuests, validateGuestDocumentsUnique } from '@shared/index';
 import { adminBackofficeService, RoomCandidateApiItem } from '../../../services/adminBackofficeService';
 import {
   adminService,
@@ -130,7 +131,12 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
   const [dateSub, setDateSub] = useState<string>('all');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
-  const [dateCounts, setDateCounts] = useState<{ today: number; upcoming: number }>({ today: 0, upcoming: 0 });
+  const [dateCounts, setDateCounts] = useState<{ today: number; checkin_today?: number; checkout_today?: number; upcoming: number }>({
+    today: 0,
+    checkin_today: 0,
+    checkout_today: 0,
+    upcoming: 0,
+  });
 
   // ---- Data ----
   const [loading, setLoading] = useState(false);
@@ -150,19 +156,24 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
   // ---- Detail drawer ----
   const [selectedBooking, setSelectedBooking] = useState<any | null>(null);
   const [showDetailDrawer, setShowDetailDrawer] = useState(false);
+  const [detailGuests, setDetailGuests] = useState<Array<{ id?: number; full_name: string; date_of_birth: string; doc_number: string; doc_type?: string; birth_cert_verified?: boolean; id_status?: string }>>([]);
+  const [detailGuestsDirty, setDetailGuestsDirty] = useState(false);
+  const [detailGuestsSaving, setDetailGuestsSaving] = useState(false);
+  const [detailCheckInLoading, setDetailCheckInLoading] = useState(false);
 
   // ---- Early checkout confirm (legacy – replaced by inspection modal) ----
   const [showEarlyCheckoutConfirm, setShowEarlyCheckoutConfirm] = useState(false);
   const [earlyCheckoutTarget, setEarlyCheckoutTarget] = useState<any | null>(null);
 
-  // ---- Inspection modal (kiểm tra phòng trước check-out) ----
+  // ---- Inspection / Checkout modal ----
   const [showInspectionModal, setShowInspectionModal] = useState(false);
   const [inspectionTarget, setInspectionTarget] = useState<any | null>(null);
-  const [inspectionChecks, setInspectionChecks] = useState({ assets: false, minibar: false, keyReturned: true });
   const [inspectionNote, setInspectionNote] = useState('');
-  const [hasSurcharge, setHasSurcharge] = useState(false);
   const [inspectionSurcharge, setInspectionSurcharge] = useState('');
+  const [checkoutPaymentMethod, setCheckoutPaymentMethod] = useState<'counter_cash' | 'bank_transfer' | 'wallet'>('counter_cash');
+  const [checkoutCollectedAmount, setCheckoutCollectedAmount] = useState('');
   const [inspectionSubmitting, setInspectionSubmitting] = useState(false);
+  const [catalogServices, setCatalogServices] = useState<Array<{ id: string; name: string; price: number; unit: string; categoryLabel: string }>>([]);
 
   // ---- Cancel confirm (pending_payment) ----
   const [showCancelPendingConfirm, setShowCancelPendingConfirm] = useState(false);
@@ -181,10 +192,12 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
   const [editHasConflict, setEditHasConflict] = useState(false);
   const [editServices, setEditServices] = useState<Array<{ serviceId: string; quantity: number }>>([]);
   const [editIsFree, setEditIsFree] = useState(false);
-  const [editFeeOption, setEditFeeOption] = useState<'pay_now' | 'pay_at_checkout'>('pay_now');
+  const [editFeeOption, setEditFeeOption] = useState<'pay_now' | 'pay_at_checkout'>('pay_at_checkout');
   const [editReason, setEditReason] = useState('');
   const [editSaving, setEditSaving] = useState(false);
   const [editRoomCandidates, setEditRoomCandidates] = useState<RoomCandidateApiItem[]>([]);
+  const [editRooms, setEditRooms] = useState<Array<{ booking_room_id?: number; room_type_id: number; room_id: number | null; isNew?: boolean }>>([]);
+  const [editCandidatesByType, setEditCandidatesByType] = useState<Record<number, RoomCandidateApiItem[]>>({});
 
   // ---- Wizard Modal tạo booking 3 bước ----
   const [showWizard, setShowWizard] = useState(false);
@@ -194,6 +207,9 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
   // Wizard Step 1
   const [wBranchId, setWBranchId] = useState(currentUser.role === 'manager' ? currentUser.branchId || 1 : 1);
   const [wRoomTypeId, setWRoomTypeId] = useState(0);
+  const [wRoomSelections, setWRoomSelections] = useState<Array<{ room_type_id: number; num_rooms: number }>>([
+    { room_type_id: 0, num_rooms: 1 },
+  ]);
   const [wStayType, setWStayType] = useState<StayType>('extended');
   const [wCheckIn, setWCheckIn] = useState(new Date().toISOString().slice(0, 10));
   const [wCheckOut, setWCheckOut] = useState(new Date(Date.now() + 86400000).toISOString().slice(0, 10));
@@ -202,12 +218,21 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
   const [wChildren, setWChildren] = useState(0);
   const [wQuote, setWQuote] = useState<any>(null);
   const [wStep1Error, setWStep1Error] = useState('');
+  const [wVoucherCode, setWVoucherCode] = useState('');
+  const [wAppliedVoucher, setWAppliedVoucher] = useState<{
+    code: string;
+    title: string;
+    discount_amount: number;
+  } | null>(null);
+  const [wVoucherError, setWVoucherError] = useState('');
+  const [wVoucherLoading, setWVoucherLoading] = useState(false);
 
   // Wizard Step 2
   const [wGuestName, setWGuestName] = useState('');
   const [wGuestPhone, setWGuestPhone] = useState('');
   const [wGuestEmail, setWGuestEmail] = useState('');
   const [wGuestCCCD, setWGuestCCCD] = useState('');
+  const [wGuestDob, setWGuestDob] = useState('');
   const [wStep2Error, setWStep2Error] = useState('');
   // Người đi cùng — số lượng = wAdults + wChildren - 1 (trừ người đặt chính)
   const [wCompanions, setWCompanions] = useState<Array<{
@@ -224,6 +249,7 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
   const [wCollectedAmount, setWCollectedAmount] = useState('');
   const [wStep3Error, setWStep3Error] = useState('');
   const [wCreatedBooking, setWCreatedBooking] = useState<any>(null);
+  const wizardSubmitting = useRef(false);
 
   // ============================================================
   // LOAD DATA
@@ -238,6 +264,36 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
     adminService.getRooms(currentUser.role).then((res: any) => {
       setRealRooms(Array.isArray(res) ? res : []);
     }).catch(() => setRealRooms([]));
+    adminService.getServices(currentUser.role).then((res: any) => {
+      const dbList = Array.isArray(res) ? res : (res?.items || []);
+      const mappedDb = dbList
+        .filter((s: any) => s.is_active !== false && !s.is_compensation)
+        .map((s: any) => ({
+          id: String(s.id),
+          name: String(s.name),
+          price: Number(s.price || 0),
+          unit: 'lần',
+          categoryLabel: 'Dịch vụ homestay',
+        }));
+      const extraMapped = HOMESTAY_EXTRA_SERVICES
+        .filter(hs => !mappedDb.some((d: any) => d.name.trim().toLowerCase() === hs.name.trim().toLowerCase()))
+        .map(hs => ({
+          id: hs.id,
+          name: hs.name,
+          price: hs.price,
+          unit: hs.unit,
+          categoryLabel: hs.categoryLabel,
+        }));
+      setCatalogServices([...mappedDb, ...extraMapped]);
+    }).catch(() => {
+      setCatalogServices(HOMESTAY_EXTRA_SERVICES.map(hs => ({
+        id: hs.id,
+        name: hs.name,
+        price: hs.price,
+        unit: hs.unit,
+        categoryLabel: hs.categoryLabel,
+      })));
+    });
   }, [currentUser.role]);
 
   const fetchDateCounts = useCallback(() => {
@@ -313,24 +369,48 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
     }
   };
 
-  // Check-out kèm kiểm tra phòng (Room Inspection)
+  const openCheckoutModal = async (b: any) => {
+    setInspectionNote('');
+    setInspectionSurcharge('');
+    setCheckoutPaymentMethod('counter_cash');
+    setCheckoutCollectedAmount('');
+    setInspectionTarget(b);
+    setShowInspectionModal(true);
+    try {
+      const detail = await adminService.getBookingDetail(b.id, currentUser.role);
+      if (detail) setInspectionTarget(detail);
+    } catch {}
+  };
+
+  // Check-out kèm quyết toán hóa đơn & đền bù (nếu có)
   const handleConfirmInspectionCheckout = async () => {
     if (!inspectionTarget) return;
-    if (!inspectionChecks.assets || !inspectionChecks.minibar || !inspectionChecks.keyReturned) {
-      onShowToast('Vui lòng hoàn tất kiểm tra tất cả các hạng mục phòng trước khi check-out!', 'warning');
+    const compAmount = Math.max(0, Number(inspectionSurcharge || 0));
+    if (compAmount > 0 && !inspectionNote.trim()) {
+      onShowToast('Vui lòng nhập lý do đền bù khi có số tiền đền bù > 0.', 'warning');
       return;
     }
     setInspectionSubmitting(true);
     try {
-      await adminService.checkOutBooking(inspectionTarget.id, currentUser.role);
-      const surchargeNote = hasSurcharge && inspectionSurcharge ? ` (Phụ thu ghi nhận: ${formatMoney(Number(inspectionSurcharge))})` : '';
-      onShowToast(`Đã kiểm tra phòng & check-out thành công cho đơn ${inspectionTarget.booking_code}${surchargeNote}. Phòng chuyển sang Cần dọn dẹp.`, 'success');
+      const res = await adminService.checkOutBooking(inspectionTarget.id, currentUser.role, {
+        compensation_amount: compAmount,
+        compensation_reason: inspectionNote.trim(),
+        payment_method: checkoutPaymentMethod,
+      });
+      const extraMsg = res?.refunded_to_wallet > 0
+        ? ` Đã hoàn ${formatMoney(res.refunded_to_wallet)} về ví khách hàng.`
+        : res?.collected_at_checkout > 0
+        ? ` Đã thu ${formatMoney(res.collected_at_checkout)} lúc check-out.`
+        : '';
+      onShowToast(`Check-out thành công đơn ${inspectionTarget.booking_code}.${extraMsg} Phòng chuyển sang Cần dọn dẹp.`, 'success');
       setShowInspectionModal(false);
       setInspectionTarget(null);
+      setShowDetailDrawer(false);
+      setSelectedBooking(null);
       await fetchBookings();
       fetchDateCounts();
     } catch (err: any) {
-      onShowToast(err?.response?.data?.message || 'Lỗi khi check-out.', 'error');
+      onShowToast(err?.message || err?.response?.data?.message || 'Lỗi khi check-out.', 'error');
     } finally {
       setInspectionSubmitting(false);
     }
@@ -376,9 +456,11 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
     try {
       const rows = await adminBackofficeService.listBookingRoomCandidates(bookingId, roomTypeId);
       setEditRoomCandidates(rows);
+      setEditCandidatesByType(prev => ({ ...prev, [roomTypeId]: rows }));
       return rows;
     } catch (error: any) {
       setEditRoomCandidates([]);
+      setEditCandidatesByType(prev => ({ ...prev, [roomTypeId]: [] }));
       onShowToast(error?.response?.data?.message || 'Không tải được danh sách phòng ứng viên.', 'error');
       return [] as RoomCandidateApiItem[];
     }
@@ -452,69 +534,103 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
   }, [editRoomCandidates]);
 
   const openEditModal = (b: any) => {
+    if (b.booking_status === 'checked_out') {
+      onShowToast('Đơn đã hoàn tất không thể chỉnh sửa.', 'warning');
+      return;
+    }
     setEditTarget(b);
     const branch = b.apartment_id || (b.rooms?.[0]?.room_types_id ? roomTypesList.find(rt => rt.id === b.rooms[0].room_types_id)?.apartment_id : 1) || 1;
-    const roomTypeId = b.rooms?.[0]?.room_types_id || 0;
-    const roomId = b.rooms?.[0]?.room_id || null;
+    const existingRooms = (b.rooms || []).map((r: any) => ({
+      booking_room_id: r.id,
+      room_type_id: Number(r.room_types_id || 0),
+      room_id: r.room_id ? Number(r.room_id) : null,
+      isNew: false,
+    }));
+    const firstRoomTypeId = existingRooms[0]?.room_type_id || 0;
+    const firstRoomId = existingRooms[0]?.room_id || null;
     const start = b.booked_start_time?.slice(0, 10) || '';
     const end = b.booked_end_time?.slice(0, 10) || '';
 
     setEditBranchId(branch);
-    setEditRoomTypeId(roomTypeId);
-    setEditRoomId(roomId);
+    setEditRoomTypeId(firstRoomTypeId);
+    setEditRoomId(firstRoomId);
+    setEditRooms(existingRooms.length ? existingRooms : [{ room_type_id: firstRoomTypeId, room_id: firstRoomId, isNew: false }]);
+    setEditCandidatesByType({});
     setEditNewCheckIn(start);
     setEditNewCheckout(end);
     setEditServices([]);
     setEditIsFree(false);
-    setEditFeeOption('pay_now');
+    setEditFeeOption('pay_at_checkout');
     setEditReason('');
     setEditRoomCandidates([]);
     setEditConflictMsg('Đang tải trạng thái phòng…');
-    setEditHasConflict(true);
+    setEditHasConflict(false);
     setShowEditModal(true);
 
-    void loadEditRoomCandidates(b.id, roomTypeId).then((rows) => {
-      const current = rows.find((room) => Number(room.room_id) === Number(roomId));
-      if (!current) {
-        setEditHasConflict(true);
-        setEditConflictMsg('Không xác định được phòng hiện tại trong danh sách ứng viên.');
-      } else if (!current.is_available) {
-        setEditHasConflict(true);
-        setEditConflictMsg(`Phòng ${current.room_number} không thể chọn: ${current.reason}.`);
-      } else {
-        setEditHasConflict(false);
-        setEditConflictMsg(`Phòng ${current.room_number} sẵn sàng nhận phòng.`);
-      }
+    const distinctTypes = Array.from(new Set<number>(existingRooms.map((r: any) => r.room_type_id).filter(Boolean)));
+    Promise.all(distinctTypes.map(rtId => loadEditRoomCandidates(b.id, rtId))).then(() => {
+      setEditHasConflict(false);
+      setEditConflictMsg('Sẵn sàng chỉnh sửa phòng và thời gian lưu trú.');
     });
   };
 
   const handleEditBranchChange = (newBranchId: number) => {
     setEditBranchId(newBranchId);
     const roomTypesInNewBranch = roomTypesList.filter(rt => rt.apartment_id === newBranchId);
-    const currentRt = roomTypesList.find(rt => rt.id === editRoomTypeId);
-    const matchingRt = currentRt ? roomTypesInNewBranch.find(rt => rt.name.trim().toLowerCase() === currentRt.name.trim().toLowerCase()) : null;
-    const chosenRtId = matchingRt ? matchingRt.id : (roomTypesInNewBranch[0]?.id || 0);
-    setEditRoomTypeId(chosenRtId);
-    setEditRoomId(null);
-    if (editTarget) void loadEditRoomCandidates(editTarget.id, chosenRtId).then(() => {
-      setEditHasConflict(false);
-      setEditConflictMsg('Chọn một phòng cụ thể để kiểm tra trạng thái.');
+    const defaultRtId = roomTypesInNewBranch[0]?.id || 0;
+    const nextRooms = editRooms.map(row => {
+      const currentRt = roomTypesList.find(rt => rt.id === row.room_type_id);
+      const matchingRt = currentRt ? roomTypesInNewBranch.find(rt => rt.name.trim().toLowerCase() === currentRt.name.trim().toLowerCase()) : null;
+      return { ...row, room_type_id: matchingRt ? matchingRt.id : defaultRtId, room_id: null };
     });
+    setEditRooms(nextRooms);
+    setEditRoomTypeId(nextRooms[0]?.room_type_id || defaultRtId);
+    setEditRoomId(null);
+    if (editTarget) {
+      const distinctTypes = Array.from(new Set<number>(nextRooms.map(r => r.room_type_id).filter(Boolean)));
+      void Promise.all(distinctTypes.map(rtId => loadEditRoomCandidates(editTarget.id, rtId))).then(() => {
+        setEditHasConflict(false);
+        setEditConflictMsg('Đã cập nhật loại phòng theo chi nhánh mới.');
+      });
+    }
   };
 
-  const handleEditRoomTypeChange = (newRoomTypeId: number) => {
-    setEditRoomTypeId(newRoomTypeId);
-    setEditRoomId(null);
-    if (editTarget) void loadEditRoomCandidates(editTarget.id, newRoomTypeId).then(() => {
-      setEditHasConflict(false);
-      setEditConflictMsg('Chọn một phòng cụ thể để kiểm tra trạng thái.');
-    });
+  const handleEditRowRoomTypeChange = (rowIdx: number, newRoomTypeId: number) => {
+    setEditRooms(prev => prev.map((row, idx) => idx === rowIdx ? { ...row, room_type_id: newRoomTypeId, room_id: null } : row));
+    if (rowIdx === 0) {
+      setEditRoomTypeId(newRoomTypeId);
+      setEditRoomId(null);
+    }
+    if (editTarget && newRoomTypeId > 0) {
+      void loadEditRoomCandidates(editTarget.id, newRoomTypeId).then(() => {
+        setEditHasConflict(false);
+        setEditConflictMsg('Chọn phòng cụ thể hoặc để hệ thống tự gán khi check-in.');
+      });
+    }
   };
-  const handleEditRoomIdChange = (newRoomId: number | null) => {
-    setEditRoomId(newRoomId);
-    const verify = checkScheduleConflict(editBranchId, editRoomTypeId, newRoomId, editNewCheckIn, editNewCheckout, editTarget);
-    setEditHasConflict(verify.hasConflict);
-    setEditConflictMsg(verify.message);
+
+  const handleEditRowRoomIdChange = (rowIdx: number, newRoomId: number | null) => {
+    if (newRoomId !== null && editRooms.some((r, idx) => idx !== rowIdx && r.room_id === newRoomId)) {
+      onShowToast('Phòng này đã được chọn ở dòng khác trong cùng đơn.', 'warning');
+      return;
+    }
+    setEditRooms(prev => prev.map((row, idx) => idx === rowIdx ? { ...row, room_id: newRoomId } : row));
+    if (rowIdx === 0) setEditRoomId(newRoomId);
+    setEditHasConflict(false);
+    setEditConflictMsg('Đã cập nhật lựa chọn phòng.');
+  };
+
+  const handleAddEditRoomRow = () => {
+    const roomTypesInBranch = editAvailableRoomTypes;
+    const defaultRtId = roomTypesInBranch[0]?.id || 0;
+    setEditRooms(prev => [...prev, { room_type_id: defaultRtId, room_id: null, isNew: true }]);
+    if (editTarget && defaultRtId > 0 && !editCandidatesByType[defaultRtId]) {
+      void loadEditRoomCandidates(editTarget.id, defaultRtId);
+    }
+  };
+
+  const handleRemoveNewEditRoomRow = (rowIdx: number) => {
+    setEditRooms(prev => prev.filter((row, idx) => !(idx === rowIdx && row.isNew)));
   };
 
   const handleEditCheckInChange = (newDate: string) => {
@@ -532,37 +648,96 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
   };
 
   const calcEditTotals = () => {
-    if (!editTarget) return { oldNights: 0, newNights: 0, oldRoomTotal: 0, newRoomTotal: 0, roomCostDiff: 0, servicesCost: 0, total: 0, addedServices: [] };
+    if (!editTarget) {
+      return {
+        oldNights: 0,
+        newNights: 0,
+        oldRoomTotal: 0,
+        newRoomTotal: 0,
+        rawRoomDiff: 0,
+        roomCostDiff: 0,
+        servicesCost: 0,
+        total: 0,
+        newBookingTotal: 0,
+        paidAmount: 0,
+        remainingToCollect: 0,
+        refundToWallet: 0,
+        addedServices: [] as any[],
+      };
+    }
 
     const oldStart = editTarget.booked_start_time.slice(0, 10);
     const oldEnd = editTarget.booked_end_time.slice(0, 10);
     const oldNights = calcNights(oldStart, oldEnd);
-    const oldBasePrice = editTarget.rooms?.[0]?.base_price || 0;
-    const oldRoomTotal = oldNights * oldBasePrice;
+    const oldRooms = editTarget.rooms || [];
+    const oldRoomTotal = oldRooms.reduce((sum: number, r: any) => {
+      const rt = roomTypesList.find(x => Number(x.id) === Number(r.room_types_id));
+      const base = Number(rt?.base_price ?? r.base_price ?? r.unit_price ?? 0);
+      return sum + oldNights * base;
+    }, 0);
 
     const newNights = editNewCheckIn && editNewCheckout ? calcNights(editNewCheckIn, editNewCheckout) : oldNights;
-    const newBasePrice = editSelectedRoomType?.base_price ?? oldBasePrice;
-    const newRoomTotal = newNights * newBasePrice;
+    const newRoomTotal = editRooms.reduce((sum, r) => {
+      const rt = roomTypesList.find(x => Number(x.id) === Number(r.room_type_id));
+      const base = Number(rt?.base_price ?? 0);
+      return sum + newNights * base;
+    }, 0);
 
-    const roomCostDiff = Math.max(0, newRoomTotal - oldRoomTotal);
+    const rawRoomDiff = newRoomTotal - oldRoomTotal;
+    const roomCostDiff = Math.max(0, rawRoomDiff);
 
     let servicesCost = 0;
+    const allServices = catalogServices.length > 0
+      ? catalogServices
+      : HOMESTAY_EXTRA_SERVICES.map(hs => ({ id: hs.id, name: hs.name, price: hs.price, unit: hs.unit, categoryLabel: hs.categoryLabel }));
     const addedServices = editServices
       .filter(s => s.quantity > 0)
       .map(s => {
-        const def = HOMESTAY_EXTRA_SERVICES.find(x => x.id === s.serviceId)!;
+        const def = allServices.find(x => x.id === s.serviceId);
+        if (!def) return null;
         const amount = def.price * s.quantity;
         servicesCost += amount;
         return { service_id: def.id, service_name: def.name, unit: def.unit, price: def.price, quantity: s.quantity, amount };
-      });
+      })
+      .filter((x): x is NonNullable<typeof x> => x !== null);
 
+    const oldTotal = Number(editTarget.total_price ?? editTarget.total_amount ?? oldRoomTotal);
+    const newBookingTotal = Math.max(0, oldTotal + rawRoomDiff + servicesCost);
+    const paidAmount = Number(editTarget.paid_amount || 0);
+    const remainingToCollect = Math.max(0, newBookingTotal - paidAmount);
+    const refundToWallet = Math.max(0, paidAmount - newBookingTotal);
     const total = roomCostDiff + servicesCost;
-    return { oldNights, newNights, oldRoomTotal, newRoomTotal, roomCostDiff, servicesCost, total, addedServices };
+
+    return {
+      oldNights,
+      newNights,
+      oldRoomTotal,
+      newRoomTotal,
+      rawRoomDiff,
+      roomCostDiff,
+      servicesCost,
+      total,
+      newBookingTotal,
+      paidAmount,
+      remainingToCollect,
+      refundToWallet,
+      addedServices,
+    };
   };
 
   const handleSaveEdit = async () => {
     if (!editTarget) return;
     if (!editReason.trim()) { onShowToast('Vui lòng nhập lý do chỉnh sửa (bắt buộc).', 'error'); return; }
+    if (!editRooms.length || editRooms.some(r => !r.room_type_id)) {
+      onShowToast('Vui lòng chọn đầy đủ loại phòng cho tất cả các dòng phòng.', 'error');
+      return;
+    }
+
+    const pickedRoomIds = editRooms.map(r => r.room_id).filter((id): id is number => id !== null);
+    if (new Set(pickedRoomIds).size !== pickedRoomIds.length) {
+      onShowToast('Không được chọn trùng cùng một phòng vật lý cho nhiều dòng.', 'error');
+      return;
+    }
 
     // Không cho chọn ngày quá khứ và không cho giảm số đêm.
     const checkInChanged = editNewCheckIn !== editTarget.booked_start_time.slice(0, 10);
@@ -575,23 +750,17 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
       return;
     }
     const oldNights = calcNights(editTarget.booked_start_time, editTarget.booked_end_time);
-    const newNights = calcNights(`${editNewCheckIn}T14:00:00`, `${editNewCheckout}T12:00:00`);
+    const stayHours = STAY_TYPE_CONFIG[editTarget.booking_type as StayType] || STAY_TYPE_CONFIG.extended;
+    const newNights = calcNights(`${editNewCheckIn}T${stayHours.checkIn}:00`, `${editNewCheckout}T${stayHours.checkOut}:00`);
     if (newNights < oldNights) {
       onShowToast(`Không được giảm số đêm (đơn gốc ${oldNights} đêm, đang chọn ${newNights} đêm).`, 'error');
       return;
     }
 
-    const conflict = checkScheduleConflict(editBranchId, editRoomTypeId, editRoomId, editNewCheckIn, editNewCheckout, editTarget);
-    if (conflict.hasConflict) {
-      onShowToast(conflict.message, 'error');
-      return;
-    }
-
     const { roomCostDiff, servicesCost, total, addedServices } = calcEditTotals();
     const branchObj = branchesList.find(b => b.id === Number(editBranchId));
-    const roomTypeObj = roomTypesList.find(rt => rt.id === Number(editRoomTypeId));
-    const concreteRoomObj = editRoomCandidates.find(r => r.room_id === editRoomId);
-
+    const firstRow = editRooms[0];
+    const firstRoomTypeObj = roomTypesList.find(rt => rt.id === Number(firstRow?.room_type_id));
     const isCheckedIn = editTarget.booking_status === 'checked_in';
 
     setEditSaving(true);
@@ -600,13 +769,17 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
       await adminApi.editBookingDetails(editTarget.id, {
         new_branch_id: !isCheckedIn ? Number(editBranchId) : undefined,
         new_branch_name: !isCheckedIn ? branchObj?.name : undefined,
-        new_room_type_id: Number(editRoomTypeId),
-        new_room_type_name: roomTypeObj?.name,
-        new_room_id: editRoomId,
-        new_room_number: concreteRoomObj?.room_number || null,
-        new_base_price: roomTypeObj?.base_price,
-        new_check_in: !isCheckedIn ? `${editNewCheckIn} 14:00:00` : undefined,
-        new_check_out: `${editNewCheckout} 12:00:00`,
+        new_room_type_id: Number(firstRow.room_type_id),
+        new_room_type_name: firstRoomTypeObj?.name,
+        new_room_id: firstRow.room_id,
+        new_base_price: firstRoomTypeObj?.base_price,
+        rooms: editRooms.map(r => ({
+          booking_room_id: r.booking_room_id,
+          room_type_id: r.room_type_id,
+          room_id: r.room_id,
+        })),
+        new_check_in: !isCheckedIn ? editNewCheckIn : undefined,
+        new_check_out: editNewCheckout,
         added_services: addedServices,
         extra_room_amount: roomCostDiff,
         extra_services_amount: servicesCost,
@@ -616,7 +789,7 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
         reason: editReason.trim(),
       }, currentUser.role);
 
-      onShowToast(`Đã lưu chỉnh sửa đơn ${editTarget.booking_code}!`, 'success');
+      onShowToast(`Đã lưu chỉnh sửa đơn ${editTarget.booking_code}! Chênh lệch tiền đã được ghi nhận xử lý lúc check-out.`, 'success');
       setShowEditModal(false);
       setEditTarget(null);
       await fetchBookings();
@@ -634,6 +807,7 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
     setWizardStep(1);
     setWBranchId(currentUser.role === 'manager' ? currentUser.branchId || 1 : 1);
     setWRoomTypeId(0);
+    setWRoomSelections([{ room_type_id: 0, num_rooms: 1 }]);
     setWStayType('extended');
     setWCheckIn(new Date().toISOString().slice(0, 10));
     setWCheckOut(new Date(Date.now() + 86400000).toISOString().slice(0, 10));
@@ -642,10 +816,15 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
     setWChildren(0);
     setWQuote(null);
     setWStep1Error('');
+    setWVoucherCode('');
+    setWAppliedVoucher(null);
+    setWVoucherError('');
+    setWVoucherLoading(false);
     setWGuestName('');
     setWGuestPhone('');
     setWGuestEmail('');
     setWGuestCCCD('');
+    setWGuestDob('');
     setWStep2Error('');
     setWCompanions([]);
     setWSelectedRoomIds([null]);
@@ -681,10 +860,39 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
     [roomTypesList, wBranchId]
   );
 
-  // Available rooms for step 3
+  // Available rooms for step 3 (by room type or primary room type)
   const availableRooms = useMemo(() => {
     return realRooms.filter(r => r.room_type_id === wRoomTypeId && r.status === 'available' && !r.is_hidden);
   }, [realRooms, wRoomTypeId]);
+
+  const getAvailableRoomsByType = useCallback((roomTypeId: number) => {
+    return realRooms.filter(r => r.room_type_id === roomTypeId && r.status === 'available' && !r.is_hidden);
+  }, [realRooms]);
+
+  // Danh sách các slot phòng phẳng theo thứ tự wRoomSelections
+  const wRoomSlots = useMemo(() => {
+    const slots: Array<{ room_type_id: number; room_type_name: string }> = [];
+    for (const sel of wRoomSelections) {
+      if (!sel.room_type_id) continue;
+      const rt = roomTypesList.find(x => x.id === sel.room_type_id);
+      const count = Math.max(1, Number(sel.num_rooms || 1));
+      for (let i = 0; i < count; i++) {
+        slots.push({
+          room_type_id: sel.room_type_id,
+          room_type_name: rt?.name || `Loại phòng #${sel.room_type_id}`,
+        });
+      }
+    }
+    return slots;
+  }, [wRoomSelections, roomTypesList]);
+
+  // Đồng bộ wRoomTypeId & wNumRooms theo wRoomSelections
+  useEffect(() => {
+    const firstType = wRoomSelections[0]?.room_type_id || 0;
+    const total = wRoomSelections.reduce((sum, s) => sum + Math.max(1, Number(s.num_rooms || 1)), 0);
+    setWRoomTypeId(firstType);
+    setWNumRooms(Math.max(1, total));
+  }, [wRoomSelections]);
 
   // Count of available rooms for validation
   const availableRoomCount = useMemo(() => availableRooms.length, [availableRooms]);
@@ -695,30 +903,52 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
     [roomTypesList, wRoomTypeId]
   );
 
-  // Calculate quote locally
+  // Calculate quote locally across all selected room types
   const calcQuote = useCallback(() => {
-    if (!selectedRoomType) return null;
+    const validSelections = wRoomSelections.filter(s => s.room_type_id > 0);
+    if (validSelections.length === 0) return null;
     const cfg = STAY_TYPE_CONFIG[wStayType];
     const nights = calcNights(wCheckIn, wCheckOut);
-    const total = Math.round(selectedRoomType.base_price * cfg.multiplier * wNumRooms * nights);
+    let total = 0;
+    let totalRooms = 0;
+    let totalMaxOccupancy = 0;
+    const breakdown: Array<{ room_type_name: string; base_price: number; num_rooms: number; subtotal: number }> = [];
+
+    for (const sel of validSelections) {
+      const rt = roomTypesList.find(x => x.id === sel.room_type_id);
+      if (!rt) continue;
+      const qty = Math.max(1, Number(sel.num_rooms || 1));
+      const sub = Math.round(rt.base_price * cfg.multiplier * qty * nights);
+      total += sub;
+      totalRooms += qty;
+      totalMaxOccupancy += (rt.max_occupancy || 2) * qty;
+      breakdown.push({
+        room_type_name: rt.name,
+        base_price: rt.base_price,
+        num_rooms: qty,
+        subtotal: sub,
+      });
+    }
+    if (breakdown.length === 0) return null;
     return {
-      base_price: selectedRoomType.base_price,
+      base_price: breakdown[0].base_price,
       multiplier: cfg.multiplier,
       nights,
-      num_rooms: wNumRooms,
+      num_rooms: totalRooms,
       total_amount: total,
-      max_occupancy: selectedRoomType.max_occupancy,
-      room_type_name: selectedRoomType.name,
+      max_occupancy: totalMaxOccupancy,
+      room_type_name: breakdown.map(b => `${b.num_rooms}× ${b.room_type_name}`).join(', '),
+      breakdown,
     };
-  }, [selectedRoomType, wStayType, wCheckIn, wCheckOut, wNumRooms]);
+  }, [wRoomSelections, roomTypesList, wStayType, wCheckIn, wCheckOut]);
 
   useEffect(() => {
-    if (wRoomTypeId && wCheckIn && wCheckOut) {
+    if (wRoomSelections.some(s => s.room_type_id > 0) && wCheckIn && wCheckOut) {
       setWQuote(calcQuote());
     } else {
       setWQuote(null);
     }
-  }, [wRoomTypeId, wStayType, wCheckIn, wCheckOut, wNumRooms, calcQuote]);
+  }, [wRoomSelections, wStayType, wCheckIn, wCheckOut, calcQuote]);
 
   // Auto-fill checkout date based on stay type & check-in
   useEffect(() => {
@@ -745,17 +975,33 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
 
   // Validate Step 1
   const validateStep1 = (): string => {
-    if (!wRoomTypeId) return 'Vui lòng chọn loại phòng.';
+    if (wRoomSelections.length === 0 || wRoomSelections.some(s => !s.room_type_id)) {
+      return 'Vui lòng chọn đầy đủ loại phòng cho các dòng đã thêm.';
+    }
     if (!wCheckIn) return 'Vui lòng chọn ngày check-in.';
     if (!wCheckOut) return 'Vui lòng chọn ngày check-out.';
     if (new Date(wCheckIn) < new Date(new Date().toISOString().slice(0, 10))) return 'Ngày check-in không được là ngày trong quá khứ.';
     if (wStayType !== 'daily' && new Date(wCheckOut) <= new Date(wCheckIn)) return 'Ngày check-out phải sau ngày check-in.';
     if (wAdults < 1) return 'Số người lớn tối thiểu là 1.';
-    if (selectedRoomType && wAdults > selectedRoomType.max_occupancy * wNumRooms) {
-      return `Số người lớn vượt sức chứa tối đa (${selectedRoomType.max_occupancy} người × ${wNumRooms} phòng = ${selectedRoomType.max_occupancy * wNumRooms}).`;
+
+    // Kiểm tra tồn trống cộng dồn theo từng loại phòng & tổng sức chứa
+    const neededByType = new Map<number, number>();
+    let maxTotalAdults = 0;
+    for (const sel of wRoomSelections) {
+      const qty = Math.max(1, Number(sel.num_rooms || 1));
+      neededByType.set(sel.room_type_id, (neededByType.get(sel.room_type_id) || 0) + qty);
+      const rt = roomTypesList.find(x => x.id === sel.room_type_id);
+      if (rt) maxTotalAdults += (rt.max_occupancy || 2) * qty;
     }
-    if (availableRoomCount < wNumRooms) {
-      return `Loại phòng này chỉ còn ${availableRoomCount} phòng trống, không đủ ${wNumRooms} phòng yêu cầu.`;
+    if (maxTotalAdults > 0 && wAdults > maxTotalAdults) {
+      return `Số người lớn vượt tổng sức chứa tối đa của các phòng đã chọn (${maxTotalAdults} người).`;
+    }
+    for (const [rtId, needed] of neededByType.entries()) {
+      const avail = getAvailableRoomsByType(rtId).length;
+      const rtName = roomTypesList.find(x => x.id === rtId)?.name || `#${rtId}`;
+      if (avail < needed) {
+        return `Loại phòng "${rtName}" chỉ còn ${avail} phòng trống, không đủ ${needed} phòng yêu cầu.`;
+      }
     }
     return '';
   };
@@ -780,12 +1026,50 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
     return '';
   };
 
+  const wFinalTotal = useMemo(() => {
+    const base = Number(wQuote?.total_amount || 0);
+    const discount = Number(wAppliedVoucher?.discount_amount || 0);
+    return Math.max(0, base - discount);
+  }, [wQuote, wAppliedVoucher]);
+
+  const handleApplyWalkInVoucher = async () => {
+    const code = wVoucherCode.trim().toUpperCase();
+    if (!code) {
+      setWVoucherError('Vui lòng nhập mã giảm giá.');
+      return;
+    }
+    if (!wQuote?.total_amount) return;
+    setWVoucherLoading(true);
+    setWVoucherError('');
+    try {
+      const res = await adminService.previewBookingVoucher(code, wQuote.total_amount, currentUser.role);
+      setWAppliedVoucher({
+        code: res.code,
+        title: res.title,
+        discount_amount: Number(res.discount_amount || 0),
+      });
+      setWVoucherCode(res.code);
+    } catch (err: any) {
+      const msg = err?.response?.data?.message || err?.message || 'Mã giảm giá không hợp lệ.';
+      setWAppliedVoucher(null);
+      setWVoucherError(Array.isArray(msg) ? msg.join(', ') : msg);
+    } finally {
+      setWVoucherLoading(false);
+    }
+  };
+
+  const handleRemoveWalkInVoucher = () => {
+    setWAppliedVoucher(null);
+    setWVoucherCode('');
+    setWVoucherError('');
+  };
+
   // Validate Step 3 - amount match
   const isAmountMatched = useMemo(() => {
     if (!wQuote || !wCollectedAmount) return false;
     const entered = parseInt(wCollectedAmount.replace(/[^\d]/g, ''), 10);
-    return entered === wQuote.total_amount;
-  }, [wQuote, wCollectedAmount]);
+    return entered === wFinalTotal;
+  }, [wQuote, wCollectedAmount, wFinalTotal]);
 
   const validateStep3 = (): string => {
     for (let i = 0; i < wNumRooms; i++) {
@@ -815,12 +1099,15 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
   };
 
   const handleWizardSubmit = async () => {
+    if (wizardSubmitting.current) return;
+    wizardSubmitting.current = true;
     setWizardLoading(true);
+    let booking = wCreatedBooking;
     try {
-      const cfg = STAY_TYPE_CONFIG[wStayType];
-      const result = await adminService.manualHoldBooking({
+      booking ??= await adminService.manualHoldBooking({
         apartment_id: wBranchId,
         room_type_id: wRoomTypeId,
+        room_selections: wRoomSelections.filter(s => s.room_type_id > 0),
         booking_type: wStayType,
         check_in: wCheckIn,
         check_out: wCheckOut,
@@ -831,30 +1118,33 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
         guest_phone: wGuestPhone.trim(),
         guest_email: wGuestEmail.trim(),
         guest_cccd: wGuestCCCD.trim(),
+        guest_dob: wGuestDob || undefined,
         companions: wCompanions,
         room_ids: wSelectedRoomIds.filter(Boolean) as number[],
-        paid_amount: wQuote?.total_amount || 0,
+        voucher_code: wAppliedVoucher?.code || undefined,
+        paid_amount: wFinalTotal,
       }, currentUser.role);
 
-      // Gán phòng + ghi thanh toán (backend trả booking_id, simulator trả id)
-      const newBookingId = result?.booking_id ?? result?.id;
-      if (newBookingId) {
-        await adminService.recordCounterPayment(newBookingId, {
-          amount: wQuote?.total_amount || 0,
-          payment_method: 'counter_cash',
-          note: 'Thu tại quầy',
-          room_ids: wSelectedRoomIds.filter(Boolean) as number[],
-        }, currentUser.role);
-      }
+      const bookingId = Number(booking?.booking_id ?? booking?.id);
+      if (!Number.isInteger(bookingId) || bookingId < 1) throw new Error('Không nhận được mã đơn giữ chỗ.');
+      setWCreatedBooking(booking);
+      const payment = await adminService.recordCounterPayment(bookingId, {
+        amount: wFinalTotal,
+        payment_method: 'counter_cash',
+        note: wAppliedVoucher ? `Thu tại quầy (Mã ${wAppliedVoucher.code})` : 'Thu tại quầy',
+        room_ids: wSelectedRoomIds.filter(Boolean) as number[],
+      }, currentUser.role);
 
-      setWCreatedBooking(result);
+      setWCreatedBooking({ ...booking, booking_status: payment.status });
       setWizardStep(4); // Bước kết quả
-      onShowToast(`Đã tạo đơn ${result?.booking_code || ''} thành công!`, 'success');
+      onShowToast(`Đã tạo đơn ${booking.booking_code || ''} thành công!`, 'success');
       await fetchBookings();
     } catch (err: any) {
       const message = err?.response?.data?.message ?? err?.message;
-      setWStep3Error(Array.isArray(message) ? message.join(', ') : (message || 'Lỗi khi tạo đơn. Vui lòng thử lại.'));
+      const details = Array.isArray(message) ? message.join(', ') : message || 'Vui lòng thử lại.';
+      setWStep3Error(booking?.booking_code ? `Đơn ${booking.booking_code} đã được tạo. Bấm xác nhận để thử lại khoản thu. ${details}` : details);
     } finally {
+      wizardSubmitting.current = false;
       setWizardLoading(false);
     }
   };
@@ -940,12 +1230,28 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
               variant="outline" size="sm"
               icon={<IconEye className="w-3.5 h-3.5" />}
               onClick={async () => {
+                let target = b;
                 try {
                   const detail = await adminService.getBookingDetail(b.id, currentUser.role);
-                  setSelectedBooking(detail || b);
-                } catch {
-                  setSelectedBooking(b);
+                  if (detail) target = detail;
+                } catch {}
+                setSelectedBooking(target);
+                const expectedCount = Math.max(1, Number(target.adults || 1) + Number(target.children || 0));
+                const rawGuests = Array.isArray(target.guests) ? target.guests : [];
+                const mapped = rawGuests.map((g: any) => ({
+                  id: g.id,
+                  full_name: String(g.full_name || g.name || ''),
+                  date_of_birth: g.date_of_birth ? String(g.date_of_birth).slice(0, 10) : '',
+                  doc_number: String(g.doc_number || ''),
+                  doc_type: g.doc_type,
+                  birth_cert_verified: Boolean(g.birth_cert_verified),
+                  id_status: g.id_status,
+                }));
+                while (mapped.length < expectedCount) {
+                  mapped.push({ full_name: '', date_of_birth: '', doc_number: '' });
                 }
+                setDetailGuests(mapped);
+                setDetailGuestsDirty(false);
                 setShowDetailDrawer(true);
               }}
             >
@@ -965,30 +1271,25 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
               </>
             )}
 
-            {/* Sửa đơn cho mọi đơn còn hiệu lực / đã hoàn tất */}
+            {/* Sửa đơn cho các đơn chưa hoàn tất; vô hiệu hóa khi đã hoàn tất (checked_out) */}
             {['pending_payment', 'confirmed', 'checked_in', 'checked_out'].includes(b.booking_status) && (
               <Button
                 variant="outline" size="sm"
                 icon={<IconEdit className="w-3.5 h-3.5" />}
+                disabled={b.booking_status === 'checked_out'}
+                title={b.booking_status === 'checked_out' ? 'Đơn đã hoàn tất không thể chỉnh sửa' : 'Chỉnh sửa đơn'}
                 onClick={() => openEditModal(b)}
               >
                 Sửa đơn
               </Button>
             )}
 
-            {/* Tab: Đang lưu trú — Check-out (Yêu cầu kiểm tra phòng) */}
+            {/* Tab: Đang lưu trú — Check-out (Quyết toán & Đền bù) */}
             {b.booking_status === 'checked_in' && (
               <Button
                 variant="secondary" size="sm"
                 icon={<IconCheck className="w-3.5 h-3.5" />}
-                onClick={() => {
-                  setInspectionTarget(b);
-                  setInspectionChecks({ assets: false, minibar: false, keyReturned: true });
-                  setInspectionNote('');
-                  setHasSurcharge(false);
-                  setInspectionSurcharge('');
-                  setShowInspectionModal(true);
-                }}
+                onClick={() => void openCheckoutModal(b)}
                 className="!text-[#9C5B14] !bg-[#FDF7EE] !border-[#F7DCB4] hover:!bg-[#FBEFD9]"
               >
                 Check-out
@@ -1012,22 +1313,77 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
       <div>
         <label className="block text-xs font-medium text-[#44403C] mb-1">Chi nhánh *</label>
         <select className="w-full border border-[#E5E0D8] rounded-[6px] px-3 py-2 text-xs bg-white focus:outline-none focus:ring-1 focus:ring-[#B4532A]"
-          value={wBranchId} onChange={e => setWBranchId(Number(e.target.value))}
+          value={wBranchId} onChange={e => {
+            setWBranchId(Number(e.target.value));
+            setWRoomSelections([{ room_type_id: 0, num_rooms: 1 }]);
+          }}
           disabled={currentUser.role === 'manager'}>
           {branchesList.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
         </select>
       </div>
 
-      {/* Loại phòng */}
-      <div>
-        <label className="block text-xs font-medium text-[#44403C] mb-1">Loại phòng *</label>
-        <select className="w-full border border-[#E5E0D8] rounded-[6px] px-3 py-2 text-xs bg-white focus:outline-none focus:ring-1 focus:ring-[#B4532A]"
-          value={wRoomTypeId} onChange={e => setWRoomTypeId(Number(e.target.value))}>
-          <option value={0}>-- Chọn loại phòng --</option>
-          {filteredRoomTypes.map(rt => (
-            <option key={rt.id} value={rt.id}>{rt.name} — {formatMoney(rt.base_price)}/đêm (tối đa {rt.max_occupancy} người)</option>
-          ))}
-        </select>
+      {/* Chọn nhiều loại phòng & số lượng */}
+      <div className="space-y-2">
+        <div className="flex items-center justify-between">
+          <label className="block text-xs font-medium text-[#44403C]">Loại phòng & số lượng *</label>
+          <button
+            type="button"
+            onClick={() => setWRoomSelections(prev => [...prev, { room_type_id: 0, num_rooms: 1 }])}
+            className="text-[11px] font-medium text-[#B4532A] hover:underline cursor-pointer"
+          >
+            + Thêm loại phòng khác
+          </button>
+        </div>
+        {wRoomSelections.map((sel, idx) => {
+          const avail = sel.room_type_id > 0 ? getAvailableRoomsByType(sel.room_type_id).length : 0;
+          return (
+            <div key={idx} className="flex items-start gap-2">
+              <div className="flex-1">
+                <select
+                  className="w-full border border-[#E5E0D8] rounded-[6px] px-3 py-2 text-xs bg-white focus:outline-none focus:ring-1 focus:ring-[#B4532A]"
+                  value={sel.room_type_id}
+                  onChange={e => {
+                    const nextTypeId = Number(e.target.value);
+                    setWRoomSelections(prev => prev.map((row, rIdx) => rIdx === idx ? { ...row, room_type_id: nextTypeId } : row));
+                  }}
+                >
+                  <option value={0}>-- Chọn loại phòng --</option>
+                  {filteredRoomTypes.map(rt => (
+                    <option key={rt.id} value={rt.id}>{rt.name} — {formatMoney(rt.base_price)}/đêm (tối đa {rt.max_occupancy} người)</option>
+                  ))}
+                </select>
+                {sel.room_type_id > 0 && (
+                  <div className="text-[10px] text-[#78716C] mt-0.5">Còn {avail} phòng trống</div>
+                )}
+              </div>
+              <div className="w-24">
+                <input
+                  type="number"
+                  min={1}
+                  max={10}
+                  title="Số phòng"
+                  className="w-full border border-[#E5E0D8] rounded-[6px] px-2.5 py-2 text-xs bg-white focus:outline-none focus:ring-1 focus:ring-[#B4532A]"
+                  value={sel.num_rooms}
+                  onChange={e => {
+                    const val = Math.max(1, Math.min(10, Number(e.target.value) || 1));
+                    setWRoomSelections(prev => prev.map((row, rIdx) => rIdx === idx ? { ...row, num_rooms: val } : row));
+                  }}
+                />
+                <div className="text-[10px] text-[#78716C] mt-0.5 text-center">phòng</div>
+              </div>
+              {wRoomSelections.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() => setWRoomSelections(prev => prev.filter((_, rIdx) => rIdx !== idx))}
+                  className="mt-1.5 text-xs text-[#DC2626] hover:bg-[#FDF2F2] px-2 py-1 rounded cursor-pointer"
+                  title="Xóa dòng loại phòng"
+                >
+                  ✕
+                </button>
+              )}
+            </div>
+          );
+        })}
       </div>
 
       {/* Loại lưu trú */}
@@ -1071,15 +1427,12 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
         </div>
       </div>
 
-      {/* Số phòng & Số người */}
+      {/* Số người & Tổng số phòng */}
       <div className="grid grid-cols-3 gap-3">
         <div>
-          <label className="block text-xs font-medium text-[#44403C] mb-1">Số phòng *</label>
-          <input type="number" min={1} max={10} className="w-full border border-[#E5E0D8] rounded-[6px] px-3 py-2 text-xs bg-white focus:outline-none focus:ring-1 focus:ring-[#B4532A]"
-            value={wNumRooms} onChange={e => setWNumRooms(Math.max(1, Number(e.target.value)))} />
-          {wRoomTypeId > 0 && (
-            <div className="text-[10px] text-[#78716C] mt-0.5">Còn {availableRoomCount} phòng trống</div>
-          )}
+          <label className="block text-xs font-medium text-[#44403C] mb-1">Tổng số phòng</label>
+          <input type="text" readOnly className="w-full border border-[#E5E0D8] rounded-[6px] px-3 py-2 text-xs bg-[#F4F2EE] text-[#44403C] font-semibold"
+            value={`${wNumRooms} phòng`} />
         </div>
         <div>
           <label className="block text-xs font-medium text-[#44403C] mb-1">Người lớn (≥ 15 tuổi) *</label>
@@ -1095,17 +1448,14 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
 
       {/* Tổng tiền */}
       {wQuote && (
-        <div className="bg-[#FDF7EE] border border-[#F7DCB4] rounded-[6px] p-3">
-          <div className="text-xs text-[#78716C]">
-            <span>{formatMoney(wQuote.base_price)}</span>
-            <span className="mx-1">×</span>
-            <span>{Math.round(wQuote.multiplier * 100)}%</span>
-            <span className="mx-1">×</span>
-            <span>{wQuote.num_rooms} phòng</span>
-            <span className="mx-1">×</span>
-            <span>{wQuote.nights} đêm</span>
-          </div>
-          <div className="font-mono text-lg font-bold text-[#B4532A] mt-1">
+        <div className="bg-[#FDF7EE] border border-[#F7DCB4] rounded-[6px] p-3 space-y-1">
+          {(wQuote.breakdown || []).map((b: any, idx: number) => (
+            <div key={idx} className="text-xs text-[#78716C] flex justify-between">
+              <span>{b.num_rooms}× {b.room_type_name} ({formatMoney(b.base_price)} × {Math.round(wQuote.multiplier * 100)}% × {wQuote.nights} đêm)</span>
+              <span className="font-mono font-medium text-[#44403C]">{formatMoney(b.subtotal)}</span>
+            </div>
+          ))}
+          <div className="font-mono text-lg font-bold text-[#B4532A] pt-1 border-t border-dashed border-[#F7DCB4]">
             💰 {formatMoney(wQuote.total_amount)}
           </div>
         </div>
@@ -1144,12 +1494,25 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
           placeholder="email@example.com (không bắt buộc)" />
       </div>
 
-      <div>
-        <label className="block text-xs font-medium text-[#44403C] mb-1">Số CCCD / Hộ chiếu *</label>
-        <input className="w-full border border-[#E5E0D8] rounded-[6px] px-3 py-2 text-xs bg-white focus:outline-none focus:ring-1 focus:ring-[#B4532A] font-mono tracking-widest"
-          value={wGuestCCCD} onChange={e => setWGuestCCCD(e.target.value.replace(/\D/g, ''))}
-          placeholder="079xxxxxxxxx" maxLength={12} />
-        <div className="text-[10px] text-[#78716C] mt-0.5">9 hoặc 12 chữ số</div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label className="block text-xs font-medium text-[#44403C] mb-1">Số CCCD / Hộ chiếu *</label>
+          <input className="w-full border border-[#E5E0D8] rounded-[6px] px-3 py-2 text-xs bg-white focus:outline-none focus:ring-1 focus:ring-[#B4532A] font-mono tracking-widest"
+            value={wGuestCCCD} onChange={e => setWGuestCCCD(e.target.value.replace(/\D/g, ''))}
+            placeholder="079xxxxxxxxx" maxLength={12} />
+          <div className="text-[10px] text-[#78716C] mt-0.5">9 hoặc 12 chữ số</div>
+        </div>
+        <div>
+          <label className="block text-xs font-medium text-[#44403C] mb-1">Ngày sinh</label>
+          <input
+            type="date"
+            max={new Date().toISOString().slice(0, 10)}
+            className="w-full border border-[#E5E0D8] rounded-[6px] px-3 py-2 text-xs bg-white focus:outline-none focus:ring-1 focus:ring-[#B4532A]"
+            value={wGuestDob}
+            onChange={e => setWGuestDob(e.target.value)}
+          />
+          <div className="text-[10px] text-[#78716C] mt-0.5">Lưu sẵn cho bước Check-in</div>
+        </div>
       </div>
 
       {/* Người đi cùng */}
@@ -1258,45 +1621,98 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
 
       {/* Tóm tắt */}
       <div className="bg-[#F4F2EE] rounded-[6px] p-3 text-xs space-y-1">
-        <div><span className="text-[#78716C]">Loại phòng:</span> <span className="font-medium">{selectedRoomType?.name}</span></div>
+        <div><span className="text-[#78716C]">Loại phòng:</span> <span className="font-medium">{wQuote?.room_type_name || selectedRoomType?.name}</span></div>
         <div><span className="text-[#78716C]">Lưu trú:</span> <span className="font-medium">{STAY_TYPE_CONFIG[wStayType].label} ({STAY_TYPE_CONFIG[wStayType].desc})</span></div>
         <div><span className="text-[#78716C]">Ngày:</span> <span className="font-medium">{new Date(wCheckIn).toLocaleDateString('vi-VN')} → {new Date(wCheckOut).toLocaleDateString('vi-VN')}</span></div>
         <div><span className="text-[#78716C]">Số phòng:</span> <span className="font-medium">{wNumRooms}</span> | <span className="text-[#78716C]">Người lớn:</span> <span className="font-medium">{wAdults}</span> | <span className="text-[#78716C]">Trẻ em:</span> <span className="font-medium">{wChildren}</span></div>
-        <div><span className="text-[#78716C]">Khách:</span> <span className="font-medium">{wGuestName}</span> — <span className="font-mono">{wGuestCCCD}</span></div>
+        <div><span className="text-[#78716C]">Khách:</span> <span className="font-medium">{wGuestName}</span> — <span className="font-mono">{wGuestCCCD}</span>{wGuestDob ? ` (${new Date(wGuestDob).toLocaleDateString('vi-VN')})` : ''}</div>
       </div>
 
-      {/* Chọn phòng cụ thể */}
+      {/* Chọn phòng cụ thể theo từng loại phòng */}
       <div>
         <label className="block text-xs font-medium text-[#44403C] mb-2">Chọn phòng cụ thể *</label>
-        {Array.from({ length: wNumRooms }, (_, i) => (
-          <div key={i} className="mb-2">
-            <label className="block text-[11px] text-[#78716C] mb-1">Phòng {i + 1}</label>
-            <select
-              className="w-full border border-[#E5E0D8] rounded-[6px] px-3 py-2 text-xs bg-white focus:outline-none focus:ring-1 focus:ring-[#B4532A]"
-              value={wSelectedRoomIds[i] || ''}
-              onChange={e => {
-                const newIds = [...wSelectedRoomIds];
-                newIds[i] = Number(e.target.value) || null;
-                setWSelectedRoomIds(newIds);
-              }}
-            >
-              <option value="">-- Chọn phòng --</option>
-              {availableRooms
-                .filter(r => !wSelectedRoomIds.some((id, idx) => id === r.room_id && idx !== i))
-                .map(r => (
-                  <option key={r.room_id} value={r.room_id}>{r.room_number} — {r.apartment_name}</option>
-                ))}
-            </select>
+        {wRoomSlots.map((slot, i) => {
+          const candidates = getAvailableRoomsByType(slot.room_type_id);
+          return (
+            <div key={i} className="mb-2">
+              <label className="block text-[11px] text-[#78716C] mb-1">
+                Phòng {i + 1} — <span className="font-medium text-[#44403C]">{slot.room_type_name}</span>
+              </label>
+              <select
+                className="w-full border border-[#E5E0D8] rounded-[6px] px-3 py-2 text-xs bg-white focus:outline-none focus:ring-1 focus:ring-[#B4532A]"
+                value={wSelectedRoomIds[i] || ''}
+                onChange={e => {
+                  const newIds = [...wSelectedRoomIds];
+                  newIds[i] = Number(e.target.value) || null;
+                  setWSelectedRoomIds(newIds);
+                }}
+              >
+                <option value="">-- Chọn phòng --</option>
+                {candidates
+                  .filter(r => !wSelectedRoomIds.some((id, idx) => id === r.room_id && idx !== i))
+                  .map(r => (
+                    <option key={r.room_id} value={r.room_id}>{r.room_number} — {r.apartment_name}</option>
+                  ))}
+              </select>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Mã giảm giá (tùy chọn) */}
+      <div className="border border-[#E5E0D8] rounded-[6px] p-3 space-y-2">
+        <div className="text-xs font-medium text-[#44403C]">Mã giảm giá (nếu có)</div>
+        <div className="flex gap-2">
+          <input
+            type="text"
+            value={wVoucherCode}
+            onChange={(e) => {
+              setWVoucherCode(e.target.value.toUpperCase());
+              if (wVoucherError) setWVoucherError('');
+            }}
+            disabled={Boolean(wAppliedVoucher) || wVoucherLoading}
+            placeholder="Nhập mã voucher..."
+            className="flex-1 border border-[#E5E0D8] rounded-[6px] px-3 py-1.5 text-xs font-mono uppercase bg-white focus:outline-none focus:ring-1 focus:ring-[#B4532A] disabled:bg-[#F4F2EE]"
+          />
+          {wAppliedVoucher ? (
+            <Button variant="secondary" size="sm" onClick={handleRemoveWalkInVoucher}>
+              Bỏ mã
+            </Button>
+          ) : (
+            <Button variant="secondary" size="sm" onClick={handleApplyWalkInVoucher} disabled={wVoucherLoading}>
+              {wVoucherLoading ? 'Đang kiểm tra...' : 'Áp dụng'}
+            </Button>
+          )}
+        </div>
+        {wVoucherError && (
+          <div className="text-[11px] text-[#DC2626]">⚠️ {wVoucherError}</div>
+        )}
+        {wAppliedVoucher && (
+          <div className="text-[11px] text-[#2A694E]">
+            ✅ Đã áp dụng <strong>{wAppliedVoucher.code}</strong> ({wAppliedVoucher.title}) — Giảm {formatMoney(wAppliedVoucher.discount_amount)}
           </div>
-        ))}
+        )}
       </div>
 
       {/* Thu tiền */}
       <div className="border border-[#E5E0D8] rounded-[6px] p-3">
         <div className="text-xs font-medium text-[#44403C] mb-2">Thu tiền</div>
         {wQuote && (
-          <div className="text-sm font-mono font-bold text-[#B4532A] mb-3">
-            💰 Tổng cần thu: {formatMoney(wQuote.total_amount)}
+          <div className="space-y-1 mb-3 text-xs">
+            <div className="flex justify-between text-[#78716C]">
+              <span>Tiền phòng gốc:</span>
+              <span className="font-mono">{formatMoney(wQuote.total_amount)}</span>
+            </div>
+            {wAppliedVoucher && (
+              <div className="flex justify-between text-[#2A694E]">
+                <span>Giảm giá ({wAppliedVoucher.code}):</span>
+                <span className="font-mono">-{formatMoney(wAppliedVoucher.discount_amount)}</span>
+              </div>
+            )}
+            <div className="flex justify-between text-sm font-mono font-bold text-[#B4532A] pt-1 border-t border-dashed border-[#E5E0D8]">
+              <span>💰 Tổng cần thu:</span>
+              <span>{formatMoney(wFinalTotal)}</span>
+            </div>
           </div>
         )}
         <div>
@@ -1313,11 +1729,11 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
             }`}
             value={wCollectedAmount}
             onChange={e => setWCollectedAmount(e.target.value.replace(/[^\d]/g, ''))}
-            placeholder={wQuote ? String(wQuote.total_amount) : ''}
+            placeholder={wQuote ? String(wFinalTotal) : ''}
           />
           {wCollectedAmount && !isAmountMatched && (
             <div className="text-[11px] text-[#DC2626] mt-1">
-              ⚠️ Chưa khớp! Cần thu: {wQuote ? formatMoney(wQuote.total_amount) : '—'}
+              ⚠️ Chưa khớp! Cần thu: {wQuote ? formatMoney(wFinalTotal) : '—'}
             </div>
           )}
           {wCollectedAmount && isAmountMatched && (
@@ -1391,7 +1807,7 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
           ))}
         </div>
 
-        {/* Hàng chip lọc ngày: Hôm nay / Sắp tới (kết hợp AND với tab trạng thái) */}
+        {/* Hàng chip lọc ngày: Tất cả / Sắp check-in hôm nay / Sắp check-out hôm nay / Sắp tới */}
         <div className="px-3.5 py-2.5 bg-[#FAFAF9] border-b border-[#E5E0D8] space-y-2">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs font-semibold text-[#44403C] mr-1">Lọc ngày:</span>
@@ -1409,19 +1825,35 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
               Tất cả
             </button>
 
-            {/* Chip Hôm nay */}
+            {/* Chip Sắp check-in hôm nay */}
             <button
               type="button"
-              onClick={() => { setDateView('today'); setDateSub('all'); setCurrentPage(1); }}
+              onClick={() => { setDateView('checkin_today'); setDateSub('all'); setCurrentPage(1); }}
               className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold transition-all cursor-pointer ${
-                dateView === 'today'
+                dateView === 'checkin_today'
                   ? 'bg-[#B4532A] text-white shadow-xs'
                   : 'bg-white border border-[#E5E0D8] text-[#78716C] hover:bg-[#F4F2EE] hover:text-[#44403C]'
               }`}
             >
-              <span>Hôm nay</span>
-              <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold leading-none ${dateView === 'today' ? 'bg-white/25 text-white' : 'bg-[#E5E0D8] text-[#44403C]'}`}>
-                {dateCounts.today}
+              <span>Sắp check-in hôm nay</span>
+              <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold leading-none ${dateView === 'checkin_today' ? 'bg-white/25 text-white' : 'bg-[#E5E0D8] text-[#44403C]'}`}>
+                {dateCounts.checkin_today ?? 0}
+              </span>
+            </button>
+
+            {/* Chip Sắp check-out (hôm nay) */}
+            <button
+              type="button"
+              onClick={() => { setDateView('checkout_today'); setDateSub('all'); setCurrentPage(1); }}
+              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold transition-all cursor-pointer ${
+                dateView === 'checkout_today'
+                  ? 'bg-[#B4532A] text-white shadow-xs'
+                  : 'bg-white border border-[#E5E0D8] text-[#78716C] hover:bg-[#F4F2EE] hover:text-[#44403C]'
+              }`}
+            >
+              <span>Sắp check-out (hôm nay)</span>
+              <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold leading-none ${dateView === 'checkout_today' ? 'bg-white/25 text-white' : 'bg-[#E5E0D8] text-[#44403C]'}`}>
+                {dateCounts.checkout_today ?? 0}
               </span>
             </button>
 
@@ -1441,32 +1873,6 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
               </span>
             </button>
           </div>
-
-          {/* Sub-chips cho Hôm nay */}
-          {dateView === 'today' && (
-            <div className="flex flex-wrap items-center gap-1.5 pt-1.5 border-t border-[#EDE8E1]">
-              <span className="text-[11px] text-[#A8A29E] mr-1">Chi tiết hôm nay:</span>
-              {[
-                { id: 'all', label: 'Tất cả' },
-                { id: 'checkin', label: 'Nhận hôm nay' },
-                { id: 'checkout', label: 'Trả hôm nay' },
-                { id: 'staying', label: 'Đang ở' },
-              ].map(sub => (
-                <button
-                  key={sub.id}
-                  type="button"
-                  onClick={() => { setDateSub(sub.id); setCurrentPage(1); }}
-                  className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
-                    dateSub === sub.id
-                      ? 'bg-[#241C18] text-white font-semibold'
-                      : 'bg-white border border-[#E5E0D8] text-[#78716C] hover:bg-[#F4F2EE]'
-                  }`}
-                >
-                  {sub.label}
-                </button>
-              ))}
-            </div>
-          )}
 
           {/* Sub-chips cho Sắp tới */}
           {dateView === 'upcoming' && (
@@ -1580,9 +1986,141 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
         isOpen={showDetailDrawer}
         onClose={() => { setShowDetailDrawer(false); setSelectedBooking(null); }}
         title={`Chi tiết đơn ${selectedBooking?.booking_code || ''}`}
-        footer={<Button variant="outline" size="md" onClick={() => setShowDetailDrawer(false)}>Đóng</Button>}
+        footer={(() => {
+          if (!selectedBooking) return null;
+          const detailDocErrors = validateGuestDocumentsUnique(
+            detailGuests.map((g, idx) => {
+              const age = calculateAgeAtCheckIn(g.date_of_birth, selectedBooking.booked_start_time);
+              const isChildVerified = age !== null && age < 15 && Boolean(g.birth_cert_verified);
+              return {
+                index: idx,
+                name: g.full_name.trim() || `Khách #${idx + 1}`,
+                docNumber: isChildVerified && !g.doc_number.trim() ? '000000000000' : g.doc_number,
+                age,
+              };
+            }),
+            true
+          );
+          const allGuestsComplete =
+            detailGuests.length > 0 &&
+            detailGuests.every(g => g.full_name.trim() && g.date_of_birth) &&
+            detailDocErrors.length === 0;
+          const isCheckoutToday = selectedBooking.booked_end_time
+            ? new Date(selectedBooking.booked_end_time).toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }) === todayVN()
+            : false;
+
+          const handleSaveDetailGuests = async () => {
+            setDetailGuestsSaving(true);
+            try {
+              const res = await adminService.updateBookingGuests(selectedBooking.id, detailGuests, currentUser.role);
+              if (res?.guests) {
+                setDetailGuests(res.guests.map((g: any) => ({
+                  id: g.id,
+                  full_name: String(g.full_name || ''),
+                  date_of_birth: g.date_of_birth ? String(g.date_of_birth).slice(0, 10) : '',
+                  doc_number: String(g.doc_number || ''),
+                  doc_type: g.doc_type,
+                  birth_cert_verified: Boolean(g.birth_cert_verified),
+                  id_status: g.id_status,
+                })));
+              }
+              setDetailGuestsDirty(false);
+              onShowToast('Đã lưu danh sách người ở!', 'success');
+              await fetchBookings();
+              return true;
+            } catch (err: any) {
+              onShowToast(err?.message || 'Lỗi khi lưu thông tin khách.', 'error');
+              return false;
+            } finally {
+              setDetailGuestsSaving(false);
+            }
+          };
+
+          const handleDetailCheckIn = async () => {
+            if (!allGuestsComplete) {
+              onShowToast('Vui lòng điền đầy đủ Tên, Ngày sinh và CCCD/Mã định danh cho tất cả người ở.', 'error');
+              return;
+            }
+            setDetailCheckInLoading(true);
+            try {
+              if (detailGuestsDirty) {
+                const saved = await handleSaveDetailGuests();
+                if (!saved) return;
+              }
+              await adminService.checkInBooking(selectedBooking.id, currentUser.role);
+              onShowToast(`Check-in thành công đơn ${selectedBooking.booking_code}! Đơn đã chuyển sang tab Đang lưu trú.`, 'success');
+              setShowDetailDrawer(false);
+              setSelectedBooking(null);
+              setActiveTab('checked_in');
+              setDateView('all');
+              setDateSub('all');
+              await fetchBookings();
+            } catch (err: any) {
+              onShowToast(err?.response?.data?.message || err?.message || 'Lỗi khi check-in.', 'error');
+            } finally {
+              setDetailCheckInLoading(false);
+            }
+          };
+
+          return (
+            <div className="flex flex-wrap items-center justify-end gap-2 w-full">
+              <Button variant="outline" size="md" onClick={() => setShowDetailDrawer(false)}>Đóng</Button>
+              {['pending_payment', 'confirmed', 'checked_in'].includes(selectedBooking.booking_status) && detailGuestsDirty && (
+                <Button
+                  variant="secondary"
+                  size="md"
+                  disabled={detailGuestsSaving}
+                  onClick={() => void handleSaveDetailGuests()}
+                >
+                  {detailGuestsSaving ? 'Đang lưu...' : 'Lưu thông tin khách'}
+                </Button>
+              )}
+              {selectedBooking.booking_status === 'confirmed' && (
+                <Button
+                  variant="primary"
+                  size="md"
+                  disabled={!allGuestsComplete || detailGuestsSaving || detailCheckInLoading}
+                  title={!allGuestsComplete ? 'Cần điền đủ thông tin tất cả người ở mới được Check-in' : 'Xác nhận Check-in'}
+                  onClick={() => void handleDetailCheckIn()}
+                >
+                  {detailCheckInLoading ? 'Đang Check-in...' : 'Check-in'}
+                </Button>
+              )}
+              {selectedBooking.booking_status === 'checked_in' && (dateView === 'checkout_today' || isCheckoutToday) && (
+                <Button
+                  variant="secondary"
+                  size="md"
+                  className="!text-[#9C5B14] !bg-[#FDF7EE] !border-[#F7DCB4] hover:!bg-[#FBEFD9]"
+                  onClick={() => void openCheckoutModal(selectedBooking)}
+                >
+                  Check-out
+                </Button>
+              )}
+            </div>
+          );
+        })()}
       >
-        {selectedBooking && (
+        {selectedBooking && (() => {
+          const canEditGuests = ['pending_payment', 'confirmed', 'checked_in'].includes(selectedBooking.booking_status);
+          const totalRoomCapacity = (selectedBooking.rooms || []).reduce((sum: number, r: any) => sum + Number(r.max_occupancy || 2), 0) || 2;
+          const refDate = selectedBooking.booked_start_time ? new Date(selectedBooking.booked_start_time) : new Date();
+          const calcAge = (dob: string) => {
+            if (!dob) return null;
+            const d = new Date(dob);
+            if (isNaN(d.getTime())) return null;
+            let age = refDate.getFullYear() - d.getFullYear();
+            const m = refDate.getMonth() - d.getMonth();
+            if (m < 0 || (m === 0 && refDate.getDate() < d.getDate())) age--;
+            return age;
+          };
+          const countableGuests = detailGuests.reduce((sum, g) => {
+            const age = calcAge(g.date_of_birth);
+            return sum + (age !== null && age <= 15 ? 0 : 1);
+          }, 0);
+          const hasIncompleteGuest = detailGuests.some(g => !g.full_name.trim() || !g.date_of_birth || !g.doc_number.trim());
+          const refundDue = Number(selectedBooking.refund_due_amount ?? Math.max(0, Number(selectedBooking.paid_amount || 0) - Number(selectedBooking.total_price ?? selectedBooking.total_amount ?? 0)));
+
+          return (
           <div className="space-y-4 text-xs">
             <div className="flex items-center gap-2">
               {getBookingStatusBadge(selectedBooking.booking_status)}
@@ -1596,6 +2134,14 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
               <div><span className="text-[#78716C]">Check-out</span><div className="font-medium">{new Date(selectedBooking.booked_end_time).toLocaleString('vi-VN')}</div></div>
               <div><span className="text-[#78716C]">Người lớn</span><div className="font-medium">{selectedBooking.adults}</div></div>
               <div><span className="text-[#78716C]">Trẻ em</span><div className="font-medium">{selectedBooking.children}</div></div>
+              <div>
+                <span className="text-[#78716C]">Nệm phụ cần chuẩn bị</span>
+                <div className="font-semibold text-[#B4532A]">
+                  {Number(selectedBooking.extra_beds_total || 0) > 0
+                    ? `${selectedBooking.extra_beds_total} nệm phụ`
+                    : 'Không cần'}
+                </div>
+              </div>
             </div>
 
             <div className="border-t border-[#E5E0D8] pt-3">
@@ -1605,6 +2151,195 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
                 <div><span className="text-[#78716C]">SĐT:</span> <span className="font-medium">{selectedBooking.customer_phone || '—'}</span></div>
                 <div><span className="text-[#78716C]">Email:</span> <span className="font-medium">{selectedBooking.customer_email || '—'}</span></div>
                 {selectedBooking.customer_cccd && <div><span className="text-[#78716C]">CCCD:</span> <span className="font-mono font-medium">{selectedBooking.customer_cccd}</span></div>}
+              </div>
+            </div>
+
+            {/* Danh sách người ở (có thể chỉnh sửa trực tiếp, báo đỏ nếu thiếu thông tin) */}
+            <div className="border-t border-[#E5E0D8] pt-3 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <div className="font-semibold text-[#44403C]">
+                    Danh sách người ở ({detailGuests.length})
+                  </div>
+                  <div className="text-[11px] text-[#78716C]">
+                    Sức chứa phòng: {countableGuests}/{totalRoomCapacity} khách tính chỗ
+                  </div>
+                </div>
+                {canEditGuests && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      if (countableGuests >= totalRoomCapacity) {
+                        onShowToast(`Đã đạt sức chứa tối đa (${totalRoomCapacity} khách). Hãy thêm hoặc đổi phòng ở mục Sửa đơn nếu cần thêm người lớn.`, 'warning');
+                        return;
+                      }
+                      setDetailGuests(prev => [...prev, { full_name: '', date_of_birth: '', doc_number: '' }]);
+                      setDetailGuestsDirty(true);
+                    }}
+                  >
+                    + Thêm khách
+                  </Button>
+                )}
+              </div>
+
+              {hasIncompleteGuest && selectedBooking.booking_status === 'confirmed' && (
+                <div className="bg-[#FDF2F2] border border-[#FECACA] text-[#DC2626] rounded-[6px] px-2.5 py-2 text-[11px] font-medium">
+                  ⚠️ Có khách chưa đủ thông tin (Tên, Ngày sinh, CCCD/Mã định danh). Vui lòng điền đủ và lưu trước khi Check-in.
+                </div>
+              )}
+
+              <div className="space-y-2.5">
+                {(() => {
+                  const docErrors = validateGuestDocumentsUnique(
+                    detailGuests.map((item, gIdx) => {
+                      const gAge = calculateAgeAtCheckIn(item.date_of_birth, selectedBooking.booked_start_time);
+                      const childOk = gAge !== null && gAge < 15 && Boolean(item.birth_cert_verified);
+                      return {
+                        index: gIdx,
+                        name: item.full_name.trim() || `Khách #${gIdx + 1}`,
+                        docNumber: childOk && !item.doc_number.trim() ? '000000000000' : item.doc_number,
+                        age: gAge,
+                      };
+                    }),
+                    true
+                  );
+                  const errMap = new Map<number, string>();
+                  for (const de of docErrors) errMap.set(de.index, de.message);
+
+                  return detailGuests.map((g, idx) => {
+                  const age = calculateAgeAtCheckIn(g.date_of_birth, selectedBooking.booked_start_time);
+                  const isChildUnder15 = age !== null && age < 15;
+                  const missingName = !g.full_name.trim();
+                  const missingDob = !g.date_of_birth;
+                  const docErrMsg = errMap.get(idx) || null;
+                  const isIncomplete = missingName || missingDob || Boolean(docErrMsg);
+                  const idStatusLabel = g.birth_cert_verified && isChildUnder15
+                    ? 'Đã xem GKS'
+                    : docErrMsg
+                    ? (g.doc_number.trim() ? 'Lỗi giấy tờ' : 'Thiếu giấy tờ')
+                    : 'Hợp lệ';
+
+                  return (
+                    <div
+                      key={g.id || `new-${idx}`}
+                      className={`p-2.5 rounded-[6px] border space-y-2 transition-colors ${
+                        isIncomplete
+                          ? 'border-[#DC2626] bg-[#FDF2F2]'
+                          : 'border-[#E5E0D8] bg-[#FAF8F5]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className={`font-semibold text-[11px] ${isIncomplete ? 'text-[#DC2626]' : 'text-[#44403C]'}`}>
+                          Khách #{idx + 1} {idx === 0 ? '(Đại diện)' : ''}
+                          {age !== null ? ` · ${age} tuổi (${isChildUnder15 ? 'Trẻ em <15t' : 'Người lớn ≥15t'})` : ''}
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <Badge variant={isIncomplete ? 'danger' : 'success'} size="sm">
+                            {idStatusLabel}
+                          </Badge>
+                          {canEditGuests && detailGuests.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setDetailGuests(prev => prev.filter((_, i) => i !== idx));
+                                setDetailGuestsDirty(true);
+                              }}
+                              className="text-[11px] text-[#DC2626] hover:underline cursor-pointer"
+                            >
+                              Xóa
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      {docErrMsg && (
+                        <div className="text-[11px] text-[#DC2626] font-medium">
+                          ⚠️ {docErrMsg}
+                        </div>
+                      )}
+
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <div>
+                          <label className="text-[10px] text-[#78716C] block mb-0.5">Họ và tên *</label>
+                          <input
+                            type="text"
+                            disabled={!canEditGuests}
+                            value={g.full_name}
+                            placeholder="Nhập họ tên..."
+                            onChange={e => {
+                              const val = e.target.value;
+                              setDetailGuests(prev => prev.map((row, i) => i === idx ? { ...row, full_name: val } : row));
+                              setDetailGuestsDirty(true);
+                            }}
+                            className={`w-full border rounded px-2 py-1 text-xs bg-white focus:outline-none ${
+                              missingName ? 'border-[#DC2626]' : 'border-[#E5E0D8] focus:ring-1 focus:ring-[#B4532A]'
+                            }`}
+                          />
+                        </div>
+
+                        <div>
+                          <label className="text-[10px] text-[#78716C] block mb-0.5">Ngày sinh *</label>
+                          <input
+                            type="date"
+                            disabled={!canEditGuests}
+                            value={g.date_of_birth}
+                            onChange={e => {
+                              const val = e.target.value;
+                              setDetailGuests(prev => prev.map((row, i) => i === idx ? { ...row, date_of_birth: val } : row));
+                              setDetailGuestsDirty(true);
+                            }}
+                            className={`w-full border rounded px-2 py-1 text-xs bg-white focus:outline-none ${
+                              missingDob ? 'border-[#DC2626]' : 'border-[#E5E0D8] focus:ring-1 focus:ring-[#B4532A]'
+                            }`}
+                          />
+                        </div>
+
+                        <div>
+                          <label className="text-[10px] text-[#78716C] block mb-0.5">
+                            {isChildUnder15 ? 'Mã định danh (12 số)' : 'CCCD (12 số) *'}
+                          </label>
+                          <input
+                            type="text"
+                            disabled={!canEditGuests}
+                            maxLength={12}
+                            value={g.doc_number}
+                            placeholder={isChildUnder15 ? '12 chữ số định danh...' : '12 chữ số CCCD...'}
+                            onChange={e => {
+                              const val = e.target.value.replace(/\D/g, '');
+                              setDetailGuests(prev => prev.map((row, i) => i === idx ? { ...row, doc_number: val } : row));
+                              setDetailGuestsDirty(true);
+                            }}
+                            className={`w-full border rounded px-2 py-1 text-xs font-mono bg-white focus:outline-none ${
+                              docErrMsg ? 'border-[#DC2626]' : 'border-[#E5E0D8] focus:ring-1 focus:ring-[#B4532A]'
+                            }`}
+                          />
+                        </div>
+                      </div>
+
+                      {isChildUnder15 && g.id && canEditGuests && (
+                        <label className="flex items-center gap-2 text-[11px] text-[#1C1917] pt-1 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(g.birth_cert_verified)}
+                            onChange={async (e) => {
+                              const checked = e.target.checked;
+                              try {
+                                await adminService.toggleGuestBirthCert(selectedBooking.id, g.id!, checked, currentUser.role);
+                                setDetailGuests(prev => prev.map((row, i) => i === idx ? { ...row, birth_cert_verified: checked } : row));
+                                onShowToast(checked ? 'Đã xác nhận xem giấy khai sinh cho bé.' : 'Đã bỏ xác nhận giấy khai sinh.', 'info');
+                              } catch (err: any) {
+                                onShowToast(err?.message || 'Lỗi khi cập nhật trạng thái giấy khai sinh.', 'error');
+                              }
+                            }}
+                          />
+                          <span>Đã xem giấy khai sinh (cho phép Check-in khi chưa có mã định danh)</span>
+                        </label>
+                      )}
+                    </div>
+                  );
+                });
+                })()}
               </div>
             </div>
 
@@ -1626,14 +2361,85 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
               </div>
             )}
 
-            <div className="border-t border-[#E5E0D8] pt-3">
-              <div className="flex justify-between font-bold">
-                <span>Tổng tiền</span>
+            {selectedBooking.services?.length > 0 && (
+              <div className="border-t border-[#E5E0D8] pt-3">
+                <div className="font-semibold text-[#44403C] mb-2">Dịch vụ thêm</div>
+                {selectedBooking.services.map((s: any, i: number) => (
+                  <div key={s.id || i} className="flex justify-between items-center py-1 border-b border-[#F4F2EE] last:border-0">
+                    <div>
+                      <span className="font-medium">{s.service_name}</span>
+                      <span className="ml-1.5 text-[#78716C]">× {s.quantity}</span>
+                      {s.note && <div className="text-[10px] text-[#78716C]">{s.note}</div>}
+                    </div>
+                    <span className="font-mono font-bold">{formatMoney(s.total_price)}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="border-t border-[#E5E0D8] pt-3 space-y-1.5">
+              <div className="font-semibold text-[#44403C] mb-1">Chi tiết thanh toán &amp; quyết toán</div>
+              <div className="flex justify-between text-[#78716C]">
+                <span>Tiền phòng</span>
+                <span className="font-mono text-[#1C1917]">
+                  {formatMoney(selectedBooking.room_bill_total ?? Math.max(0, Number(selectedBooking.total_price ?? selectedBooking.total_amount ?? 0) - Number(selectedBooking.services_total || 0) - Number(selectedBooking.compensation_amount || 0)))}
+                </span>
+              </div>
+              {Number(selectedBooking.services_total || 0) > 0 && (
+                <div className="flex justify-between text-[#78716C]">
+                  <span>Phí dịch vụ thêm</span>
+                  <span className="font-mono text-[#1C1917]">+{formatMoney(selectedBooking.services_total)}</span>
+                </div>
+              )}
+              {Number(selectedBooking.compensation_amount || 0) > 0 && (
+                <div className="flex justify-between text-[#B4532A]">
+                  <span>
+                    Phí đền bù / bồi thường
+                    {selectedBooking.compensation_reason ? ` (${selectedBooking.compensation_reason})` : ''}
+                  </span>
+                  <span className="font-mono font-semibold">+{formatMoney(selectedBooking.compensation_amount)}</span>
+                </div>
+              )}
+              <div className="flex justify-between font-bold border-t border-dashed border-[#E5E0D8] pt-1.5">
+                <span>Tổng giá trị đơn</span>
                 <span className="font-mono text-[#B4532A]">{formatMoney(selectedBooking.total_price ?? selectedBooking.total_amount ?? 0)}</span>
               </div>
-              {Number(selectedBooking.discount_amount||0)>0&&<div className="flex justify-between mt-1 text-[#78716C]"><span>Giảm giá đã áp dụng</span><span>-{formatMoney(selectedBooking.discount_amount)}</span></div>}
-              <div className="flex justify-between mt-1"><span>Đã nhận thanh toán</span><span>{formatMoney(selectedBooking.paid_amount||0)}</span></div>
-              <div className="flex justify-between mt-1"><span>Còn cần thu</span><span>{formatMoney(selectedBooking.remaining_amount??Math.max(0,Number(selectedBooking.total_price||selectedBooking.total_amount||0)-Number(selectedBooking.paid_amount||0)))}</span></div>
+
+              <div className="flex justify-between mt-1 text-[#78716C]">
+                <span>Đã thanh toán ban đầu</span>
+                <span className="font-mono text-[#1C1917]">
+                  {formatMoney(selectedBooking.initial_paid_amount ?? Math.max(0, Number(selectedBooking.paid_amount || 0) - Number(selectedBooking.later_paid_amount || 0)))}
+                </span>
+              </div>
+              {Number(selectedBooking.later_paid_amount || 0) > 0 && (
+                <div className="bg-[#F8F6F1] border border-[#E5E0D8] rounded-[6px] p-2 space-y-1">
+                  <div className="flex justify-between font-medium text-[#2A694E]">
+                    <span>Thanh toán phát sinh lúc sau</span>
+                    <span className="font-mono">+{formatMoney(selectedBooking.later_paid_amount)}</span>
+                  </div>
+                  {(selectedBooking.later_payments || []).map((lp: any, idx: number) => (
+                    <div key={idx} className="flex justify-between text-[11px] text-[#78716C]">
+                      <span className="truncate pr-2">• {lp.note}</span>
+                      <span className="font-mono whitespace-nowrap">{formatMoney(lp.amount)}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div className="flex justify-between font-semibold border-t border-[#E5E0D8] pt-1.5">
+                <span>Tổng đã nhận thanh toán</span>
+                <span className="font-mono text-[#2A694E]">{formatMoney(selectedBooking.paid_amount || 0)}</span>
+              </div>
+              <div className="flex justify-between mt-1">
+                <span>Còn cần thu</span>
+                <span className="font-mono font-semibold text-[#B4532A]">{formatMoney(selectedBooking.remaining_amount ?? Math.max(0, Number(selectedBooking.total_price || selectedBooking.total_amount || 0) - Number(selectedBooking.paid_amount || 0)))}</span>
+              </div>
+              {refundDue > 0 && (
+                <div className="flex justify-between mt-1 text-[#2A694E] font-semibold">
+                  <span>Hoàn về ví khách lúc check-out</span>
+                  <span className="font-mono">{formatMoney(refundDue)}</span>
+                </div>
+              )}
               {selectedBooking.refund_amount && (
                 <div className="flex justify-between text-[#2A694E] mt-1">
                   <span>Đã hoàn tiền</span>
@@ -1649,13 +2455,14 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
               </div>
             )}
           </div>
-        )}
+          );
+        })()}
       </Drawer>
 
       {/* ===== MODAL: TẠO BOOKING 3 BƯỚC ===== */}
       <Modal
         isOpen={showWizard}
-        onClose={() => setShowWizard(false)}
+        onClose={() => { if (!wizardSubmitting.current) setShowWizard(false); }}
         title={wizardStep < 4 ? `Tạo đơn tại quầy — Bước ${wizardStep}/3` : 'Tạo đơn thành công'}
         footer={wizardStep < 4 ? (
           <div className="flex justify-between gap-2 w-full">
@@ -1665,7 +2472,7 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
                 if (wizardStep === 1) setShowWizard(false);
                 else setWizardStep(s => s - 1);
               }}
-              disabled={wizardLoading}
+              disabled={wizardLoading || Boolean(wCreatedBooking)}
             >
               {wizardStep === 1 ? 'Hủy' : '← Quay lại'}
             </Button>
@@ -1701,23 +2508,29 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
         {wizardStep === 4 && renderWizardResult()}
       </Modal>
 
-      {/* ===== MODAL KIỂM TRA PHÒNG TRƯỚC CHECK-OUT ===== */}
+      {/* ===== MODAL CHECK-OUT & QUYẾT TOÁN HÓA ĐƠN ===== */}
       <Modal
         isOpen={showInspectionModal}
         onClose={() => { if (!inspectionSubmitting) { setShowInspectionModal(false); setInspectionTarget(null); } }}
-        title="Biên bản kiểm tra phòng trước Check-out"
+        title={`Quyết toán & Check-out — ${inspectionTarget?.booking_code || ''}`}
         maxWidth="lg"
-        footer={
-          <div className="flex items-center justify-between w-full">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setInspectionChecks({ assets: true, minibar: true, keyReturned: true })}
-              disabled={inspectionSubmitting || (inspectionChecks.assets && inspectionChecks.minibar && inspectionChecks.keyReturned)}
-            >
-              ✓ Đánh dấu tất cả đạt
-            </Button>
-            <div className="flex gap-2">
+        footer={(() => {
+          const compAmount = Math.max(0, Number(inspectionSurcharge || 0));
+          const missingCompReason = compAmount > 0 && !inspectionNote.trim();
+          const servicesTotal = Number(inspectionTarget?.services_total || 0);
+          const currentBookingTotal = Number(inspectionTarget?.total_price ?? inspectionTarget?.total_amount ?? 0);
+          const roomTotal = Number(inspectionTarget?.room_bill_total ?? Math.max(0, currentBookingTotal - servicesTotal));
+          const finalBillTotal = roomTotal + servicesTotal + compAmount;
+          const paidAmount = Number(inspectionTarget?.paid_amount || 0);
+          const remainingToCollect = Math.max(0, finalBillTotal - paidAmount);
+          const enteredCollected = parseInt(checkoutCollectedAmount.replace(/[^\d]/g, '') || '0', 10);
+          const missingCollected =
+            remainingToCollect > 0 &&
+            checkoutPaymentMethod !== 'wallet' &&
+            enteredCollected !== remainingToCollect;
+
+          return (
+            <div className="flex items-center justify-end gap-2 w-full">
               <Button
                 variant="secondary"
                 size="md"
@@ -1729,16 +2542,28 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
               <Button
                 variant="primary"
                 size="md"
-                disabled={inspectionSubmitting || !inspectionChecks.assets || !inspectionChecks.minibar || !inspectionChecks.keyReturned}
+                disabled={inspectionSubmitting || missingCompReason || missingCollected}
                 onClick={handleConfirmInspectionCheckout}
               >
                 {inspectionSubmitting ? 'Đang xử lý...' : 'Xác nhận Check-out'}
               </Button>
             </div>
-          </div>
-        }
+          );
+        })()}
       >
-        {inspectionTarget && (
+        {inspectionTarget && (() => {
+          const servicesTotal = Number(inspectionTarget.services_total || 0);
+          const currentBookingTotal = Number(inspectionTarget.total_price ?? inspectionTarget.total_amount ?? 0);
+          const roomTotal = Number(inspectionTarget.room_bill_total ?? Math.max(0, currentBookingTotal - servicesTotal));
+          const compAmount = Math.max(0, Number(inspectionSurcharge || 0));
+          const finalBillTotal = roomTotal + servicesTotal + compAmount;
+          const paidAmount = Number(inspectionTarget.paid_amount || 0);
+          const remainingToCollect = Math.max(0, finalBillTotal - paidAmount);
+          const refundToWallet = Math.max(0, paidAmount - finalBillTotal);
+          const walletBalance = Number(inspectionTarget.customer_wallet_balance || 0);
+          const canUseWallet = Boolean(inspectionTarget.customer_id) && walletBalance >= remainingToCollect;
+
+          return (
           <div className="space-y-4 text-xs">
             {/* Tóm tắt thông tin đơn và phòng */}
             <div className="p-3 bg-[#FAF8F5] border border-[#E5E0D8] rounded-[8px] flex items-center justify-between">
@@ -1759,93 +2584,157 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
               </div>
             </div>
 
-            {/* Checklist kiểm tra phòng bắt buộc */}
-            <div>
-              <div className="font-semibold text-[#1C1917] mb-2 flex items-center gap-1.5">
-                <span className="text-[#B4532A] font-bold">●</span>
-                <span>Hạng mục kiểm tra phòng bắt buộc:</span>
-              </div>
-              <div className="space-y-2.5 bg-white border border-[#E5E0D8] rounded-[8px] p-3.5">
-                <label className="flex items-start gap-2.5 cursor-pointer select-none">
+            {/* 2 field nhập đền bù / phụ thu */}
+            <div className="p-3.5 bg-[#FAF8F5] border border-[#E5E0D8] rounded-[8px] space-y-2.5">
+              <div className="font-semibold text-[#1C1917]">Thông tin đền bù / hư hỏng (nếu có)</div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-medium text-[#44403C] mb-1">Số tiền đền bù (VNĐ)</label>
                   <input
-                    type="checkbox"
-                    className="mt-0.5 w-4 h-4 text-[#B4532A] rounded border-[#D6D0C7] focus:ring-[#B4532A]"
-                    checked={inspectionChecks.assets}
-                    onChange={(e) => setInspectionChecks(prev => ({ ...prev, assets: e.target.checked }))}
+                    type="number"
+                    min={0}
+                    placeholder="0"
+                    value={inspectionSurcharge}
+                    onChange={(e) => setInspectionSurcharge(e.target.value)}
+                    className="w-full border border-[#E5E0D8] rounded-[6px] px-3 py-1.5 text-xs font-mono text-[#1C1917] bg-white focus:outline-none focus:ring-1 focus:ring-[#B4532A]"
                   />
-                  <div>
-                    <div className="font-medium text-[#1C1917]">1. Kiểm tra tài sản & trang thiết bị</div>
-                    <div className="text-[11px] text-[#78716C]">TV, máy lạnh, máy sấy, khăn tắm, chăn ga, nội thất còn nguyên vẹn, không hư hỏng hoặc mất mát.</div>
-                  </div>
-                </label>
-
-                <div className="border-t border-[#F4F2EE]" />
-
-                <label className="flex items-start gap-2.5 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    className="mt-0.5 w-4 h-4 text-[#B4532A] rounded border-[#D6D0C7] focus:ring-[#B4532A]"
-                    checked={inspectionChecks.minibar}
-                    onChange={(e) => setInspectionChecks(prev => ({ ...prev, minibar: e.target.checked }))}
-                  />
-                  <div>
-                    <div className="font-medium text-[#1C1917]">2. Kiểm tra Minibar & đồ tiêu hao</div>
-                    <div className="text-[11px] text-[#78716C]">Kiểm tra số lượng nước khoáng, bánh snack, đồ uống minibar khách đã sử dụng trong phòng.</div>
-                  </div>
-                </label>
-
-                <div className="border-t border-[#F4F2EE]" />
-
-              </div>
-            </div>
-
-            {/* Phụ thu / Chi phí phát sinh (nếu có) */}
-            <div className="p-3 bg-[#FAF8F5] border border-[#E5E0D8] rounded-[8px] space-y-2.5">
-              <label className="flex items-center gap-2 cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  className="w-4 h-4 text-[#B4532A] rounded border-[#D6D0C7] focus:ring-[#B4532A]"
-                  checked={hasSurcharge}
-                  onChange={(e) => setHasSurcharge(e.target.checked)}
-                />
-                <span className="font-medium text-[#1C1917]">Có phụ thu / phát sinh chi phí hư hỏng, minibar?</span>
-              </label>
-
-              {hasSurcharge && (
-                <div className="space-y-2 pt-1">
-                  <div>
-                    <label className="block text-[11px] font-medium text-[#44403C] mb-1">Số tiền phụ thu (VNĐ) *</label>
-                    <input
-                      type="number"
-                      placeholder="VD: 50000"
-                      value={inspectionSurcharge}
-                      onChange={(e) => setInspectionSurcharge(e.target.value)}
-                      className="w-full border border-[#E5E0D8] rounded-[6px] px-3 py-1.5 text-xs text-[#1C1917] bg-white focus:outline-none focus:ring-1 focus:ring-[#B4532A]"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-medium text-[#44403C] mb-1">Lý do phụ thu / Ghi chú kiểm phòng</label>
-                    <input
-                      type="text"
-                      placeholder="VD: 2 chai nước suối, vỡ ly thủy tinh..."
-                      value={inspectionNote}
-                      onChange={(e) => setInspectionNote(e.target.value)}
-                      className="w-full border border-[#E5E0D8] rounded-[6px] px-3 py-1.5 text-xs text-[#1C1917] bg-white focus:outline-none focus:ring-1 focus:ring-[#B4532A]"
-                    />
-                  </div>
                 </div>
-              )}
+                <div>
+                  <label className="block text-[11px] font-medium text-[#44403C] mb-1">
+                    Lý do đền bù {compAmount > 0 && <span className="text-[#DC2626]">*</span>}
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="VD: Vỡ ly, hỏng thiết bị, minibar..."
+                    value={inspectionNote}
+                    onChange={(e) => setInspectionNote(e.target.value)}
+                    className={`w-full border rounded-[6px] px-3 py-1.5 text-xs text-[#1C1917] bg-white focus:outline-none ${
+                      compAmount > 0 && !inspectionNote.trim()
+                        ? 'border-[#DC2626]'
+                        : 'border-[#E5E0D8] focus:ring-1 focus:ring-[#B4532A]'
+                    }`}
+                  />
+                </div>
+              </div>
             </div>
 
-            {/* Cảnh báo khi chưa tích đủ */}
-            {(!inspectionChecks.assets || !inspectionChecks.minibar || !inspectionChecks.keyReturned) && (
-              <div className="p-2.5 bg-[#FFFBEB] border border-[#FDE68A] text-[#92400E] rounded-[6px] text-[11px] flex items-center gap-2">
-                <IconAlertTriangle className="w-4 h-4 flex-shrink-0" />
-                <span>Nhân viên buồng phòng / lễ tân bắt buộc tích xác nhận cả 3 hạng mục trên để mở khóa nút check-out.</span>
+            {/* Bill quyết toán đơn giản (không hiển thị giảm giá) */}
+            <div className="bg-white border border-[#E5E0D8] rounded-[8px] p-4 space-y-2">
+              <div className="text-xs font-bold uppercase tracking-wider text-[#44403C] border-b border-dashed border-[#E5E0D8] pb-2">
+                HÓA ĐƠN QUYẾT TOÁN CHECK-OUT
+              </div>
+
+              <div className="flex justify-between py-0.5">
+                <span className="text-[#78716C]">Tiền phòng</span>
+                <span className="font-mono font-medium text-[#1C1917]">{formatMoney(roomTotal)}</span>
+              </div>
+              <div className="flex justify-between py-0.5">
+                <span className="text-[#78716C]">Phí dịch vụ thêm</span>
+                <span className="font-mono font-medium text-[#1C1917]">{formatMoney(servicesTotal)}</span>
+              </div>
+              <div className="flex justify-between py-0.5">
+                <span className="text-[#78716C]">Phí đền bù</span>
+                <span className="font-mono font-medium text-[#1C1917]">{formatMoney(compAmount)}</span>
+              </div>
+
+              <div className="border-t border-dashed border-[#E5E0D8] pt-2 flex justify-between text-sm font-bold">
+                <span className="text-[#1C1917]">Tổng hóa đơn</span>
+                <span className="font-mono text-[#1C1917]">{formatMoney(finalBillTotal)}</span>
+              </div>
+              <div className="flex justify-between text-xs">
+                <span className="text-[#78716C]">Đã thanh toán</span>
+                <span className="font-mono font-medium text-[#2A694E]">-{formatMoney(paidAmount)}</span>
+              </div>
+
+              <div className="border-t border-[#E5E0D8] pt-2.5 flex justify-between items-center text-sm font-bold">
+                {refundToWallet > 0 ? (
+                  <>
+                    <span className="text-[#2A694E]">Hoàn về số dư ví khách</span>
+                    <span className="font-mono text-base text-[#2A694E]">{formatMoney(refundToWallet)}</span>
+                  </>
+                ) : (
+                  <>
+                    <span className="text-[#B4532A]">Còn cần thanh toán</span>
+                    <span className="font-mono text-base text-[#B4532A]">{formatMoney(remainingToCollect)}</span>
+                  </>
+                )}
+              </div>
+            </div>
+
+            {/* Chọn phương thức thanh toán nếu còn cần thu */}
+            {remainingToCollect > 0 && (
+              <div className="p-3 bg-[#FDF7EE] border border-[#F7DCB4] rounded-[8px] space-y-2">
+                <div className="font-semibold text-[#44403C]">Phương thức thanh toán phần còn lại</div>
+                <div className="flex flex-wrap gap-3">
+                  <label className="flex items-center gap-1.5 cursor-pointer">
+                    <input
+                      type="radio"
+                      checked={checkoutPaymentMethod === 'counter_cash'}
+                      onChange={() => setCheckoutPaymentMethod('counter_cash')}
+                    />
+                    <span>Tiền mặt tại quầy</span>
+                  </label>
+                  <label className="flex items-center gap-1.5 cursor-pointer">
+                    <input
+                      type="radio"
+                      checked={checkoutPaymentMethod === 'bank_transfer'}
+                      onChange={() => setCheckoutPaymentMethod('bank_transfer')}
+                    />
+                    <span>Chuyển khoản</span>
+                  </label>
+                  {inspectionTarget.customer_id && (
+                    <label className={`flex items-center gap-1.5 ${canUseWallet ? 'cursor-pointer' : 'opacity-50 cursor-not-allowed'}`}>
+                      <input
+                        type="radio"
+                        disabled={!canUseWallet}
+                        checked={checkoutPaymentMethod === 'wallet'}
+                        onChange={() => setCheckoutPaymentMethod('wallet')}
+                      />
+                      <span>Ví thành viên (Số dư: {formatMoney(walletBalance)})</span>
+                    </label>
+                  )}
+                </div>
+
+                {checkoutPaymentMethod !== 'wallet' && (() => {
+                  const entered = parseInt(checkoutCollectedAmount.replace(/[^\d]/g, '') || '0', 10);
+                  const matched = Boolean(checkoutCollectedAmount) && entered === remainingToCollect;
+                  return (
+                    <div className="pt-2 border-t border-[#F7DCB4]">
+                      <label className="block text-[11px] font-medium text-[#44403C] mb-1">
+                        Số tiền đã thu từ khách (VNĐ) *
+                      </label>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        value={checkoutCollectedAmount}
+                        onChange={(e) => setCheckoutCollectedAmount(e.target.value.replace(/[^\d]/g, ''))}
+                        placeholder={String(remainingToCollect)}
+                        className={`w-full border rounded-[6px] px-3 py-1.5 text-xs font-mono focus:outline-none focus:ring-1 ${
+                          checkoutCollectedAmount && !matched
+                            ? 'border-[#DC2626] bg-[#FDF2F2] focus:ring-[#DC2626]'
+                            : matched
+                            ? 'border-[#2A694E] bg-[#F0FAF5] focus:ring-[#2A694E]'
+                            : 'border-[#E5E0D8] bg-white focus:ring-[#B4532A]'
+                        }`}
+                      />
+                      {checkoutCollectedAmount && !matched && (
+                        <div className="text-[11px] text-[#DC2626] mt-1">
+                          ⚠️ Chưa khớp! Cần thu đủ {formatMoney(remainingToCollect)} mới có thể Check-out.
+                        </div>
+                      )}
+                      {matched && (
+                        <div className="text-[11px] text-[#2A694E] mt-1">
+                          ✅ Đã thu đủ {formatMoney(remainingToCollect)} — Sẵn sàng Check-out
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
               </div>
             )}
           </div>
-        )}
+          );
+        })()}
       </Modal>
 
       {/* ===== CONFIRM: CHECK-OUT SỚM ===== */}
@@ -1907,9 +2796,8 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
               </div>
             )}
 
-            {/* Chi nhánh & Loại phòng & Phòng cụ thể */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 bg-[#FAF8F5] p-3 rounded-[6px] border border-[#E5E0D8]">
-              {/* Chi nhánh */}
+            {/* Chi nhánh & Danh sách nhiều phòng / loại phòng (đổi phòng hoặc thêm phòng, không giảm phòng) */}
+            <div className="bg-[#FAF8F5] p-3 rounded-[6px] border border-[#E5E0D8] space-y-3">
               <div>
                 <label className="text-xs font-semibold text-[#44403C] block mb-1">🏢 Chi nhánh *</label>
                 {editTarget.booking_status === 'checked_in' ? (
@@ -1930,38 +2818,71 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
                 )}
               </div>
 
-              {/* Loại phòng */}
-              <div>
-                <label className="text-xs font-semibold text-[#44403C] block mb-1">🛏️ Loại phòng *</label>
-                <select
-                  value={editRoomTypeId}
-                  onChange={e => handleEditRoomTypeChange(Number(e.target.value))}
-                  className="w-full border border-[#E5E0D8] rounded-[6px] px-2.5 py-1.5 text-xs bg-white focus:outline-none focus:ring-1 focus:ring-[#B4532A]"
-                >
-                  <option value={0}>-- Chọn loại phòng --</option>
-                  {editAvailableRoomTypes.map(rt => (
-                    <option key={rt.id} value={rt.id}>
-                      {rt.name} ({formatMoney(rt.base_price)}/đêm)
-                    </option>
-                  ))}
-                </select>
+              <div className="flex items-center justify-between pt-1">
+                <div className="text-xs font-semibold text-[#44403C]">
+                  🛏️ Danh sách phòng trong đơn ({editRooms.length} phòng — chỉ đổi hoặc thêm mới)
+                </div>
+                <Button variant="outline" size="sm" onClick={handleAddEditRoomRow}>
+                  + Thêm phòng / loại phòng
+                </Button>
               </div>
 
-              {/* Phòng cụ thể */}
-              <div>
-                <label className="text-xs font-semibold text-[#44403C] block mb-1">🚪 Phòng cụ thể</label>
-                <select
-                  value={editRoomId || ''}
-                  onChange={e => handleEditRoomIdChange(e.target.value ? Number(e.target.value) : null)}
-                  className="w-full border border-[#E5E0D8] rounded-[6px] px-2.5 py-1.5 text-xs bg-white focus:outline-none focus:ring-1 focus:ring-[#B4532A]"
-                >
-                  <option value="">-- Chưa gán phòng cụ thể --</option>
-                  {editAvailableRooms.map(r => (
-                    <option key={r.room_id} value={r.room_id} disabled={!r.is_available}>
-                      Phòng {r.room_number} — {r.reason} {r.room_id === editTarget.rooms?.[0]?.room_id ? '(Phòng hiện tại)' : ''}
-                    </option>
-                  ))}
-                </select>
+              <div className="space-y-2">
+                {editRooms.map((row, rIdx) => {
+                  const rowCandidates = editCandidatesByType[row.room_type_id] || [];
+                  const otherPickedIds = new Set(
+                    editRooms.filter((_, i) => i !== rIdx).map(x => x.room_id).filter((id): id is number => id !== null)
+                  );
+
+                  return (
+                    <div key={row.booking_room_id || `added-${rIdx}`} className="grid grid-cols-1 md:grid-cols-12 gap-2 items-end bg-white p-2.5 rounded-[6px] border border-[#E5E0D8]">
+                      <div className="md:col-span-5">
+                        <label className="text-[11px] font-medium text-[#78716C] block mb-1">
+                          Phòng #{rIdx + 1} {row.isNew ? '(Thêm mới)' : ''} — Loại phòng *
+                        </label>
+                        <select
+                          value={row.room_type_id}
+                          onChange={e => handleEditRowRoomTypeChange(rIdx, Number(e.target.value))}
+                          className="w-full border border-[#E5E0D8] rounded-[6px] px-2.5 py-1.5 text-xs bg-white focus:outline-none focus:ring-1 focus:ring-[#B4532A]"
+                        >
+                          <option value={0}>-- Chọn loại phòng --</option>
+                          {editAvailableRoomTypes.map(rt => (
+                            <option key={rt.id} value={rt.id}>
+                              {rt.name} ({formatMoney(rt.base_price)}/đêm)
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div className={row.isNew ? 'md:col-span-6' : 'md:col-span-7'}>
+                        <label className="text-[11px] font-medium text-[#78716C] block mb-1">🚪 Phòng cụ thể</label>
+                        <select
+                          value={row.room_id || ''}
+                          onChange={e => handleEditRowRoomIdChange(rIdx, e.target.value ? Number(e.target.value) : null)}
+                          className="w-full border border-[#E5E0D8] rounded-[6px] px-2.5 py-1.5 text-xs bg-white focus:outline-none focus:ring-1 focus:ring-[#B4532A]"
+                        >
+                          <option value="">-- Chưa gán phòng cụ thể --</option>
+                          {rowCandidates.map(r => {
+                            const takenInForm = otherPickedIds.has(Number(r.room_id));
+                            return (
+                              <option key={r.room_id} value={r.room_id} disabled={!r.is_available || takenInForm}>
+                                Phòng {r.room_number} — {takenInForm ? 'Đã chọn ở dòng khác' : r.reason}
+                              </option>
+                            );
+                          })}
+                        </select>
+                      </div>
+
+                      {row.isNew && (
+                        <div className="md:col-span-1 flex justify-end">
+                          <Button variant="ghost" size="sm" onClick={() => handleRemoveNewEditRoomRow(rIdx)} className="!text-[#DC2626]">
+                            Bỏ
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             </div>
 
@@ -2038,13 +2959,26 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
             {/* Danh mục dịch vụ homestay */}
             <div>
               <label className="text-xs font-semibold text-[#44403C] block mb-2">🛎️ Thêm dịch vụ homestay</label>
-              {(['rent_vehicle', 'laundry', 'event_decor'] as const).map(cat => {
-                const catServices = HOMESTAY_EXTRA_SERVICES.filter(s => s.category === cat);
-                const catLabel = catServices[0]?.categoryLabel || cat;
-                return (
-                  <div key={cat} className="mb-2.5">
+              {editTarget.services?.length > 0 && (
+                <div className="mb-2.5 p-2.5 bg-[#FAF8F5] border border-[#E5E0D8] rounded-[6px] text-[11px] space-y-1">
+                  <div className="font-semibold text-[#44403C]">Dịch vụ đã ghi nhận trước đó:</div>
+                  {editTarget.services.map((s: any, idx: number) => (
+                    <div key={s.id || idx} className="flex justify-between text-[#78716C]">
+                      <span>{s.service_name} × {s.quantity}</span>
+                      <span className="font-mono font-medium text-[#1C1917]">{formatMoney(s.total_price)}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {(() => {
+                const svcList = catalogServices.length > 0
+                  ? catalogServices
+                  : HOMESTAY_EXTRA_SERVICES.map(hs => ({ id: hs.id, name: hs.name, price: hs.price, unit: hs.unit, categoryLabel: hs.categoryLabel }));
+                const categories = Array.from(new Set(svcList.map(s => s.categoryLabel)));
+                return categories.map(catLabel => (
+                  <div key={catLabel} className="mb-2.5">
                     <div className="text-[11px] font-semibold text-[#78716C] uppercase tracking-wide mb-1">{catLabel}</div>
-                    {catServices.map(svc => {
+                    {svcList.filter(s => s.categoryLabel === catLabel).map(svc => {
                       const existing = editServices.find(e => e.serviceId === svc.id);
                       const qty = existing?.quantity || 0;
                       return (
@@ -2053,19 +2987,26 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
                           <div className="text-xs text-[#78716C] font-mono whitespace-nowrap">
                             {svc.price.toLocaleString('vi-VN')}đ/{svc.unit}
                           </div>
-                          <input
-                            type="number" min={0} max={99} value={qty}
-                            onChange={e => {
-                              const v = Math.max(0, Number(e.target.value));
-                              setEditServices(prev => {
-                                const idx2 = prev.findIndex(x => x.serviceId === svc.id);
-                                if (v === 0) return prev.filter(x => x.serviceId !== svc.id);
-                                if (idx2 >= 0) { const n = [...prev]; n[idx2] = { serviceId: svc.id, quantity: v }; return n; }
-                                return [...prev, { serviceId: svc.id, quantity: v }];
-                              });
-                            }}
-                            className="w-14 border border-[#E5E0D8] rounded-[4px] px-2 py-1 text-xs text-center focus:outline-none focus:ring-1 focus:ring-[#B4532A]"
-                          />
+                          {(() => {
+                            const totalG = Math.max(1, Number(editTarget?.adults || 1) + Number(editTarget?.children || 0));
+                            const maxQty = getServiceQuotaForGuests(totalG, Math.max(1, calcNights(`${editNewCheckIn}T14:00:00`, `${editNewCheckout}T12:00:00`)));
+                            return (
+                              <input
+                                type="number" min={0} max={maxQty} value={qty}
+                                title={`Định mức tối đa theo ${totalG} khách: ${maxQty}`}
+                                onChange={e => {
+                                  const v = Math.min(maxQty, Math.max(0, Number(e.target.value)));
+                                  setEditServices(prev => {
+                                    const idx2 = prev.findIndex(x => x.serviceId === svc.id);
+                                    if (v === 0) return prev.filter(x => x.serviceId !== svc.id);
+                                    if (idx2 >= 0) { const n = [...prev]; n[idx2] = { serviceId: svc.id, quantity: v }; return n; }
+                                    return [...prev, { serviceId: svc.id, quantity: v }];
+                                  });
+                                }}
+                                className="w-14 border border-[#E5E0D8] rounded-[4px] px-2 py-1 text-xs text-center focus:outline-none focus:ring-1 focus:ring-[#B4532A]"
+                              />
+                            );
+                          })()}
                           <div className="text-xs font-mono text-[#B4532A] w-24 text-right">
                             {qty > 0 ? `${(qty * svc.price).toLocaleString('vi-VN')}đ` : '—'}
                           </div>
@@ -2073,26 +3014,40 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
                       );
                     })}
                   </div>
-                );
-              })}
+                ));
+              })()}
             </div>
 
-            {/* Tóm tắt phụ thu */}
+            {/* Tóm tắt chênh lệch tiền xử lý lúc Check-out */}
             {(() => {
-              const { roomCostDiff, servicesCost, total, oldNights, newNights, oldRoomTotal, newRoomTotal } = calcEditTotals();
+              const {
+                rawRoomDiff,
+                servicesCost,
+                newNights,
+                oldRoomTotal,
+                newRoomTotal,
+                newBookingTotal,
+                paidAmount,
+                remainingToCollect,
+                refundToWallet,
+              } = calcEditTotals();
               return (
                 <div className="bg-[#FDF7EE] border border-[#F7DCB4] rounded-[6px] p-3 text-xs space-y-1">
-                  <div className="font-semibold text-[#78716C] mb-1">TỔNG HỢP CHI PHÍ:</div>
+                  <div className="font-semibold text-[#78716C] mb-1">TỔNG HỢP CHI PHÍ &amp; CHÊNH LỆCH CHECK-OUT:</div>
                   <div className="flex justify-between">
-                    <span className="text-[#78716C]">Tiền phòng tính lại ({newNights} đêm):</span>
+                    <span className="text-[#78716C]">Tiền phòng ({editRooms.length} phòng × {newNights} đêm):</span>
                     <span className="font-mono">{newRoomTotal.toLocaleString('vi-VN')}đ (Gốc: {oldRoomTotal.toLocaleString('vi-VN')}đ)</span>
                   </div>
-                  {roomCostDiff > 0 && (
-                    <div className="flex justify-between text-[#B4532A]">
-                      <span>Chênh lệch tiền phòng:</span>
-                      <span className="font-mono font-bold">+{roomCostDiff.toLocaleString('vi-VN')}đ</span>
-                    </div>
-                  )}
+                  <div className="flex justify-between">
+                    <span className="text-[#78716C]">Chênh lệch đổi / thêm phòng:</span>
+                    <span className={`font-mono font-bold ${rawRoomDiff > 0 ? 'text-[#B4532A]' : rawRoomDiff < 0 ? 'text-[#2A694E]' : 'text-[#44403C]'}`}>
+                      {rawRoomDiff > 0 ? `+${rawRoomDiff.toLocaleString('vi-VN')}đ` : `${rawRoomDiff.toLocaleString('vi-VN')}đ`}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-[#78716C]">Tổng đơn mới / Đã thanh toán:</span>
+                    <span className="font-mono">{newBookingTotal.toLocaleString('vi-VN')}đ / {paidAmount.toLocaleString('vi-VN')}đ</span>
+                  </div>
                   {servicesCost > 0 && (
                     <div className="flex justify-between">
                       <span className="text-[#78716C]">Dịch vụ phát sinh:</span>
@@ -2100,9 +3055,15 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
                     </div>
                   )}
                   <div className="flex justify-between border-t border-[#F7DCB4] pt-1.5 text-sm">
-                    <span className="font-bold text-[#1C1917]">Tổng tiền phụ thu:</span>
-                    <span className="font-mono font-bold text-[#B4532A]">
-                      {editIsFree ? '0đ (Miễn phí ưu đãi)' : `${total.toLocaleString('vi-VN')}đ`}
+                    <span className="font-bold text-[#1C1917]">
+                      {refundToWallet > 0 ? 'Hoàn về ví khách lúc Check-out:' : 'Còn cần thanh toán lúc Check-out:'}
+                    </span>
+                    <span className={`font-mono font-bold ${refundToWallet > 0 ? 'text-[#2A694E]' : 'text-[#B4532A]'}`}>
+                      {editIsFree
+                        ? '0đ (Miễn phí ưu đãi)'
+                        : refundToWallet > 0
+                        ? `${refundToWallet.toLocaleString('vi-VN')}đ`
+                        : `${remainingToCollect.toLocaleString('vi-VN')}đ`}
                     </span>
                   </div>
                 </div>

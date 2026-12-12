@@ -1,0 +1,260 @@
+{
+  "guest_counts": {
+    "train": [
+      "đi 3 người lớn 1 trẻ",
+      "mình đặt cho 2nl 1te",
+      "đoàn 4 người lớn và 3 bé",
+      "nhà có 5 người không có trẻ",
+      "book phòng 3ng lớn 2 bé",
+      "2 lớn 2 nhỏ nhé",
+      "chuyến này 3 người 0 có trẻ em",
+      "6 người lớn toàn người lớn",
+      "đoàn 1nl 2te",
+      "đặt phòng 4 người",
+      "em book ks cho ba lớn hai nhỏ",
+      "nhóm tụi em bảy lớn ba trẻ",
+      "mình ba người trưởng thành một trẻ em",
+      "đoàn có năm lớn và hai bé",
+      "tìm phòng 3nl 2bé",
+      "nhóm đi 3 khách ko có bé nha",
+      "7 khách k có em bé",
+      "đi 5 khách toàn người lớn",
+      "tôi đặt cho 8 khách không có trẻ em",
+      "hai khách ko có bé đi cùng"
+    ],
+    "validation": [
+      "nhà em 4nl 2te",
+      "đi 6 khách ko có bé"
+    ],
+    "test": [
+      "2NL 3TE nha",
+      "nhóm 5 người lớn, k có trẻ nhỏ",
+      "tụi mình hai lớn một bé"
+    ]
+  },
+  "child_ages": {
+    "train": [
+      "2 bé 5t + 1 bé 8t",
+      "một bé bốn tuổi và một bé bảy tuổi",
+      "5, 7, 9 tuổi",
+      "nhóm bé 6t và 8t",
+      "10 bé 5 tuổi, 12 bé 7 tuổi, 8 bé 10 tuổi",
+      "bé đầu 5 tuổi",
+      "bổ sung 6 và 8 tuổi",
+      "tổng 2 bé đều 7 tuổi",
+      "cả 3 bé 6t",
+      "bé được 8 tháng",
+      "cả ba đều 8t nhé",
+      "tất cả các bé 7 tuổi",
+      "hai bé sáu tuổi và bé út 4 tháng",
+      "cả bốn đứa cùng 9t",
+      "mấy bé đều 7 tuổi"
+    ],
+    "validation": [
+      "4t, 6t, 8t ạ",
+      "hai bé 5 tuổi, 3 bé 7 tuổi"
+    ],
+    "test": [
+      "bé 5t, bé 9t, bé 12t",
+      "cả hai đều 6 tuổi",
+      "mười bé năm tuổi"
+    ]
+  },
+  "tourism_catalog": {
+    "train": [
+      "tất cả điểm du lịch ở Vũng Tàu mà bé Bông biết",
+      "liệt kê các địa điểm tham quan tại Vũng Tàu",
+      "cho mình danh sách điểm du lịch Vũng Tàu",
+      "Vũng Tàu có những điểm tham quan nào",
+      "cho xem mọi điểm du lịch trong danh mục",
+      "Bé Bông biết chỗ đi chơi nào ở Vũng Tàu",
+      "kể hết các nơi tham quan ở Vũng Tàu",
+      "những chỗ du lịch nào Bé Bông biết",
+      "gợi ý các điểm du lịch ở Vũng Tàu",
+      "tổng hợp địa điểm tham quan Vũng Tàu",
+      "giúp mình gom các điểm tham quan Vũng Tàu",
+      "còn bao nhiêu chỗ du lịch trong danh sách",
+      "xin trọn danh mục nơi đi chơi tại Vũng Tàu"
+    ],
+    "validation": [
+      "kể tên mọi địa điểm du lịch ở Vũng Tàu",
+      "Vũng Tàu có chỗ đi chơi nào nhỉ"
+    ],
+    "test": [
+      "liệt kê hết các điểm tham quan Bei Bông biết",
+      "các điểm chơi ở Vũng Tàu có những đâu",
+      "tất cả chỗ tham quan Bé Bông biết"
+    ]
+  },
+  "room_cheaper": {
+    "train": [
+      "có phòng rẻ hơn không",
+      "tìm phương án ít tiền hơn",
+      "phòng nào giá thấp hơn vậy",
+      "còn giỏ phòng tiết kiệm hơn không",
+      "mình muốn cái nào rẻ hơn",
+      "có giá mềm hơn không",
+      "bớt tiền phòng được không",
+      "phòng dưới mức giá này còn không",
+      "phòng nào đỡ tốn hơn",
+      "lựa chọn bình dân hơn đi",
+      "giá mềm hơn đi ạ",
+      "có giỏ giá thấp hơn tí ko",
+      "gợi ý option kinh tế hơn",
+      "mình muốn bớt chi phí thuê phòng",
+      "phòng nào thấp tiền hơn một chút",
+      "giảm chi phí xuống nữa được không",
+      "muốn lựa chọn nhẹ tiền hơn chút",
+      "còn giỏ nào nhẹ tiền hơn chứ",
+      "cho mình lựa chọn đỡ tiền hơn",
+      "có option vừa túi tiền hơn",
+      "giá phòng nhẹ tiền hơn được chứ"
+    ],
+    "validation": [
+      "có phòng nào nhẹ tiền hơn không",
+      "muốn giỏ giá rẻ hơn"
+    ],
+    "test": [
+      "phòng mềm giá hơn có ko",
+      "cho option ít tốn hơn",
+      "giỏ nào rẻ hơn cái trên"
+    ]
+  },
+  "room_better": {
+    "train": [
+      "có phòng tốt hơn không",
+      "có phòng rộng rãi hơn không",
+      "cho mình phương án xịn hơn",
+      "room tiện nghi hơn được không",
+      "có phòng nào đẹp hơn không",
+      "tìm phòng chất lượng hơn",
+      "đổi sang phòng cao cấp hơn",
+      "còn giỏ nào nhiều tiện ích hơn",
+      "có phòng thoải mái hơn không",
+      "có phòng view tốt hơn không",
+      "nâng hạng có phòng nào xịn hơn không",
+      "có hạng deluxe tiện nghi hơn không bạn",
+      "giỏ đang xem thì còn gì đẹp và rộng hơn",
+      "mình muốn tốt hơn cái này",
+      "còn gì thoải mái cao cấp hơn",
+      "có giỏ rộng hơn nữa không",
+      "có hạng nào cao hơn phòng hiện tại",
+      "tìm option tiện ích hơn cho nhóm nhé",
+      "còn giỏ nào thêm nhiều tiện ích hơn chứ",
+      "kiếm loại phòng hiện đại tiện ích hơn",
+      "gợi ý giỏ nhiều tiện ích hơn một chút",
+      "có gì tiện nghi hơn để mình chọn"
+    ],
+    "validation": [
+      "có lựa chọn phòng tốt hơn nữa không",
+      "gợi ý phòng tiện ích hơn"
+    ],
+    "test": [
+      "phòng nào xịn hơn vậy",
+      "có option rộng hơn không",
+      "phòng này ổn mà còn cái tốt hơn ko"
+    ]
+  },
+  "preferences_all": {
+    "train": [
+      "mình thích hết",
+      "cả hai đều thích",
+      "chọn hết các lựa chọn vừa nêu",
+      "bạn cho mình tất cả",
+      "nhóm mình mê tất cả",
+      "đi hết những nơi đó",
+      "ghé hết các điểm gợi ý",
+      "mục nào mình cũng thích",
+      "mình thích tất cả các nơi vừa kể",
+      "lấy tất tần tật",
+      "cả bốn lựa chọn luôn",
+      "mình muốn xem cả ba chỗ",
+      "cái nào cũng muốn thử",
+      "từng điểm ở trên mình đều thích",
+      "đi luôn cả mấy nơi nhé",
+      "mình muốn ghé cả mấy điểm",
+      "cái nào cũng được và thích cả"
+    ],
+    "validation": [
+      "mình thích cả hai lựa chọn",
+      "nhóm mình thích tất cả"
+    ],
+    "test": [
+      "cả ba cái luôn nha",
+      "thích hết tụi mình mê cả",
+      "mục nào cũng muốn ghé"
+    ]
+  },
+  "offtopic": {
+    "train": [
+      "giải giúp mình phương trình bậc hai",
+      "viết code python tính tổng",
+      "cho công thức trứng chiên",
+      "đố vui luật cờ vua",
+      "làm thơ lục bát về trường học",
+      "chỉ mình vẽ hình tam giác",
+      "tư vấn mua tai nghe bluetooth",
+      "dịch câu tiếng Đức sang tiếng Việt",
+      "kể chuyện về hệ mặt trời",
+      "gợi ý lịch tập gym",
+      "nấu mì trộn ra sao",
+      "giải bài tập phân số giùm",
+      "bạn giải hộ bài toán số học",
+      "chỉ cho mình luật chơi cờ tướng",
+      "giải thích cách chơi cờ vua",
+      "cách đặt quân cờ trong trò cờ bàn",
+      "tôi muốn học cách đá bóng",
+      "lập chương trình javascript ví dụ"
+    ],
+    "validation": [
+      "chỉ Bé Bông cách làm món cháo",
+      "kiểm tra giúp đoạn javascript"
+    ],
+    "test": [
+      "viết hàm python lọc số lẻ",
+      "giải bài toán tìm x",
+      "bạn chỉ mình chơi cờ caro đi"
+    ]
+  },
+  "other": {
+    "train": [
+      "phòng có wifi miễn phí không",
+      "Hải đăng Vũng Tàu ở đâu",
+      "tìm phòng giá khoảng hai triệu",
+      "tối mai nhận phòng, sáng mốt trả",
+      "lên lịch đi chơi quanh Bãi Trước",
+      "loa trong homestay dùng được không",
+      "có voucher nào đang áp dụng",
+      "mình muốn kiểm tra đơn",
+      "bạn có biết tác giả website là ai không",
+      "cho xem phòng trống tại cơ sở Hải Đăng",
+      "phòng nào có view biển",
+      "giá một đêm bao nhiêu",
+      "mình muốn đổi ngày",
+      "hôm nay trời mưa không",
+      "mình không thích Bãi Sau",
+      "chỉ chọn một trong hai",
+      "nhà mình có ai ở đó không",
+      "tới khoảng 6 giờ",
+      "nhận phòng sáng hay chiều",
+      "mấy giờ mở nhận phòng ở homestay",
+      "điểm Bạch Dinh bán vé thế nào",
+      "cho biết giá vào cổng bảo tàng",
+      "giờ trả phòng trễ nhất lúc nào",
+      "tìm phòng tốt giá vừa phải",
+      "thích một vài nơi thôi",
+      "chưa chọn được điểm nào"
+    ],
+    "validation": [
+      "cơ sở ở đường nào",
+      "vé Hồ Mây giá bao nhiêu",
+      "mình chỉ thích biển"
+    ],
+    "test": [
+      "có đổi từ phòng này sang ngày mai không",
+      "hỏi giá vé Bạch Dinh",
+      "ngoài ra mấy giờ nhận phòng",
+      "mình thích Bãi Trước nhất"
+    ]
+  }
+}

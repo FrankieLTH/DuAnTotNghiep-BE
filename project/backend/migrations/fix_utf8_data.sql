@@ -45,9 +45,9 @@ UPDATE staff SET full_name = 'Nguyễn Nhật Huy' WHERE staff_id = 1;
 UPDATE staff SET full_name = 'Trần Thị Mai (Lễ tân)' WHERE staff_id = 2;
 
 -- 6. Customer
-UPDATE customer SET full_name = 'Lê Văn An' WHERE customer_id = 3 OR email = 'an.le@gmail.com';
-UPDATE customer SET full_name = 'Phạm Minh Tuấn' WHERE customer_id = 4 OR email = 'tuan.pham@gmail.com';
-UPDATE customer SET full_name = 'Hoàng Thu Thảo' WHERE customer_id = 5 OR email = 'thao.hoang@gmail.com';
+UPDATE customer SET full_name = 'Lê Văn An' WHERE customer_id = 3 OR email = 'demo-contact-04@example.test';
+UPDATE customer SET full_name = 'Phạm Minh Tuấn' WHERE customer_id = 4 OR email = 'demo-contact-05@example.test';
+UPDATE customer SET full_name = 'Hoàng Thu Thảo' WHERE customer_id = 5 OR email = 'demo-contact-06@example.test';
 
 -- 7. Bookings
 UPDATE bookings SET guests_list = '[{\"name\":\"Lê Văn An\",\"phone\":\"0987654321\",\"cccd\":\"001200012345\"}]' WHERE id = 1;

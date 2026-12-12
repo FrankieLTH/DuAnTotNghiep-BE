@@ -34,7 +34,7 @@ export class AdminRoomCandidatesService {
     if (!roomTypeId) throw new NotFoundException('Đơn chưa có loại phòng để tìm phòng ứng viên.');
 
     const rows = await this.dataSource.query(
-      `SELECT r.id AS room_id,
+      `SELECT r.room_id,
               r.room_number,
               r.status,
               r.housekeeping,
@@ -42,7 +42,7 @@ export class AdminRoomCandidatesService {
               r.deleted_at,
               EXISTS (
                 SELECT 1 FROM room_blocks rb
-                 WHERE rb.room_id = r.id
+                 WHERE rb.room_id = r.room_id
                    AND rb.from_at < ?
                    AND (rb.to_at IS NULL OR rb.to_at > ?)
               ) AS has_block,
@@ -50,7 +50,7 @@ export class AdminRoomCandidatesService {
                 SELECT 1
                   FROM booking_rooms br
                   JOIN bookings b ON b.id = br.bookings_id
-                 WHERE br.room_id = r.id
+                 WHERE br.room_id = r.room_id
                    AND b.id <> ?
                    AND b.booking_status IN ('confirmed', 'checked_in')
                    AND b.booked_start_time < ?

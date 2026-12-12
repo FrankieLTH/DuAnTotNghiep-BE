@@ -43,7 +43,7 @@ async function main() {
       return;
     }
     const seed = generateSeedData();
-    const password_hash = await bcrypt.hash('duanmoi123', 10);
+    const password_hash = await bcrypt.hash('Local-Demo-Booking-2026', 10);
     await ds.transaction(async manager => {
       await manager.getRepository(users.Role).save(seed.roles.map(r => ({ id: r.role_id, role_name: r.role_name })));
       await manager.getRepository(rooms.Apartment).save(seed.branches);

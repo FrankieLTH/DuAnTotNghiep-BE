@@ -353,6 +353,10 @@ export const RoomBasketList: React.FC<RoomBasketListProps> = ({
                   const options = variantOptions[key] || [];
                   const selectedOption = options.find(option => option.roomTypeId === item.roomTypeId);
                   const maxQuantity = selectedOption?.availableCount ?? 0;
+                  const detailRoomId = item.roomIds?.[0] || item.roomId;
+                  const openDetails = () => {
+                    if (detailRoomId) onSelectRoomDetail?.(detailRoomId, basket);
+                  };
                   return (
                     <div
                       key={`${item.roomTypeId}_${itemIdx}`}
@@ -361,7 +365,7 @@ export const RoomBasketList: React.FC<RoomBasketListProps> = ({
                       {/* Hình ảnh & Thông số cốt lõi */}
                       <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-center flex-1">
                         <div
-                          onClick={() => onSelectRoomDetail && onSelectRoomDetail(item.roomId || item.roomTypeId, basket)}
+                          onClick={openDetails}
                           className="w-full sm:w-36 h-28 sm:h-24 rounded-xl overflow-hidden shrink-0 shadow-2xs cursor-pointer group relative"
                           title="Nhấp để xem chi tiết phòng này"
                         >
@@ -386,7 +390,7 @@ export const RoomBasketList: React.FC<RoomBasketListProps> = ({
                             </span>
 
                             <h4
-                              onClick={() => onSelectRoomDetail && onSelectRoomDetail(item.roomId || item.roomTypeId, basket)}
+                              onClick={openDetails}
                               className="font-bold text-base text-[#1A1615] hover:text-[#9E472A] cursor-pointer transition-colors flex items-center gap-1.5"
                               title="Nhấp để xem chi tiết phòng này"
                             >
@@ -456,7 +460,8 @@ export const RoomBasketList: React.FC<RoomBasketListProps> = ({
                             )}
                             <button
                               type="button"
-                              onClick={() => onSelectRoomDetail && onSelectRoomDetail(item.roomId || item.roomTypeId, basket)}
+                              onClick={openDetails}
+                              disabled={!detailRoomId || !onSelectRoomDetail}
                               className="text-[11px] text-[#9E472A] font-bold hover:underline cursor-pointer ml-1"
                             >
                               👁️ Xem chi tiết &gt;

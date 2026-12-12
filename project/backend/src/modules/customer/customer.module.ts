@@ -9,5 +9,6 @@ import { CustomerManagementService } from './customer-management.service';
 import { CustomerAccountService } from './customer-account.service';
 import { CustomerMailService } from './customer-mail.service';
 import { VoucherService } from './voucher.service';
-@Module({ imports: [AuthModule, RoomsModule], providers: [CustomerAuthService, CustomerAccountService, CustomerMailService, CustomerBookingsService, CustomerManagementService, CustomerGuard, VoucherService], controllers: [CustomerController], exports: [CustomerMailService, CustomerGuard, CustomerAuthService, CustomerManagementService, VoucherService] })
+// [VIVI-LOCKED] CustomerBookingsService được export thêm để AIModule (Vivi) sử dụng theo docs/VIVI-PLAN.md
+@Module({ imports: [AuthModule, RoomsModule], providers: [CustomerAuthService, CustomerAccountService, CustomerMailService, CustomerBookingsService, CustomerManagementService, CustomerGuard, VoucherService], controllers: [CustomerController], exports: [CustomerMailService, CustomerGuard, CustomerAuthService, CustomerManagementService, CustomerBookingsService, VoucherService] })
 export class CustomerModule {}

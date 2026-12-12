@@ -1,6 +1,6 @@
 import React from 'react';
 
-export const Footer: React.FC = () => {
+export const Footer: React.FC<{ onSupport: () => void; onLookup: () => void }> = ({ onSupport, onLookup }) => {
   return (
     <footer className="w-full bg-[#231812] text-[#FAF6F0] overflow-hidden font-sans">
       {/* Banner Ảnh Ngang Chân Trang */}
@@ -66,22 +66,8 @@ export const Footer: React.FC = () => {
               Chính sách & Hỗ trợ
             </h4>
             <ul className="space-y-2 text-xs text-white/70 font-light">
-              <li className="flex items-center gap-1.5 hover:text-white transition-colors cursor-pointer">
-                <span>›</span>
-                <span>Quy trình Check-in & Check-out thông minh</span>
-              </li>
-              <li className="flex items-center gap-1.5 hover:text-white transition-colors cursor-pointer">
-                <span>›</span>
-                <span>Chính sách đặt phòng & Hủy cọc linh hoạt</span>
-              </li>
-              <li className="flex items-center gap-1.5 hover:text-white transition-colors cursor-pointer">
-                <span>›</span>
-                <span>Nội quy lưu trú & Bảo tồn không gian yên tĩnh</span>
-              </li>
-              <li className="flex items-center gap-1.5 hover:text-white transition-colors cursor-pointer">
-                <span>›</span>
-                <span>Hỗ trợ khách hàng qua Hotline & Zalo 24/7</span>
-              </li>
+              <li><button type="button" onClick={onSupport} className="text-left underline underline-offset-4 hover:text-white">Chính sách lưu trú & hỗ trợ</button></li>
+              <li><button type="button" onClick={onLookup} className="text-left underline underline-offset-4 hover:text-white">Tra cứu đặt phòng</button></li>
             </ul>
           </div>
 
@@ -145,11 +131,6 @@ export const Footer: React.FC = () => {
         {/* Dòng Bản Quyền Cuối Trang */}
         <div className="mt-10 pt-5 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between text-[11px] text-white/50 gap-3">
           <p>© 2026 Đồi Bông Gòn Homestay Vũng Tàu. Bản quyền thuộc về Đồi Bông Gòn Sanctuary.</p>
-          <div className="flex items-center gap-4">
-            <span className="hover:text-white transition-colors cursor-pointer">Điều khoản dịch vụ</span>
-            <span>•</span>
-            <span className="hover:text-white transition-colors cursor-pointer">Chính sách bảo mật</span>
-          </div>
         </div>
       </div>
     </footer>

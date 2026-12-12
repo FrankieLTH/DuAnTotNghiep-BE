@@ -311,7 +311,7 @@ export function generateSeedData(): SeedPayload {
       role_id: 1,
       apartment_id: null,
       full_name: 'Nguyễn Quản Trị Viên',
-      email: 'admin@homestay.vn',
+      email: 'admin@example.test',
       phone: '0900000001',
       password_hash: '$2b$10$hashed_admin_pass',
     },
@@ -346,16 +346,16 @@ export function generateSeedData(): SeedPayload {
 
   // 5. 10 Khách hàng
   const customers = [
-    { customer_id: 1, full_name: 'Nguyễn Văn An', email: 'an.nguyen@gmail.com', phone: '0901234567', is_blocked: false, is_hidden: false },
-    { customer_id: 2, full_name: 'Trần Thị Bình', email: 'binh.tran@gmail.com', phone: '0912345678', is_blocked: false, is_hidden: false },
-    { customer_id: 3, full_name: 'Lê Hoàng Long', email: 'long.le@gmail.com', phone: '0923456789', is_blocked: false, is_hidden: false },
-    { customer_id: 4, full_name: 'Phạm Minh Đức', email: 'duc.pham@gmail.com', phone: '0934567890', is_blocked: false, is_hidden: false },
-    { customer_id: 5, full_name: 'Hoàng Thu Trang', email: 'trang.hoang@gmail.com', phone: '0945678901', is_blocked: false, is_hidden: false },
-    { customer_id: 6, full_name: 'Vũ Hải Yến', email: 'yen.vu@gmail.com', phone: '0956789012', is_blocked: false, is_hidden: false },
-    { customer_id: 7, full_name: 'Đặng Quang Huy', email: 'huy.dang@gmail.com', phone: '0967890123', is_blocked: false, is_hidden: false },
-    { customer_id: 8, full_name: 'Bùi Thị Mai', email: 'mai.bui@gmail.com', phone: '0978901234', is_blocked: false, is_hidden: false },
-    { customer_id: 9, full_name: 'Đỗ Quốc Toàn', email: 'toan.do@gmail.com', phone: '0989012345', is_blocked: false, is_hidden: false },
-    { customer_id: 10, full_name: 'Ngô Bảo Châu', email: 'chau.ngo@gmail.com', phone: '0990123456', is_blocked: false, is_hidden: false },
+    { customer_id: 1, full_name: 'Nguyễn Văn An', email: 'demo-contact-07@example.test', phone: '0901234567', is_blocked: false, is_hidden: false },
+    { customer_id: 2, full_name: 'Trần Thị Bình', email: 'demo-contact-08@example.test', phone: '0912345678', is_blocked: false, is_hidden: false },
+    { customer_id: 3, full_name: 'Lê Hoàng Long', email: 'demo-contact-09@example.test', phone: '0923456789', is_blocked: false, is_hidden: false },
+    { customer_id: 4, full_name: 'Phạm Minh Đức', email: 'demo-contact-10@example.test', phone: '0934567890', is_blocked: false, is_hidden: false },
+    { customer_id: 5, full_name: 'Hoàng Thu Trang', email: 'demo-contact-11@example.test', phone: '0945678901', is_blocked: false, is_hidden: false },
+    { customer_id: 6, full_name: 'Vũ Hải Yến', email: 'demo-contact-12@example.test', phone: '0956789012', is_blocked: false, is_hidden: false },
+    { customer_id: 7, full_name: 'Đặng Quang Huy', email: 'demo-contact-13@example.test', phone: '0967890123', is_blocked: false, is_hidden: false },
+    { customer_id: 8, full_name: 'Bùi Thị Mai', email: 'demo-contact-14@example.test', phone: '0978901234', is_blocked: false, is_hidden: false },
+    { customer_id: 9, full_name: 'Đỗ Quốc Toàn', email: 'demo-contact-15@example.test', phone: '0989012345', is_blocked: false, is_hidden: false },
+    { customer_id: 10, full_name: 'Ngô Bảo Châu', email: 'demo-contact-16@example.test', phone: '0990123456', is_blocked: false, is_hidden: false },
   ];
 
   // 6. 25 Đơn Booking đa dạng
@@ -395,7 +395,7 @@ export function generateSeedData(): SeedPayload {
       assigned_room_id: null,
       pin: null,
       guests: [
-        { guest_type: GuestType.PRIMARY, is_staying: true, full_name: 'Nguyễn Văn An', date_of_birth: '1992-05-15', gender: 'male', phone: '0901234567', email: 'an.nguyen@gmail.com', doc_type: DocType.CCCD, doc_number: '001092001122', status: GuestSlotStatus.CONFIRMED, doc_deleted_at: null },
+        { guest_type: GuestType.PRIMARY, is_staying: true, full_name: 'Nguyễn Văn An', date_of_birth: '1992-05-15', gender: 'male', phone: '0901234567', email: 'demo-contact-07@example.test', doc_type: DocType.CCCD, doc_number: '001092001122', status: GuestSlotStatus.CONFIRMED, doc_deleted_at: null },
         { guest_type: GuestType.ADDITIONAL, is_staying: true, full_name: 'Lê Thu Thảo', date_of_birth: '1995-08-20', gender: 'female', phone: '0901234568', email: null, doc_type: DocType.CCCD, doc_number: '001195003344', status: GuestSlotStatus.CONFIRMED, doc_deleted_at: null },
         { guest_type: GuestType.ADDITIONAL, is_staying: true, full_name: 'Nguyễn Minh Quân', date_of_birth: '2019-10-10', gender: 'male', phone: null, email: null, doc_type: DocType.BIRTH_CERT, doc_number: 'BC-2019-01', status: GuestSlotStatus.MANUAL_CHILD, doc_deleted_at: null },
       ],
@@ -435,7 +435,7 @@ export function generateSeedData(): SeedPayload {
       assigned_room_id: null,
       pin: null,
       guests: [
-        { guest_type: GuestType.PRIMARY, is_staying: true, full_name: 'Trần Thị Bình', date_of_birth: '1990-03-12', gender: 'female', phone: '0912345678', email: 'binh.tran@gmail.com', doc_type: DocType.CCCD, doc_number: '001090005566', status: GuestSlotStatus.CONFIRMED, doc_deleted_at: null },
+        { guest_type: GuestType.PRIMARY, is_staying: true, full_name: 'Trần Thị Bình', date_of_birth: '1990-03-12', gender: 'female', phone: '0912345678', email: 'demo-contact-08@example.test', doc_type: DocType.CCCD, doc_number: '001090005566', status: GuestSlotStatus.CONFIRMED, doc_deleted_at: null },
       ],
       transactions: [],
     },
@@ -473,7 +473,7 @@ export function generateSeedData(): SeedPayload {
       assigned_room_id: null,
       pin: null,
       guests: [
-        { guest_type: GuestType.PRIMARY, is_staying: true, full_name: 'Lê Hoàng Long', date_of_birth: '1988-11-04', gender: 'male', phone: '0923456789', email: 'long.le@gmail.com', doc_type: DocType.CCCD, doc_number: '001088007788', status: GuestSlotStatus.CONFIRMED, doc_deleted_at: null },
+        { guest_type: GuestType.PRIMARY, is_staying: true, full_name: 'Lê Hoàng Long', date_of_birth: '1988-11-04', gender: 'male', phone: '0923456789', email: 'demo-contact-09@example.test', doc_type: DocType.CCCD, doc_number: '001088007788', status: GuestSlotStatus.CONFIRMED, doc_deleted_at: null },
       ],
       transactions: [],
     },
@@ -511,7 +511,7 @@ export function generateSeedData(): SeedPayload {
       assigned_room_id: null,
       pin: null,
       guests: [
-        { guest_type: GuestType.PRIMARY, is_staying: true, full_name: 'Phạm Minh Đức', date_of_birth: '1987-07-22', gender: 'male', phone: '0934567890', email: 'duc.pham@gmail.com', doc_type: DocType.CCCD, doc_number: '001087009900', status: GuestSlotStatus.CONFIRMED, doc_deleted_at: null },
+        { guest_type: GuestType.PRIMARY, is_staying: true, full_name: 'Phạm Minh Đức', date_of_birth: '1987-07-22', gender: 'male', phone: '0934567890', email: 'demo-contact-10@example.test', doc_type: DocType.CCCD, doc_number: '001087009900', status: GuestSlotStatus.CONFIRMED, doc_deleted_at: null },
       ],
       transactions: [],
     },
@@ -549,7 +549,7 @@ export function generateSeedData(): SeedPayload {
       assigned_room_id: null,
       pin: null,
       guests: [
-        { guest_type: GuestType.PRIMARY, is_staying: true, full_name: 'Hoàng Thu Trang', date_of_birth: '1993-09-09', gender: 'female', phone: '0945678901', email: 'trang.hoang@gmail.com', doc_type: DocType.CCCD, doc_number: '001093002233', status: GuestSlotStatus.CONFIRMED, doc_deleted_at: null },
+        { guest_type: GuestType.PRIMARY, is_staying: true, full_name: 'Hoàng Thu Trang', date_of_birth: '1993-09-09', gender: 'female', phone: '0945678901', email: 'demo-contact-11@example.test', doc_type: DocType.CCCD, doc_number: '001093002233', status: GuestSlotStatus.CONFIRMED, doc_deleted_at: null },
       ],
       transactions: [],
     },
@@ -589,7 +589,7 @@ export function generateSeedData(): SeedPayload {
       assigned_room_id: 1, // Phòng B101
       pin: '839201',
       guests: [
-        { guest_type: GuestType.PRIMARY, is_staying: true, full_name: 'Vũ Hải Yến', date_of_birth: '1996-02-14', gender: 'female', phone: '0956789012', email: 'yen.vu@gmail.com', doc_type: DocType.CCCD, doc_number: '001096004455', status: GuestSlotStatus.CONFIRMED, doc_deleted_at: null },
+        { guest_type: GuestType.PRIMARY, is_staying: true, full_name: 'Vũ Hải Yến', date_of_birth: '1996-02-14', gender: 'female', phone: '0956789012', email: 'demo-contact-12@example.test', doc_type: DocType.CCCD, doc_number: '001096004455', status: GuestSlotStatus.CONFIRMED, doc_deleted_at: null },
       ],
       transactions: [{ type: TransactionType.PAYMENT, amount: 600000, payment_method: 'payos_qr', note: 'Thanh toán PayOS thành công' }],
     },
@@ -602,7 +602,7 @@ export function generateSeedData(): SeedPayload {
       adults: 2,
       children: 0,
       is_booked_for_other: true, // ĐẶT HỘ
-      lock_email: 'khach.o.badinh@gmail.com',
+      lock_email: 'demo-contact-17@example.test',
       booking_type: BookingType.OVERNIGHT,
       booked_start_time: new Date(now.getTime() + 86400000 * 2).toISOString(),
       booked_end_time: new Date(now.getTime() + 86400000 * 3).toISOString(),
@@ -616,7 +616,7 @@ export function generateSeedData(): SeedPayload {
       stay_reason: 'Đặt cho đối tác công ty',
       source: BookingSource.ONLINE,
       created_by: null,
-      note: 'Gửi mã PIN về email người ở: khach.o.badinh@gmail.com',
+      note: 'Gửi mã PIN về email người ở: demo-contact-17@example.test',
       cancel_reason: null,
       cancelled_at: null,
       cancelled_by: null,
@@ -627,7 +627,7 @@ export function generateSeedData(): SeedPayload {
       assigned_room_id: 4, // Phòng B201
       pin: '194720',
       guests: [
-        { guest_type: GuestType.PRIMARY, is_staying: true, full_name: 'Trần Văn Khách', date_of_birth: '1985-06-18', gender: 'male', phone: '0981112233', email: 'khach.o.badinh@gmail.com', doc_type: DocType.CCCD, doc_number: '001085006677', status: GuestSlotStatus.CONFIRMED, doc_deleted_at: null },
+        { guest_type: GuestType.PRIMARY, is_staying: true, full_name: 'Trần Văn Khách', date_of_birth: '1985-06-18', gender: 'male', phone: '0981112233', email: 'demo-contact-17@example.test', doc_type: DocType.CCCD, doc_number: '001085006677', status: GuestSlotStatus.CONFIRMED, doc_deleted_at: null },
       ],
       transactions: [{ type: TransactionType.PAYMENT, amount: 950000, payment_method: 'payos_qr' }],
     },
@@ -665,7 +665,7 @@ export function generateSeedData(): SeedPayload {
       assigned_room_id: 13, // C101
       pin: '572910',
       guests: [
-        { guest_type: GuestType.PRIMARY, is_staying: true, full_name: 'Bùi Thị Mai', date_of_birth: '1994-12-01', gender: 'female', phone: '0978901234', email: 'mai.bui@gmail.com', doc_type: DocType.CCCD, doc_number: '001094008899', status: GuestSlotStatus.CONFIRMED, doc_deleted_at: null },
+        { guest_type: GuestType.PRIMARY, is_staying: true, full_name: 'Bùi Thị Mai', date_of_birth: '1994-12-01', gender: 'female', phone: '0978901234', email: 'demo-contact-14@example.test', doc_type: DocType.CCCD, doc_number: '001094008899', status: GuestSlotStatus.CONFIRMED, doc_deleted_at: null },
       ],
       transactions: [{ type: TransactionType.PAYMENT, amount: 600000, payment_method: 'payos_qr' }],
     },
@@ -703,7 +703,7 @@ export function generateSeedData(): SeedPayload {
       assigned_room_id: 16, // C201
       pin: '629401',
       guests: [
-        { guest_type: GuestType.PRIMARY, is_staying: true, full_name: 'Đỗ Quốc Toàn', date_of_birth: '1989-04-10', gender: 'male', phone: '0989012345', email: 'toan.do@gmail.com', doc_type: DocType.CCCD, doc_number: '001089001144', status: GuestSlotStatus.CONFIRMED, doc_deleted_at: null },
+        { guest_type: GuestType.PRIMARY, is_staying: true, full_name: 'Đỗ Quốc Toàn', date_of_birth: '1989-04-10', gender: 'male', phone: '0989012345', email: 'demo-contact-15@example.test', doc_type: DocType.CCCD, doc_number: '001089001144', status: GuestSlotStatus.CONFIRMED, doc_deleted_at: null },
         { guest_type: GuestType.ADDITIONAL, is_staying: true, full_name: 'Phạm Hồng Nhung', date_of_birth: '1991-08-15', gender: 'female', phone: '0989012346', email: null, doc_type: DocType.CCCD, doc_number: '001091002255', status: GuestSlotStatus.CONFIRMED, doc_deleted_at: null },
         { guest_type: GuestType.ADDITIONAL, is_staying: true, full_name: 'Đỗ Gia Bảo', date_of_birth: '2020-05-01', gender: 'male', phone: null, email: null, doc_type: null, doc_number: null, status: GuestSlotStatus.MANUAL_CHILD, doc_deleted_at: null },
       ],
@@ -743,7 +743,7 @@ export function generateSeedData(): SeedPayload {
       assigned_room_id: 28, // H201
       pin: '401928',
       guests: [
-        { guest_type: GuestType.PRIMARY, is_staying: true, full_name: 'Ngô Bảo Châu', date_of_birth: '1982-10-10', gender: 'male', phone: '0990123456', email: 'chau.ngo@gmail.com', doc_type: DocType.CCCD, doc_number: '001082003366', status: GuestSlotStatus.CONFIRMED, doc_deleted_at: null },
+        { guest_type: GuestType.PRIMARY, is_staying: true, full_name: 'Ngô Bảo Châu', date_of_birth: '1982-10-10', gender: 'male', phone: '0990123456', email: 'demo-contact-16@example.test', doc_type: DocType.CCCD, doc_number: '001082003366', status: GuestSlotStatus.CONFIRMED, doc_deleted_at: null },
         { guest_type: GuestType.ADDITIONAL, is_staying: true, full_name: 'Ngô Minh Khang', date_of_birth: '2014-03-25', gender: 'male', phone: null, email: null, doc_type: DocType.CCCD, doc_number: '001214005588', status: GuestSlotStatus.CONFIRMED, doc_deleted_at: null },
       ],
       transactions: [{ type: TransactionType.PAYMENT, amount: 1450000, payment_method: 'payos_qr' }],
@@ -782,7 +782,7 @@ export function generateSeedData(): SeedPayload {
       assigned_room_id: 31, // H301
       pin: '771920',
       guests: [
-        { guest_type: GuestType.PRIMARY, is_staying: true, full_name: 'Nguyễn Văn An', date_of_birth: '1992-05-15', gender: 'male', phone: '0901234567', email: 'an.nguyen@gmail.com', doc_type: DocType.CCCD, doc_number: '001092001122', status: GuestSlotStatus.CONFIRMED, doc_deleted_at: null },
+        { guest_type: GuestType.PRIMARY, is_staying: true, full_name: 'Nguyễn Văn An', date_of_birth: '1992-05-15', gender: 'male', phone: '0901234567', email: 'demo-contact-07@example.test', doc_type: DocType.CCCD, doc_number: '001092001122', status: GuestSlotStatus.CONFIRMED, doc_deleted_at: null },
       ],
       transactions: [{ type: TransactionType.PAYMENT, amount: 2500000, payment_method: 'counter_cash', note: 'Thu tiền mặt tại quầy lễ tân' }],
     },
@@ -820,7 +820,7 @@ export function generateSeedData(): SeedPayload {
       assigned_room_id: 2, // B102
       pin: '382910',
       guests: [
-        { guest_type: GuestType.PRIMARY, is_staying: true, full_name: 'Trần Thị Bình', date_of_birth: '1990-03-12', gender: 'female', phone: '0912345678', email: 'binh.tran@gmail.com', doc_type: DocType.CCCD, doc_number: '001090005566', status: GuestSlotStatus.CONFIRMED, doc_deleted_at: null },
+        { guest_type: GuestType.PRIMARY, is_staying: true, full_name: 'Trần Thị Bình', date_of_birth: '1990-03-12', gender: 'female', phone: '0912345678', email: 'demo-contact-08@example.test', doc_type: DocType.CCCD, doc_number: '001090005566', status: GuestSlotStatus.CONFIRMED, doc_deleted_at: null },
       ],
       transactions: [{ type: TransactionType.PAYMENT, amount: 600000, payment_method: 'payos_qr' }],
     },
@@ -860,7 +860,7 @@ export function generateSeedData(): SeedPayload {
       assigned_room_id: 5, // B202
       pin: '918273',
       guests: [
-        { guest_type: GuestType.PRIMARY, is_staying: true, full_name: 'Lê Hoàng Long', date_of_birth: '1988-11-04', gender: 'male', phone: '0923456789', email: 'long.le@gmail.com', doc_type: DocType.CCCD, doc_number: '001088007788', status: GuestSlotStatus.CONFIRMED, doc_deleted_at: null },
+        { guest_type: GuestType.PRIMARY, is_staying: true, full_name: 'Lê Hoàng Long', date_of_birth: '1988-11-04', gender: 'male', phone: '0923456789', email: 'demo-contact-09@example.test', doc_type: DocType.CCCD, doc_number: '001088007788', status: GuestSlotStatus.CONFIRMED, doc_deleted_at: null },
       ],
       transactions: [{ type: TransactionType.PAYMENT, amount: 1900000, payment_method: 'payos_qr' }],
     },
@@ -898,7 +898,7 @@ export function generateSeedData(): SeedPayload {
       assigned_room_id: 17, // C202
       pin: '654321',
       guests: [
-        { guest_type: GuestType.PRIMARY, is_staying: true, full_name: 'Phạm Minh Đức', date_of_birth: '1987-07-22', gender: 'male', phone: '0934567890', email: 'duc.pham@gmail.com', doc_type: DocType.CCCD, doc_number: '001087009900', status: GuestSlotStatus.CONFIRMED, doc_deleted_at: null },
+        { guest_type: GuestType.PRIMARY, is_staying: true, full_name: 'Phạm Minh Đức', date_of_birth: '1987-07-22', gender: 'male', phone: '0934567890', email: 'demo-contact-10@example.test', doc_type: DocType.CCCD, doc_number: '001087009900', status: GuestSlotStatus.CONFIRMED, doc_deleted_at: null },
       ],
       transactions: [{ type: TransactionType.PAYMENT, amount: 950000, payment_method: 'payos_qr' }],
     },
@@ -936,7 +936,7 @@ export function generateSeedData(): SeedPayload {
       assigned_room_id: 29, // H202
       pin: '123456',
       guests: [
-        { guest_type: GuestType.PRIMARY, is_staying: true, full_name: 'Hoàng Thu Trang', date_of_birth: '1993-09-09', gender: 'female', phone: '0945678901', email: 'trang.hoang@gmail.com', doc_type: DocType.CCCD, doc_number: '001093002233', status: GuestSlotStatus.CONFIRMED, doc_deleted_at: null },
+        { guest_type: GuestType.PRIMARY, is_staying: true, full_name: 'Hoàng Thu Trang', date_of_birth: '1993-09-09', gender: 'female', phone: '0945678901', email: 'demo-contact-11@example.test', doc_type: DocType.CCCD, doc_number: '001093002233', status: GuestSlotStatus.CONFIRMED, doc_deleted_at: null },
       ],
       transactions: [{ type: TransactionType.PAYMENT, amount: 1450000, payment_method: 'payos_qr' }],
     },
@@ -974,7 +974,7 @@ export function generateSeedData(): SeedPayload {
       assigned_room_id: 10, // B401
       pin: '456789',
       guests: [
-        { guest_type: GuestType.PRIMARY, is_staying: true, full_name: 'Vũ Hải Yến', date_of_birth: '1996-02-14', gender: 'female', phone: '0956789012', email: 'yen.vu@gmail.com', doc_type: DocType.CCCD, doc_number: '001096004455', status: GuestSlotStatus.CONFIRMED, doc_deleted_at: null },
+        { guest_type: GuestType.PRIMARY, is_staying: true, full_name: 'Vũ Hải Yến', date_of_birth: '1996-02-14', gender: 'female', phone: '0956789012', email: 'demo-contact-12@example.test', doc_type: DocType.CCCD, doc_number: '001096004455', status: GuestSlotStatus.CONFIRMED, doc_deleted_at: null },
       ],
       transactions: [{ type: TransactionType.PAYMENT, amount: 2500000, payment_method: 'payos_qr' }],
     },
@@ -1014,7 +1014,7 @@ export function generateSeedData(): SeedPayload {
       assigned_room_id: 3, // B103
       pin: null, // Thu hồi sau check-out
       guests: [
-        { guest_type: GuestType.PRIMARY, is_staying: true, full_name: 'Đặng Quang Huy', date_of_birth: '1991-01-20', gender: 'male', phone: '0967890123', email: 'huy.dang@gmail.com', doc_type: DocType.CCCD, doc_number: '001091007788', status: GuestSlotStatus.CONFIRMED, doc_deleted_at: new Date(now.getTime() - 86400000 * 2 + 3600000 * 11).toISOString() }, // ĐÃ XÓA ẢNH THEO CHÍNH SÁCH
+        { guest_type: GuestType.PRIMARY, is_staying: true, full_name: 'Đặng Quang Huy', date_of_birth: '1991-01-20', gender: 'male', phone: '0967890123', email: 'demo-contact-13@example.test', doc_type: DocType.CCCD, doc_number: '001091007788', status: GuestSlotStatus.CONFIRMED, doc_deleted_at: new Date(now.getTime() - 86400000 * 2 + 3600000 * 11).toISOString() }, // ĐÃ XÓA ẢNH THEO CHÍNH SÁCH
       ],
       transactions: [{ type: TransactionType.PAYMENT, amount: 600000, payment_method: 'payos_qr' }],
     },
@@ -1052,7 +1052,7 @@ export function generateSeedData(): SeedPayload {
       assigned_room_id: 18, // C203
       pin: null,
       guests: [
-        { guest_type: GuestType.PRIMARY, is_staying: true, full_name: 'Bùi Thị Mai', date_of_birth: '1994-12-01', gender: 'female', phone: '0978901234', email: 'mai.bui@gmail.com', doc_type: DocType.CCCD, doc_number: '001094008899', status: GuestSlotStatus.CONFIRMED, doc_deleted_at: new Date(now.getTime() - 86400000 * 2).toISOString() },
+        { guest_type: GuestType.PRIMARY, is_staying: true, full_name: 'Bùi Thị Mai', date_of_birth: '1994-12-01', gender: 'female', phone: '0978901234', email: 'demo-contact-14@example.test', doc_type: DocType.CCCD, doc_number: '001094008899', status: GuestSlotStatus.CONFIRMED, doc_deleted_at: new Date(now.getTime() - 86400000 * 2).toISOString() },
       ],
       transactions: [{ type: TransactionType.PAYMENT, amount: 1900000, payment_method: 'payos_qr' }],
     },
@@ -1090,7 +1090,7 @@ export function generateSeedData(): SeedPayload {
       assigned_room_id: 30, // H203
       pin: null,
       guests: [
-        { guest_type: GuestType.PRIMARY, is_staying: true, full_name: 'Đỗ Quốc Toàn', date_of_birth: '1989-04-10', gender: 'male', phone: '0989012345', email: 'toan.do@gmail.com', doc_type: DocType.CCCD, doc_number: '001089001144', status: GuestSlotStatus.CONFIRMED, doc_deleted_at: new Date(now.getTime() - 86400000 * 3).toISOString() },
+        { guest_type: GuestType.PRIMARY, is_staying: true, full_name: 'Đỗ Quốc Toàn', date_of_birth: '1989-04-10', gender: 'male', phone: '0989012345', email: 'demo-contact-15@example.test', doc_type: DocType.CCCD, doc_number: '001089001144', status: GuestSlotStatus.CONFIRMED, doc_deleted_at: new Date(now.getTime() - 86400000 * 3).toISOString() },
       ],
       transactions: [{ type: TransactionType.PAYMENT, amount: 2900000, payment_method: 'payos_qr' }],
     },
@@ -1128,7 +1128,7 @@ export function generateSeedData(): SeedPayload {
       assigned_room_id: 7, // B301
       pin: null,
       guests: [
-        { guest_type: GuestType.PRIMARY, is_staying: true, full_name: 'Ngô Bảo Châu', date_of_birth: '1982-10-10', gender: 'male', phone: '0990123456', email: 'chau.ngo@gmail.com', doc_type: DocType.CCCD, doc_number: '001082003366', status: GuestSlotStatus.CONFIRMED, doc_deleted_at: new Date(now.getTime() - 86400000).toISOString() },
+        { guest_type: GuestType.PRIMARY, is_staying: true, full_name: 'Ngô Bảo Châu', date_of_birth: '1982-10-10', gender: 'male', phone: '0990123456', email: 'demo-contact-16@example.test', doc_type: DocType.CCCD, doc_number: '001082003366', status: GuestSlotStatus.CONFIRMED, doc_deleted_at: new Date(now.getTime() - 86400000).toISOString() },
       ],
       transactions: [{ type: TransactionType.PAYMENT, amount: 1450000, payment_method: 'payos_qr' }],
     },
@@ -1314,7 +1314,7 @@ export function generateSeedData(): SeedPayload {
       assigned_room_id: null, // Đã giải phóng phòng
       pin: null, // Đã thu hồi pin
       guests: [
-        { guest_type: GuestType.PRIMARY, is_staying: true, full_name: 'Hoàng Thu Trang', date_of_birth: '1993-09-09', gender: 'female', phone: '0945678901', email: 'trang.hoang@gmail.com', doc_type: DocType.CCCD, doc_number: '001093002233', status: GuestSlotStatus.CONFIRMED, doc_deleted_at: null },
+        { guest_type: GuestType.PRIMARY, is_staying: true, full_name: 'Hoàng Thu Trang', date_of_birth: '1993-09-09', gender: 'female', phone: '0945678901', email: 'demo-contact-11@example.test', doc_type: DocType.CCCD, doc_number: '001093002233', status: GuestSlotStatus.CONFIRMED, doc_deleted_at: null },
       ],
       transactions: [
         { type: TransactionType.PAYMENT, amount: 1450000, payment_method: 'payos_qr', note: 'Thanh toán ban đầu' },

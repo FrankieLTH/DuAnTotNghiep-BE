@@ -1,10 +1,42 @@
 import { Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { SearchCriteria, AvailableRoomType, computeStayWindow } from '@shared/recommendation';
+import { branchOpenForStay } from './branch-availability';
 
 @Injectable()
 export class AvailabilityService {
   constructor(private readonly dataSource: DataSource) {}
+
+  async getAvailableRoomVariants(criteria: SearchCriteria) {
+    const types = await this.getAvailableRoomTypes(criteria);
+    const roomIds = types.flatMap(type => type.roomIds || []);
+    if (!roomIds.length) return [];
+    const assignments: Array<{ room_id: number; id: number; name: string }> = await this.dataSource.query(
+      `SELECT m.room_id, f.id, f.name
+       FROM room_feature_map m JOIN room_features f ON f.id = m.feature_id AND f.is_active = 1
+       WHERE m.room_id IN (?) ORDER BY f.id`, [roomIds],
+    );
+    const byRoom = new Map<number, Array<{ id: number; name: string }>>();
+    for (const { room_id, id, name } of assignments) {
+      const features = byRoom.get(Number(room_id)) || [];
+      features.push({ id, name });
+      byRoom.set(Number(room_id), features);
+    }
+    return types.flatMap(type => {
+      const variants = new Map<string, { roomTypeId: number; apartmentId: number; apartmentName: string;
+        roomTypeName: string; features: string[]; availableCount: number; key: string }>();
+      for (const roomId of type.roomIds || []) {
+        const features = byRoom.get(roomId);
+        if (!features?.length) continue;
+        const key = `${type.apartmentId}-${type.roomTypeId}-${features.map(feature => feature.id).join('-')}`;
+        const previous = variants.get(key);
+        if (previous) previous.availableCount++;
+        else variants.set(key, { key, roomTypeId: type.roomTypeId, apartmentId: type.apartmentId,
+          apartmentName: type.apartmentName, roomTypeName: type.name, features: features.map(feature => feature.name), availableCount: 1 });
+      }
+      return [...variants.values()];
+    });
+  }
 
   /**
    * Tính toán danh sách loại phòng trống cho khung giờ & tiêu chí tìm kiếm
@@ -33,6 +65,10 @@ export class AvailabilityService {
         apt.name AS apartmentName,
         rt.name AS name,
         rt.max_occupancy AS maxOccupancy,
+        COALESCE(rt.child_capacity, 1) AS childCapacity,
+        COALESCE(rt.max_extra_beds, 1) AS maxExtraBeds,
+        CAST(COALESCE(rt.extra_bed_price, 200000) AS DECIMAL(12, 2)) AS extraBedPrice,
+        CAST(COALESCE(rt.child_surcharge, 150000) AS DECIMAL(12, 2)) AS childSurcharge,
         CAST(rt.base_price AS DECIMAL(12, 2)) AS basePrice,
         COALESCE(rt.area, 28) AS area,
         COALESCE(rt.bed_config, '1 giường đôi') AS bedConfig,
@@ -56,7 +92,7 @@ export class AvailabilityService {
             AND rb.from_at < ? 
             AND (rb.to_at IS NULL OR rb.to_at > ?)
         )
-      JOIN APARTMENT apt ON COALESCE(r.apartment_id, rt.apartment_id) = apt.id
+      JOIN apartments apt ON r.apartment_id = apt.id AND rt.apartment_id = apt.id
       LEFT JOIN (
         SELECT DISTINCT COALESCE(br.room_id, b.room_id) AS room_id
         FROM BOOKINGS b
@@ -71,12 +107,13 @@ export class AvailabilityService {
       ) occ_room ON occ_room.room_id = r.room_id
       WHERE rt.is_active = 1
         ${aptFilter}
+        AND ${branchOpenForStay('apt', '?', '?')}
       GROUP BY rt.id, COALESCE(r.apartment_id, rt.apartment_id), apt.name
       HAVING availableCount > 0
       ORDER BY basePrice ASC
     `;
 
-    const rows = await this.dataSource.query(sql, queryParams);
+    const rows = await this.dataSource.query(sql, [...queryParams, endAt, startAt]);
 
     return rows.map((r: any) => ({
       roomTypeId: Number(r.roomTypeId),

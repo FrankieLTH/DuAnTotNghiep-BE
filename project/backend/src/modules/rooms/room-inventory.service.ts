@@ -3,6 +3,7 @@ import { DataSource, EntityManager } from 'typeorm';
 import { Room, RoomType } from '../../entities/room.entity';
 import { Booking, BookingRoom } from '../../entities/booking.entity';
 import { EXTRA_BED_PRICE_PER_NIGHT } from '@shared/constants';
+import { branchOpenForStay } from './branch-availability';
 
 export interface AvailableRoomUnit {
   room: Room; type: RoomType; features: {id:number;name:string;extra_price_per_night:number}[]; featurePricePerNight:number;
@@ -12,8 +13,16 @@ export class RoomInventoryService {
   constructor(private db: DataSource) {}
   async available(typeIds:number[],start:Date,end:Date,manager:EntityManager=this.db.manager,excludeBookingId=0,apartmentId?:number):Promise<AvailableRoomUnit[]> {
     if(!typeIds.length)return [];
+    // Share the branch lock with admin schedule updates while a reservation is being written.
+    const openBranches: Array<{ id: number }> = await manager.query(
+      `SELECT a.id FROM apartments a WHERE a.id IN (SELECT apartment_id FROM room_types WHERE id IN (?))
+       AND ${branchOpenForStay('a', '?', '?')} ORDER BY a.id${manager.queryRunner?.isTransactionActive ? ' FOR SHARE' : ''}`,
+      [typeIds, end, start],
+    );
+    if (!openBranches.length) return [];
     let qb = manager.getRepository(Room).createQueryBuilder('r').leftJoinAndSelect('r.room_type','t').leftJoinAndSelect('t.parent','tp').leftJoinAndSelect('r.apartment','a')
       .where('r.room_type_id IN (:...types)',{types:typeIds}).andWhere('r.is_hidden=0 AND r.deleted_at IS NULL')
+      .andWhere('r.apartment_id IN (:...branchIds) AND t.apartment_id = r.apartment_id AND t.is_active = 1', { branchIds: openBranches.map(branch => branch.id) })
       .andWhere("r.status = 'available' AND r.housekeeping='clean'");
     if (apartmentId) {
       qb = qb.andWhere('r.apartment_id = :aptId', { aptId: apartmentId });

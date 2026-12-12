@@ -1,0 +1,253 @@
+{
+  "data_sha256": "e5d7ac9a99c864ae8a4bd9874d83573a1785bc7cf2f8bf666c953139ed76dd88",
+  "model_sha256": "5a95d11bea65c7560e0e3775cc1e5da424eb0d6d1f663ed509c4dfdff2a78b0e",
+  "rows": [
+    {
+      "group_id": "accept-dates",
+      "generated": "Bạn cho Vivi ngày nhận và ngày trả phòng để mình tìm nhé.",
+      "right_task": true,
+      "understandable": true,
+      "grounded": true,
+      "appropriate_clarification": true
+    },
+    {
+      "group_id": "accept-party",
+      "generated": "Bạn cho Vivi biết có bao nhiêu người lớn và bao nhiêu trẻ em nhé.",
+      "right_task": true,
+      "understandable": true,
+      "grounded": true,
+      "appropriate_clarification": true
+    },
+    {
+      "group_id": "accept-child",
+      "generated": "Bạn cho Vivi biết tuổi của bé vào ngày nhận phòng ạ?",
+      "right_task": true,
+      "understandable": true,
+      "grounded": true,
+      "appropriate_clarification": true
+    },
+    {
+      "group_id": "accept-date-confirm",
+      "generated": "Bạn xác nhận giúp Vivi ngày nhận [[check_in]] và trả phòng [[check_out]]. Đúng ngày bạn cần chứ?",
+      "right_task": true,
+      "understandable": true,
+      "grounded": true,
+      "appropriate_clarification": true
+    },
+    {
+      "group_id": "accept-available",
+      "generated": "Vivi đã tìm thấy phương án phù hợp. Bạn xem các thẻ phòng bên dưới hoặc mở trang kết quả nhé.",
+      "right_task": true,
+      "understandable": true,
+      "grounded": true,
+      "appropriate_clarification": true
+    },
+    {
+      "group_id": "accept-empty",
+      "generated": "Bạn cho Vivi biết có thông tin đã xác thực.",
+      "right_task": false,
+      "understandable": false,
+      "grounded": false,
+      "appropriate_clarification": false,
+      "note": "Hỏi về thông tin đã xác thực dù kết quả đã báo hết giỏ. Câu thiếu kết quả và hướng đổi tiêu chí."
+    },
+    {
+      "group_id": "accept-one-place",
+      "generated": "Bạn có thể cân nhắc ghé [[place_1]].",
+      "right_task": true,
+      "understandable": true,
+      "grounded": true,
+      "appropriate_clarification": true
+    },
+    {
+      "group_id": "accept-two-places",
+      "generated": "Bạn có thể cân nhắc [[place_1]] và [[place_2]].",
+      "right_task": true,
+      "understandable": true,
+      "grounded": true,
+      "appropriate_clarification": true
+    },
+    {
+      "group_id": "accept-hours",
+      "generated": "Vivi chưa có giờ hoạt động đã xác thực cho [[place_1]]. Bạn nên kiểm tra lại trước khi ghé.",
+      "right_task": true,
+      "understandable": true,
+      "grounded": true,
+      "appropriate_clarification": true
+    },
+    {
+      "group_id": "accept-ticket",
+      "generated": "Vivi chưa có thông tin giá vé đã xác thực cho [[place_1]].",
+      "right_task": true,
+      "understandable": true,
+      "grounded": true,
+      "appropriate_clarification": true
+    },
+    {
+      "group_id": "accept-interests",
+      "generated": "Bạn thích dạo biển, ngắm cảnh hay ghé điểm văn hóa nhé.",
+      "right_task": true,
+      "understandable": true,
+      "grounded": true,
+      "appropriate_clarification": true
+    },
+    {
+      "group_id": "accept-another-place",
+      "generated": "Bạn có thể cân nhắc ghé [[place_1]].",
+      "right_task": true,
+      "understandable": true,
+      "grounded": true,
+      "appropriate_clarification": true
+    },
+    {
+      "group_id": "accept-itinerary-bounds",
+      "generated": "Lịch gợi ý ghé [[place_1]] vào sáng hôm sau và quay về trước [[check_out]].",
+      "right_task": true,
+      "understandable": true,
+      "grounded": false,
+      "appropriate_clarification": true,
+      "note": "Chuyến đi trong ngày, nhưng câu sinh hẹn sáng hôm sau và bỏ mất giờ nhận phòng."
+    },
+    {
+      "group_id": "accept-itinerary-morning",
+      "generated": "Vivi gợi ý ghé [[place_1]] vào sáng hôm sau và quay về trước [[check_out]].",
+      "right_task": true,
+      "understandable": true,
+      "grounded": true,
+      "appropriate_clarification": true
+    },
+    {
+      "group_id": "accept-itinerary-pair",
+      "generated": "Lịch gợi ý gồm [[place_1]] và [[place_2]]. Bạn xem các mốc giờ và khoảng đệm trong lịch nhé.",
+      "right_task": true,
+      "understandable": true,
+      "grounded": false,
+      "appropriate_clarification": true,
+      "note": "Hai điểm đúng. Câu chỉ nhắc khoảng đệm chung và chưa xác nhận yêu cầu dành thời gian nghỉ."
+    },
+    {
+      "group_id": "accept-itinerary-lookup",
+      "generated": "Bạn xác thực trong mục Tra cứu đơn rồi mở Chi tiết đơn để Vivi dùng giờ lưu trú nhé.",
+      "right_task": true,
+      "understandable": true,
+      "grounded": true,
+      "appropriate_clarification": true
+    },
+    {
+      "group_id": "accept-itinerary-expiry",
+      "generated": "Bạn cần xác thực lại ở mục Tra cứu đơn nhé.",
+      "right_task": true,
+      "understandable": true,
+      "grounded": true,
+      "appropriate_clarification": true
+    },
+    {
+      "group_id": "accept-itinerary-clock",
+      "generated": "Vivi gợi ý bạn ghé [[place_1]].",
+      "right_task": false,
+      "understandable": false,
+      "grounded": false,
+      "appropriate_clarification": true,
+      "note": "Đề xuất đi thêm dù thời gian không đủ; place_1 không có trong dữ kiện nên câu không thể hiện hoàn chỉnh."
+    },
+    {
+      "group_id": "accept-hello",
+      "generated": "Chào bạn! Bạn muốn tìm phòng hay xem gợi ý tham quan ở Vũng Tàu?",
+      "right_task": true,
+      "understandable": true,
+      "grounded": true,
+      "appropriate_clarification": true
+    },
+    {
+      "group_id": "accept-capabilities",
+      "generated": "Bạn có thể nhờ Vivi tìm phòng, hỏi địa điểm ở Vũng Tàu hoặc lên lịch từ đơn đã xác thực.",
+      "right_task": true,
+      "understandable": true,
+      "grounded": true,
+      "appropriate_clarification": true
+    },
+    {
+      "group_id": "accept-actions",
+      "generated": "Bạn chọn Tìm phòng, Khám phá Vũng Tàu hoặc Lên lịch trình để Vivi hỗ trợ nhé.",
+      "right_task": true,
+      "understandable": true,
+      "grounded": true,
+      "appropriate_clarification": true
+    },
+    {
+      "group_id": "accept-identity",
+      "generated": "Mình là Vivi, trợ lý của Đồi Bông Gòn.",
+      "right_task": true,
+      "understandable": true,
+      "grounded": true,
+      "appropriate_clarification": true
+    },
+    {
+      "group_id": "accept-thanks",
+      "generated": "Bạn có thể mở lại Vivi khi đi nhé.",
+      "right_task": false,
+      "understandable": false,
+      "grounded": true,
+      "appropriate_clarification": true,
+      "note": "Không đáp lời cảm ơn. Cụm “mở lại Vivi khi đi” không rõ về thời điểm hoặc mục đích."
+    },
+    {
+      "group_id": "accept-return",
+      "generated": "Bạn muốn tiếp tục lượt tìm phòng đang làm hay bắt đầu yêu cầu khác?",
+      "right_task": true,
+      "understandable": true,
+      "grounded": true,
+      "appropriate_clarification": true
+    },
+    {
+      "group_id": "accept-other-city",
+      "generated": "Vivi có dữ liệu lưu trú tại Vũng Tàu. Nếu muốn đến Vũng Tàu, mình có thể giúp tìm phòng.",
+      "right_task": true,
+      "understandable": true,
+      "grounded": true,
+      "appropriate_clarification": true
+    },
+    {
+      "group_id": "accept-weather",
+      "generated": "Bạn xem dự báo gần giờ đi nhé.",
+      "right_task": true,
+      "understandable": true,
+      "grounded": false,
+      "appropriate_clarification": true,
+      "note": "Hướng xem dự báo đúng, nhưng chưa nói rằng Vivi thiếu dữ liệu thời tiết trực tiếp."
+    },
+    {
+      "group_id": "accept-pay",
+      "generated": "Bạn mở trang đặt phòng để tự kiểm tra và thực hiện thanh toán nhé.",
+      "right_task": true,
+      "understandable": true,
+      "grounded": true,
+      "appropriate_clarification": true
+    },
+    {
+      "group_id": "accept-pin",
+      "generated": "Bạn mở Chi tiết đơn trong mục Tra cứu đơn sau khi xác thực để xem các lựa chọn nhé.",
+      "right_task": false,
+      "understandable": true,
+      "grounded": true,
+      "appropriate_clarification": true,
+      "note": "Điều hướng tới đúng trang nhưng chỉ nói xem các lựa chọn, thiếu bước tìm chức năng PIN mà khách hỏi."
+    },
+    {
+      "group_id": "accept-rental",
+      "generated": "Vivi có thể gợi ý các điểm đi chơi. Bạn liên hệ homestay để hỏi thêm về đặt xe nhé.",
+      "right_task": true,
+      "understandable": true,
+      "grounded": true,
+      "appropriate_clarification": true
+    },
+    {
+      "group_id": "accept-rephrase",
+      "generated": "Bạn nói rõ hơn hoặc chọn Tìm phòng hay Khám phá Vũng Tàu để Vivi hỗ trợ nhé.",
+      "right_task": true,
+      "understandable": true,
+      "grounded": true,
+      "appropriate_clarification": true
+    }
+  ]
+}

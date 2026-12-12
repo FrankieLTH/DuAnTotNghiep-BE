@@ -66,7 +66,7 @@ Kỳ vọng: tất cả `PASS`, exit code 0.
 - Thêm `PAYOS_DEMO_MODE/AMOUNT` vào `.env` server.
 - Chạy lại `test:review` trên server sau deploy.
 
-- PIN email: admin issue/resend sends real email after payment + verification passed. Tested to quanpipi1999+pin-test@gmail.com (B102). Vouchers seeded 3 (WELCOME10/WEEKEND15/EARLY20). Admin staff create/update/reset/block tested with `npm run test:admin`.
+- PIN email: admin issue/resend sends real email after payment + verification passed. Tested to demo-contact-01@example.test (B102). Vouchers seeded 3 (WELCOME10/WEEKEND15/EARLY20). Admin staff create/update/reset/block tested with `npm run test:admin`.
 
 - Chạy `database/update_vung_tau_locations.sql` trên DB server (đổi tên chi nhánh + staff Vũng Tàu; email manager giữ nguyên làm login ID).
 

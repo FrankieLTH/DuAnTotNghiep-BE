@@ -7,7 +7,12 @@ import { CustomerBookingDetail } from '../components/CustomerBookingDetail';
 import { AccountRegistrationPrompt } from '../components/AccountRegistrationPrompt';
 import './customer-account.css';
 
-export function BookingDetailPage({ id, scope, onBack, onBookRoom, onAccountCreated }: { id: number; scope: CustomerScope; onBack: () => void; onBookRoom: () => void; onAccountCreated?: () => void }) {
+export function BookingDetailPage({ id, scope, onBack, onBookRoom, onAccountCreated, onPlanTrip }: {
+  id: number; scope: CustomerScope; onBack: () => void; onBookRoom: () => void;
+  onAccountCreated?: () => void;
+  // [VIVI-LOCKED] Prop nối tới AI Vivi (docs/VIVI-PLAN.md)
+  onPlanTrip?: (id: number, scope: CustomerScope) => void;
+}) {
   const [booking, setBooking] = useState<CustomerBooking | null>(null);
   const [draft, setDraft] = useState<BookingDraft | null>(null);
   const [loading, setLoading] = useState(true);
@@ -121,7 +126,16 @@ export function BookingDetailPage({ id, scope, onBack, onBookRoom, onAccountCrea
         </div>
       </section>}
     </div></div>
-    {!loading && draft ? <><CheckoutPage bookingData={draft} onDraftChange={setDraft} onGoBack={onBack} onCompleteBooking={onBack} />{booking && <div className="customer-account"><div className="ca-container"><CustomerBookingDetail booking={booking} scope={scope} canManage={true} onClose={onBack} requestsOnly /></div></div>}</> : !loading && booking && <div className="customer-account"><div className="ca-container"><CustomerBookingDetail booking={booking} scope={scope} canManage={true} onClose={onBack} onContinue={booking.can_resume ? resume : undefined} resuming={resuming} onBookRoom={onBookRoom} /></div></div>}
+    {!loading && draft ? <><CheckoutPage bookingData={draft} onDraftChange={setDraft} onGoBack={onBack} onCompleteBooking={onBack} />{booking && <div className="customer-account"><div className="ca-container"><CustomerBookingDetail booking={booking} scope={scope} canManage={true} onClose={onBack} requestsOnly /></div></div>}</> : !loading && booking && (
+      <div className="customer-account">
+        <div className="ca-container">
+          <CustomerBookingDetail booking={booking} scope={scope} canManage={true} onClose={onBack}
+            onContinue={booking.can_resume ? resume : undefined} resuming={resuming} onBookRoom={onBookRoom}
+            // [VIVI-LOCKED] Prop nối tới AI Vivi (docs/VIVI-PLAN.md)
+            onPlanTrip={onPlanTrip ? () => onPlanTrip(booking.id, activeScope) : undefined} />
+        </div>
+      </div>
+    )}
     <AccountRegistrationPrompt open={showAccountPrompt} busy={activatingAccount} error={accountActivationError} email={promptEmail} onClose={closeAccountPrompt} onConfirm={confirmAccount} />
   </main>;
 }

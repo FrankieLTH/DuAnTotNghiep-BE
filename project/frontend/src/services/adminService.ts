@@ -9,6 +9,8 @@ import {
   buildBatchPlan,
   suggestFloor,
   normalizeRoomNumber,
+  calculateAgeAtCheckIn,
+  validateGuestDocumentsUnique,
 } from '@shared/index';
 
 export type { DateView, DateSub };
@@ -176,6 +178,16 @@ const getHeaders = (role: StaffRole, actor?: string) => {
   };
 };
 
+function saveRoomTypeRequest(url: string, method: 'POST' | 'PUT', payload: Record<string, unknown>, role: StaffRole, files: File[]) {
+  const config = getHeaders(role);
+  if (!files.length) return api.request({ url, method, data: payload, ...config });
+  const form = new FormData();
+  form.append('payload', JSON.stringify(payload));
+  files.forEach(file => form.append('images', file));
+  return api.request({ url, method, data: form, timeout: 90_000,
+    headers: { ...config.headers, 'Content-Type': 'multipart/form-data' } });
+}
+
 // ============================================================
 // VALIDATION HELPERS (SĐT & EMAIL / GMAIL)
 // ============================================================
@@ -193,18 +205,30 @@ export const isValidEmail = (email: string): boolean => {
 // ============================================================
 // TYPES FOR NEW ENDPOINTS
 // ============================================================
-export interface BranchItem {
-  id: number;
+export type BranchOperation = 'active' | 'maintenance' | 'temporarily_closed';
+
+export interface BranchDetails {
   name: string;
   address: string;
   hotline: string;
-  status: 'active' | 'hidden';
+}
+
+export interface BranchSchedule {
+  operation: BranchOperation;
+  closure_start: string | null;
+  closure_end: string | null;
+}
+
+export interface BranchItem extends BranchDetails, Partial<BranchSchedule> {
+  id: number;
+  status: string;
   created_at: string;
   updated_at: string;
   total_rooms: number;
   available_rooms: number;
   maintenance_rooms: number;
   hidden_rooms: number;
+  total_room_types?: number;
   active_future_bookings?: number;
 }
 
@@ -215,6 +239,10 @@ export interface RoomTypeItem {
   apartment_name: string;
   base_price: number;
   max_occupancy: number;
+  child_capacity?: number;
+  max_extra_beds?: number;
+  extra_bed_price?: number;
+  child_surcharge?: number;
   description?: string;
   bed_config?: string;
   area?: number;
@@ -222,7 +250,7 @@ export interface RoomTypeItem {
   created_at: string;
   total_rooms: number;
   active_rooms: number;
-  images?: Array<{ id: number; image_url: string; sort_order: number }>;
+  images?: Array<string | { id: number; image_url: string; sort_order: number }>;
   amenities?: Array<{ id: number; name: string }>;
 }
 
@@ -978,6 +1006,7 @@ export const adminApi = {
       new_room_id?: number | null;
       new_room_number?: string | null;
       new_base_price?: number;
+      rooms?: Array<{ booking_room_id?: number; room_type_id: number; room_id?: number | null }>;
       new_check_in?: string;
       new_check_out?: string;
       added_services: Array<{ service_id: string; service_name: string; unit: string; price: number; quantity: number; amount: number }>;
@@ -990,96 +1019,8 @@ export const adminApi = {
     },
     role: StaffRole,
   ) => {
-    try {
-      const res = await api.put(`/admin/bookings/${bookingId}/edit-details`, payload, getHeaders(role));
-      return res.data;
-    } catch (error: any) {
-      if (error?.response) {
-        const message = error.response.data?.message;
-        throw new Error(Array.isArray(message) ? message.join(', ') : message || 'Không thể cập nhật đơn đặt phòng.');
-      }
-      const bookings = getSimBookings();
-      const idx = bookings.findIndex(b => b.id === bookingId);
-      if (idx === -1) {
-        throw new Error('Không tìm thấy đơn đặt phòng');
-      }
-      const b = bookings[idx];
-      const oldCheckIn = b.booked_start_time;
-      const oldCheckOut = b.booked_end_time;
-      const oldRoomNumber = b.rooms?.[0]?.room_number;
-      const oldRoomType = b.rooms?.[0]?.room_type_name;
-
-      if (payload.new_check_in) {
-        b.booked_start_time = payload.new_check_in.includes('T') || payload.new_check_in.includes(' ')
-          ? payload.new_check_in
-          : `${payload.new_check_in} 14:00:00`;
-      }
-      if (payload.new_check_out) {
-        b.booked_end_time = payload.new_check_out.includes('T') || payload.new_check_out.includes(' ')
-          ? payload.new_check_out
-          : `${payload.new_check_out} 12:00:00`;
-      }
-      if (payload.new_branch_id) {
-        b.apartment_id = payload.new_branch_id;
-      }
-      if (payload.new_branch_name) {
-        b.apartment_name = payload.new_branch_name;
-      }
-      if (b.rooms && b.rooms.length > 0) {
-        if (payload.new_room_type_id) b.rooms[0].room_types_id = payload.new_room_type_id;
-        if (payload.new_room_type_name) b.rooms[0].room_type_name = payload.new_room_type_name;
-        if (payload.new_room_id !== undefined) b.rooms[0].room_id = payload.new_room_id;
-        if (payload.new_room_number !== undefined) b.rooms[0].room_number = payload.new_room_number;
-        if (payload.new_base_price !== undefined) b.rooms[0].base_price = payload.new_base_price;
-      }
-
-      b.total_amount = Math.max(0, b.total_amount + payload.final_charged_amount);
-      if (payload.fee_option === 'pay_now' && payload.final_charged_amount > 0) {
-        b.paid_amount = (b.paid_amount || 0) + payload.final_charged_amount;
-      }
-
-      const serviceNotes = payload.added_services.map(s => `${s.service_name} (x${s.quantity} ${s.unit})`).join(', ');
-      const descParts = [];
-      if (payload.new_check_in && payload.new_check_in.slice(0, 10) !== oldCheckIn.slice(0, 10)) {
-        descParts.push(`Đổi Check-in từ ${oldCheckIn.slice(0, 10)} sang ${b.booked_start_time.slice(0, 10)}`);
-      }
-      if (payload.new_check_out && payload.new_check_out.slice(0, 10) !== oldCheckOut.slice(0, 10)) {
-        descParts.push(`Đổi Check-out từ ${oldCheckOut.slice(0, 10)} sang ${b.booked_end_time.slice(0, 10)}`);
-      }
-      if (payload.new_branch_name && payload.new_branch_name !== b.apartment_name) {
-        descParts.push(`Đổi sang ${payload.new_branch_name}`);
-      }
-      if (payload.new_room_type_name && payload.new_room_type_name !== oldRoomType) {
-        descParts.push(`Đổi loại phòng từ "${oldRoomType}" sang "${payload.new_room_type_name}"`);
-      }
-      if (payload.new_room_number && payload.new_room_number !== oldRoomNumber) {
-        descParts.push(`Đổi phòng từ ${oldRoomNumber || 'chưa gán'} sang ${payload.new_room_number}`);
-      }
-      if (serviceNotes) {
-        descParts.push(`Dịch vụ: ${serviceNotes}`);
-      }
-      descParts.push(payload.is_free ? 'Ưu đãi: Miễn phí (0đ)' : `Phụ thu: +${payload.final_charged_amount.toLocaleString('vi-VN')}đ`);
-      descParts.push(`Lý do: ${payload.reason}`);
-
-      const extraDesc = descParts.join(' | ');
-      b.note = b.note ? `${b.note}\n[Chỉnh sửa đơn]: ${extraDesc}` : `[Chỉnh sửa đơn]: ${extraDesc}`;
-
-      saveSimBookings(bookings);
-      logSimAction(
-        role,
-        'Chỉnh sửa đơn đặt phòng',
-        'UPDATE_STATUS',
-        'booking',
-        b.id,
-        `Chỉnh sửa đơn ${b.booking_code}: ${extraDesc}`,
-      );
-
-      return {
-        success: true,
-        message: `Đã cập nhật chỉnh sửa đơn ${b.booking_code} thành công!`,
-        booking: b,
-      };
-    }
+    const res = await api.put(`/admin/bookings/${bookingId}/edit-details`, payload, getHeaders(role));
+    return res.data;
   },
 
   // ============================================================
@@ -1161,186 +1102,48 @@ export const adminApi = {
   // CHI NHÁNH (BRANCHES)
   // ============================================================
   getBranches: async (role: StaffRole) => {
-    try {
-      const res = await api.get('/admin/branches', getHeaders(role));
-      if (Array.isArray(res.data)) {
-        saveSimBranches(res.data);
-        return res.data as BranchItem[];
-      }
-    } catch {}
-    return getSimBranches();
+    const { data } = await api.get<BranchItem[]>('/admin/branches', getHeaders(role));
+    if (!Array.isArray(data)) throw new Error('Danh sách chi nhánh không hợp lệ.');
+    return data;
   },
 
-  getBranchById: async (id: number, role: StaffRole) => {
-    try {
-      const res = await api.get(`/admin/branches/${id}`, getHeaders(role));
-      return res.data as BranchItem;
-    } catch {
-      return getSimBranches().find(b => b.id === id) || getSimBranches()[0];
-    }
+  createBranch: async (data: BranchDetails, role: StaffRole) => {
+    const result = await api.post('/admin/branches', data, getHeaders(role));
+    return result.data;
   },
 
-  createBranch: async (data: { name: string; address: string; hotline: string; status?: string }, role: StaffRole) => {
-    try {
-      const res = await api.post('/admin/branches', data, getHeaders(role));
-      return res.data;
-    } catch {
-      const list = getSimBranches();
-      const newId = list.length > 0 ? Math.max(...list.map(b => b.id)) + 1 : 1;
-      const newBranch: BranchItem = {
-        id: newId,
-        name: data.name,
-        address: data.address,
-        hotline: data.hotline,
-        status: (data.status as any) || 'active',
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-        total_rooms: 0,
-        available_rooms: 0,
-        maintenance_rooms: 0,
-        hidden_rooms: 0,
-        active_future_bookings: 0,
-      };
-      list.unshift(newBranch);
-      saveSimBranches(list);
-      return { success: true, id: newId, message: 'Thêm chi nhánh mới thành công!' };
-    }
-  },
-
-  updateBranch: async (id: number, data: Partial<{ name: string; address: string; hotline: string; status: 'active' | 'hidden' }>, role: StaffRole) => {
-    try {
-      const res = await api.put(`/admin/branches/${id}`, data, getHeaders(role));
-      return res.data;
-    } catch {
-      const list = getSimBranches();
-      const idx = list.findIndex(b => b.id === id);
-      if (idx !== -1) {
-        list[idx] = { ...list[idx], ...data, updated_at: new Date().toISOString() };
-        saveSimBranches(list);
-      }
-      return { success: true, message: 'Cập nhật thông tin chi nhánh thành công!' };
-    }
-  },
-
-  hideBranch: async (id: number, role: StaffRole) => {
-    try {
-      const res = await api.post(`/admin/branches/${id}/hide`, {}, getHeaders(role));
-      return res.data;
-    } catch {
-      const list = getSimBranches();
-      const idx = list.findIndex(b => b.id === id);
-      if (idx !== -1) {
-        list[idx].status = 'hidden';
-        list[idx].updated_at = new Date().toISOString();
-        saveSimBranches(list);
-      }
-      return { success: true, message: 'Đã tạm ẩn chi nhánh!' };
-    }
-  },
-
-  activateBranch: async (id: number, role: StaffRole) => {
-    try {
-      const res = await api.post(`/admin/branches/${id}/activate`, {}, getHeaders(role));
-      return res.data;
-    } catch {
-      const list = getSimBranches();
-      const idx = list.findIndex(b => b.id === id);
-      if (idx !== -1) {
-        list[idx].status = 'active';
-        list[idx].updated_at = new Date().toISOString();
-        saveSimBranches(list);
-      }
-      return { success: true, message: 'Đã kích hoạt lại chi nhánh!' };
-    }
+  updateBranch: async (id: number, data: Partial<BranchDetails & BranchSchedule>, role: StaffRole) => {
+    const result = await api.put(`/admin/branches/${id}`, data, getHeaders(role));
+    return result.data;
   },
 
   // ============================================================
   // LOẠI PHÒNG (ROOM TYPES)
   // ============================================================
   getAdminRoomTypes: async (role: StaffRole, apartmentId?: number) => {
-    try {
-      const params = apartmentId ? `?apartment_id=${apartmentId}` : '';
-      const res = await api.get(`/admin/room-types${params}`, getHeaders(role));
-      if (Array.isArray(res.data)) {
-        return res.data as RoomTypeItem[];
-      }
-    } catch {}
-    const list = getSimRoomTypes();
-    if (apartmentId) {
-      return list.filter(r => r.apartment_id === Number(apartmentId));
-    }
-    return list;
+    const params = apartmentId ? { apartment_id: apartmentId } : undefined;
+    const res = await api.get('/admin/room-types', { ...getHeaders(role), params });
+    return res.data as RoomTypeItem[];
   },
 
   getRoomTypeById: async (id: number, role: StaffRole) => {
-    try {
-      const res = await api.get(`/admin/room-types/${id}`, getHeaders(role));
-      return res.data as RoomTypeItem;
-    } catch {
-      return getSimRoomTypes().find(r => r.id === id) || getSimRoomTypes()[0];
-    }
+    const res = await api.get(`/admin/room-types/${id}`, getHeaders(role));
+    return res.data as RoomTypeItem;
   },
 
-  createRoomType: async (data: any, role: StaffRole) => {
-    try {
-      const res = await api.post('/admin/room-types', data, getHeaders(role));
-      return res.data;
-    } catch {
-      const list = getSimRoomTypes();
-      const newId = list.length > 0 ? Math.max(...list.map(r => r.id)) + 1 : 1;
-      const branches = getSimBranches();
-      const apt = branches.find(b => b.id === Number(data.apartment_id));
-      const newRt: RoomTypeItem = {
-        id: newId,
-        name: data.name,
-        apartment_id: Number(data.apartment_id),
-        apartment_name: apt?.name || `Chi nhánh #${data.apartment_id}`,
-        base_price: Number(data.base_price || 0),
-        max_occupancy: Number(data.max_occupancy || 2),
-        description: data.description || '',
-        bed_config: data.bed_config || '1 giường đôi',
-        area: Number(data.area || 30),
-        is_active: data.is_active !== undefined ? Boolean(data.is_active) : true,
-        created_at: new Date().toISOString(),
-        total_rooms: 0,
-        active_rooms: 0,
-        images: [],
-        amenities: [],
-      };
-      list.unshift(newRt);
-      saveSimRoomTypes(list);
-      return { success: true, id: newId, message: 'Thêm loại phòng thành công!' };
-    }
+  createRoomType: async (data: Record<string, unknown>, role: StaffRole, files: File[] = []) => {
+    const res = await saveRoomTypeRequest('/admin/room-types', 'POST', data, role, files);
+    return res.data;
   },
 
-  updateRoomType: async (id: number, data: any, role: StaffRole) => {
-    try {
-      const res = await api.put(`/admin/room-types/${id}`, data, getHeaders(role));
-      return res.data;
-    } catch {
-      const list = getSimRoomTypes();
-      const idx = list.findIndex(r => r.id === id);
-      if (idx !== -1) {
-        list[idx] = { ...list[idx], ...data };
-        saveSimRoomTypes(list);
-      }
-      return { success: true, message: 'Cập nhật loại phòng thành công!' };
-    }
+  updateRoomType: async (id: number, data: Record<string, unknown>, role: StaffRole, files: File[] = []) => {
+    const res = await saveRoomTypeRequest(`/admin/room-types/${id}`, 'PUT', data, role, files);
+    return res.data;
   },
 
   hideRoomType: async (id: number, role: StaffRole) => {
-    try {
-      const res = await api.post(`/admin/room-types/${id}/hide`, {}, getHeaders(role));
-      return res.data;
-    } catch {
-      const list = getSimRoomTypes();
-      const idx = list.findIndex(r => r.id === id);
-      if (idx !== -1) {
-        list[idx].is_active = false;
-        saveSimRoomTypes(list);
-      }
-      return { success: true, message: 'Đã ẩn loại phòng!' };
-    }
+    const res = await api.post(`/admin/room-types/${id}/hide`, {}, getHeaders(role));
+    return res.data;
   },
 
   // ============================================================
@@ -2064,69 +1867,29 @@ export const adminApi = {
     from?: string;
     to?: string;
   }, role: StaffRole) => {
-    try {
-      const queryParams = new URLSearchParams();
-      if (params.tab) queryParams.set('tab', params.tab);
-      if (params.sub_status) queryParams.set('sub_status', params.sub_status);
-      if (params.apartment_id) queryParams.set('apartment_id', String(params.apartment_id));
-      if (params.booking_type) queryParams.set('booking_type', params.booking_type);
-      if (params.check_in_from) queryParams.set('check_in_from', params.check_in_from);
-      if (params.check_in_to) queryParams.set('check_in_to', params.check_in_to);
-      if (params.room_type_id) queryParams.set('room_type_id', String(params.room_type_id));
-      if (params.source) queryParams.set('source', params.source);
-      if (params.is_waiting_info) queryParams.set('is_waiting_info', 'true');
-      if (params.search) queryParams.set('search', params.search);
-      if (params.page) queryParams.set('page', String(params.page));
-      if (params.limit) queryParams.set('limit', String(params.limit));
-      if (params.dateView) queryParams.set('dateView', params.dateView);
-      if (params.dateSub) queryParams.set('dateSub', params.dateSub);
-      if (params.from) queryParams.set('from', params.from);
-      if (params.to) queryParams.set('to', params.to);
+    const queryParams = new URLSearchParams();
+    if (params.tab) queryParams.set('tab', params.tab);
+    if (params.sub_status) queryParams.set('sub_status', params.sub_status);
+    if (params.apartment_id) queryParams.set('apartment_id', String(params.apartment_id));
+    if (params.booking_type) queryParams.set('booking_type', params.booking_type);
+    if (params.check_in_from) queryParams.set('check_in_from', params.check_in_from);
+    if (params.check_in_to) queryParams.set('check_in_to', params.check_in_to);
+    if (params.room_type_id) queryParams.set('room_type_id', String(params.room_type_id));
+    if (params.source) queryParams.set('source', params.source);
+    if (params.is_waiting_info) queryParams.set('is_waiting_info', 'true');
+    if (params.search) queryParams.set('search', params.search);
+    if (params.page) queryParams.set('page', String(params.page));
+    if (params.limit) queryParams.set('limit', String(params.limit));
+    if (params.dateView) queryParams.set('dateView', params.dateView);
+    if (params.dateSub) queryParams.set('dateSub', params.dateSub);
+    if (params.from) queryParams.set('from', params.from);
+    if (params.to) queryParams.set('to', params.to);
 
-      const res = await api.get(`/admin/bookings?${queryParams.toString()}`, getHeaders(role));
-      if (res.data) return res.data;
-    } catch (error: any) {
-      if (error?.response) {
-        const message = error.response.data?.message;
-        throw new Error(Array.isArray(message) ? message.join(', ') : message || 'Không tải được danh sách đơn đặt phòng.');
-      }
-    }
-
-    // Simulator Store fallback
-    let list = getSimBookings();
-    if (params.apartment_id && params.apartment_id > 0) {
-      list = list.filter(b => b.apartment_id === params.apartment_id);
-    }
-    const tab = params.tab || 'all';
-    if (tab === 'pending_payment') list = list.filter(b => b.booking_status === 'pending_payment');
-    else if (tab === 'confirmed') list = list.filter(b => b.booking_status === 'confirmed');
-    else if (tab === 'checked_in') list = list.filter(b => b.booking_status === 'checked_in');
-    else if (tab === 'checked_out') list = list.filter(b => b.booking_status === 'checked_out');
-    else if (tab === 'cancelled') list = list.filter(b => b.booking_status === 'cancelled');
-    else list = list.filter(b => b.booking_status !== 'draft');
-
-    if (params.search) {
-      const s = params.search.trim().toLowerCase();
-      list = list.filter(b =>
-        b.booking_code.toLowerCase().includes(s) ||
-        (b.customer_name || '').toLowerCase().includes(s) ||
-        (b.customer_email || '').toLowerCase().includes(s) ||
-        (b.customer_phone || '').includes(s)
-      );
-    }
-    if (params.booking_type && params.booking_type !== 'all') {
-      list = list.filter(b => b.booking_type === params.booking_type);
-    }
-    // Lọc theo ngày (Hôm nay / Sắp tới)
-    if (params.dateView && params.dateView !== 'all') {
-      list = list.filter(b => matchesDateFilter(b as any, params.dateView as any, params.dateSub as any, { from: params.from, to: params.to }));
-      // B2: Sắp xếp theo start_at / booked_start_time tăng dần khi filter ngày active
-      list.sort((a, b) => new Date(a.booked_start_time).getTime() - new Date(b.booked_start_time).getTime());
-    }
-    return list as any;
+    const res = await api.get(`/admin/bookings?${queryParams.toString()}`, getHeaders(role));
+    return res.data;
   },
 
-  getDateCounts: async (apartmentId?: number, role: StaffRole = 'admin'): Promise<{ today: number; upcoming: number }> => {
+  getDateCounts: async (apartmentId?: number, role: StaffRole = 'admin'): Promise<{ today: number; checkin_today?: number; checkout_today?: number; upcoming: number }> => {
     try {
       const q = apartmentId ? `?apartment_id=${apartmentId}` : '';
       const res = await api.get(`/admin/bookings/date-counts${q}`, getHeaders(role));
@@ -2141,19 +1904,8 @@ export const adminApi = {
   },
 
   getBookingDetail: async (id: number, role: StaffRole) => {
-    try {
-      const res = await api.get(`/admin/bookings/${id}`, getHeaders(role));
-      return res.data;
-    } catch (error: any) {
-      if (error?.response) {
-        const message = error.response.data?.message;
-        throw new Error(Array.isArray(message) ? message.join(', ') : message || 'Không tải được chi tiết đơn.');
-      }
-      // Chỉ dùng dữ liệu giả lập khi mất kết nối; tuyệt đối không trả list[0]
-      // vì sẽ khiến đơn cũ hiển thị nhầm thông tin của đơn khác.
-      const list = getSimBookings();
-      return list.find(b => b.id === id) || null;
-    }
+    const res = await api.get(`/admin/bookings/${id}`, getHeaders(role));
+    return res.data;
   },
 
   calculateQuote: async (body: {
@@ -2195,129 +1947,30 @@ export const adminApi = {
     }
   },
 
+  previewBookingVoucher: async (code: string, orderValue: number, role: StaffRole) => {
+    const res = await api.post(
+      '/admin/bookings/voucher-preview',
+      { code, order_value: orderValue },
+      getHeaders(role),
+    );
+    return res.data as {
+      voucher_id: number;
+      code: string;
+      title: string;
+      discount_amount: number;
+      final_price: number;
+      order_value: number;
+    };
+  },
+
   manualHoldBooking: async (body: any, role: StaffRole) => {
-    try {
-      const res = await api.post('/admin/bookings/manual-hold', body, getHeaders(role));
-      return res.data;
-    } catch (error: any) {
-      // Backend trả lỗi nghiệp vụ (400/409/500): báo lỗi thật, KHÔNG giả lập
-      // thành công để tránh tạo đơn "ma" trong simulator.
-      if (error?.response) {
-        const message = error.response.data?.message;
-        throw new Error(Array.isArray(message) ? message.join(', ') : message || 'Không thể tạo đơn tại quầy.');
-      }
-      // Tạo booking mới trong Simulator Store (chỉ khi mất kết nối backend)
-      const list = getSimBookings();
-      const newId = list.length > 0 ? Math.max(...list.map(b => b.id)) + 1 : 701;
-      const code = genBookingCode();
-      const type = (body.booking_type || 'extended') as 'overnight' | 'daily' | 'extended';
-      const cfg = getStayTimes(type);
-      const multiplier = getPriceMultiplier(type);
-      const rts = getSimRoomTypes();
-      const rt = rts.find(r => r.id === Number(body.room_type_id)) || rts[0];
-      const numRooms = body.num_rooms || 1;
-      const checkInDate = body.check_in || new Date().toISOString().slice(0, 10);
-      const checkOutDate = body.check_out || new Date(Date.now() + 86400000).toISOString().slice(0, 10);
-      const nights = Math.max(1, Math.ceil((new Date(checkOutDate).getTime() - new Date(checkInDate).getTime()) / 86400000));
-      const totalAmount = Math.round((rt?.base_price || 850000) * multiplier * numRooms * nights);
-
-      // Kiểm tra giờ check-in đã đến chưa
-      const checkInHasArrived = isCheckInTimeReached(`${checkInDate}T00:00:00`, cfg.checkIn);
-      const bookingStatus = checkInHasArrived ? 'checked_in' : 'confirmed';
-
-      const newBooking: SimBookingItem = {
-        id: newId,
-        booking_code: code,
-        booking_type: type,
-        booking_status: bookingStatus as any,
-        booked_start_time: `${checkInDate} ${cfg.checkIn}:00`,
-        booked_end_time: `${checkOutDate} ${cfg.checkOut}:00`,
-        check_in_actual: checkInHasArrived ? new Date().toISOString() : undefined,
-        adults: body.adults || 1,
-        children: body.children || 0,
-        source: 'admin',
-        total_amount: totalAmount,
-        paid_amount: body.paid_amount || 0,
-        customer_name: body.guest_name || '',
-        customer_email: body.guest_email || '',
-        customer_phone: body.guest_phone || '',
-        customer_cccd: body.guest_cccd || '',
-        verification_status: 'pending',
-        created_at: new Date().toISOString(),
-        rooms: Array.from({ length: numRooms }, (_, i) => ({
-          booking_room_id: newId * 10 + i,
-          room_types_id: rt?.id || 1,
-          room_id: body.room_ids?.[i] || null,
-          room_type_name: rt?.name || 'Loại phòng',
-          room_number: null,
-          base_price: rt?.base_price || 850000,
-        })),
-        guests: body.guest_name ? [{
-          id: newId * 10,
-          name: body.guest_name,
-          guest_type: 'adult',
-          is_booker: true,
-          is_staying: true,
-          doc_type: 'cccd',
-          doc_number: body.guest_cccd || '',
-          doc_number_masked: body.guest_cccd ? `${body.guest_cccd.slice(0, 4)}****${body.guest_cccd.slice(-3)}` : '',
-          status: 'confirmed',
-        }] : [],
-        transactions: [],
-      };
-      list.unshift(newBooking);
-      saveSimBookings(list);
-      return { success: true, id: newId, booking_code: code, booking_status: bookingStatus, total_amount: totalAmount };
-    }
+    const res = await api.post('/admin/bookings/manual-hold', body, getHeaders(role));
+    return res.data;
   },
 
   recordCounterPayment: async (id: number, body: { amount: number; payment_method: string; note?: string; room_ids?: number[] }, role: StaffRole) => {
-    try {
-      const res = await api.post(`/admin/bookings/${id}/record-payment`, body, getHeaders(role));
-      return res.data;
-    } catch (error: any) {
-      if (error?.response) {
-        const message = error.response.data?.message;
-        throw new Error(Array.isArray(message) ? message.join(', ') : message || 'Không thể ghi nhận thanh toán.');
-      }
-      const list = getSimBookings();
-      const idx = list.findIndex(b => b.id === id);
-      if (idx !== -1) {
-        const booking = list[idx];
-        const type = booking.booking_type;
-        const cfg = getStayTimes(type);
-        const checkInDate = booking.booked_start_time.slice(0, 10);
-        const checkInHasArrived = isCheckInTimeReached(`${checkInDate}T00:00:00`, cfg.checkIn);
-
-        list[idx].paid_amount = body.amount;
-        list[idx].booking_status = checkInHasArrived ? 'checked_in' : 'confirmed';
-        if (checkInHasArrived) list[idx].check_in_actual = new Date().toISOString();
-        list[idx].transactions = [...(list[idx].transactions || []), {
-          id: Date.now(),
-          type: 'payment',
-          amount: body.amount,
-          created_at: new Date().toISOString(),
-          note: body.note,
-        }];
-
-        // Gán room_id cụ thể nếu có
-        if (body.room_ids && list[idx].rooms) {
-          const rooms = getSimRooms();
-          list[idx].rooms = list[idx].rooms!.map((r, i) => {
-            const roomId = body.room_ids![i];
-            const room = rooms.find(rm => rm.room_id === roomId);
-            const roomIdx = rooms.findIndex(rm => rm.room_id === roomId);
-            if (room && roomIdx !== -1) {
-              rooms[roomIdx].status = checkInHasArrived ? 'occupied' : 'available';
-              saveSimRooms(rooms);
-            }
-            return { ...r, room_id: roomId || null, room_number: room?.room_number || null, concrete_room_status: checkInHasArrived ? 'occupied' : 'available' };
-          });
-        }
-        saveSimBookings(list);
-      }
-      return { success: true, message: 'Đã ghi nhận thanh toán thành công!' };
-    }
+    const res = await api.post(`/admin/bookings/${id}/record-payment`, body, getHeaders(role));
+    return res.data;
   },
 
   fillGuestInfo: async (id: number, guests: any[], role: StaffRole) => {
@@ -2332,6 +1985,19 @@ export const adminApi = {
         saveSimBookings(list);
       }
       return { success: true, message: 'Đã cập nhật thông tin khách!' };
+    }
+  },
+
+  updateBookingGuests: async (id: number, guests: any[], role: StaffRole) => {
+    try {
+      const res = await api.put(`/admin/bookings/${id}/guests`, { guests }, getHeaders(role));
+      return res.data;
+    } catch (error: any) {
+      if (error?.response) {
+        const message = error.response.data?.message;
+        throw new Error(Array.isArray(message) ? message.join(', ') : message || 'Không thể cập nhật danh sách khách.');
+      }
+      throw error;
     }
   },
 
@@ -2351,50 +2017,13 @@ export const adminApi = {
   },
 
   cancelBooking: async (id: number, reason: string, role: StaffRole) => {
-    try {
-      const res = await api.post(`/admin/bookings/${id}/cancel`, { reason }, getHeaders(role));
-      return res.data;
-    } catch {
-      const list = getSimBookings();
-      const idx = list.findIndex(b => b.id === id);
-      if (idx !== -1) {
-        // Trả phòng về available nếu đang occupied
-        if (list[idx].rooms) {
-          const rooms = getSimRooms();
-          list[idx].rooms!.forEach(r => {
-            if (r.room_id) {
-              const rIdx = rooms.findIndex(rm => rm.room_id === r.room_id);
-              if (rIdx !== -1 && rooms[rIdx].status === 'occupied') {
-                rooms[rIdx].status = 'cleaning';
-              }
-            }
-          });
-          saveSimRooms(rooms);
-        }
-        list[idx].booking_status = 'cancelled';
-        list[idx].cancel_reason = reason;
-        list[idx].cancelled_at = new Date().toISOString();
-        saveSimBookings(list);
-      }
-      return { success: true, message: 'Đã hủy đơn thành công!' };
-    }
+    const res = await api.post(`/admin/bookings/${id}/cancel`, { reason }, getHeaders(role));
+    return res.data;
   },
 
   cancelUnpaidBooking: async (id: number, reason: string, role: StaffRole) => {
-    try {
-      const res = await api.post(`/admin/bookings/${id}/cancel-unpaid`, { reason }, getHeaders(role));
-      return res.data;
-    } catch {
-      const list = getSimBookings();
-      const idx = list.findIndex(b => b.id === id);
-      if (idx !== -1) {
-        list[idx].booking_status = 'cancelled';
-        list[idx].cancel_reason = reason;
-        list[idx].cancelled_at = new Date().toISOString();
-        saveSimBookings(list);
-      }
-      return { success: true, message: 'Đã hủy giữ chỗ thành công!' };
-    }
+    const res = await api.post(`/admin/bookings/${id}/cancel-unpaid`, { reason }, getHeaders(role));
+    return res.data;
   },
 
   extendHoldTime: async (id: number, role: StaffRole) => {
@@ -2416,14 +2045,58 @@ export const adminApi = {
     }
   },
 
+  toggleGuestBirthCert: async (bookingId: number, guestId: number, verified: boolean, role: StaffRole) => {
+    try {
+      const res = await api.put(
+        `/admin/bookings/${bookingId}/guests/${guestId}/birth-cert`,
+        { verified },
+        getHeaders(role),
+      );
+      return res.data;
+    } catch (error: any) {
+      if (error?.response) {
+        const message = error.response.data?.message;
+        throw new Error(Array.isArray(message) ? message.join(', ') : message || 'Không thể cập nhật trạng thái giấy khai sinh.');
+      }
+      return { success: true, guest_id: guestId, birth_cert_verified: verified };
+    }
+  },
+
   checkInBooking: async (id: number, role: StaffRole) => {
     try {
       const res = await api.post(`/admin/bookings/${id}/check-in`, {}, getHeaders(role));
       return res.data;
-    } catch {
+    } catch (error: any) {
+      if (error?.response) {
+        const data = error.response.data || {};
+        const err: any = new Error(Array.isArray(data.message) ? data.message.join(', ') : data.message || 'Không thể Check-in.');
+        err.guest_errors = data.guest_errors || [];
+        err.response = error.response;
+        throw err;
+      }
       const list = getSimBookings();
       const idx = list.findIndex(b => b.id === id);
       if (idx !== -1) {
+        const guests: any[] = (list[idx] as any).guests || [];
+        const guestErrors: Array<{ guest_id: number; index: number; name: string; message: string }> = [];
+        const docInputs: Array<{ index: number; name: string; docNumber?: string | null; age?: number | null }> = [];
+        guests.forEach((g, gi) => {
+          const name = String(g.full_name || '').trim() || `Khách #${gi + 1}`;
+          const age = g.age_at_checkin ?? calculateAgeAtCheckIn(g.date_of_birth, list[idx].booked_start_time);
+          if (!String(g.full_name || '').trim()) guestErrors.push({ guest_id: g.id || gi, index: gi + 1, name, message: `${name}: Thiếu họ tên.` });
+          if (!g.date_of_birth) guestErrors.push({ guest_id: g.id || gi, index: gi + 1, name, message: `${name}: Thiếu ngày sinh.` });
+          if (!(age !== null && age < 15 && g.birth_cert_verified)) {
+            docInputs.push({ index: gi, name, docNumber: g.doc_number, age });
+          }
+        });
+        for (const de of validateGuestDocumentsUnique(docInputs, true)) {
+          guestErrors.push({ guest_id: guests[de.index]?.id || de.index, index: de.index + 1, name: `Khách #${de.index + 1}`, message: de.message });
+        }
+        if (guestErrors.length > 0) {
+          const err: any = new Error(guestErrors.map(e => e.message).join(' | '));
+          err.guest_errors = guestErrors;
+          throw err;
+        }
         list[idx].booking_status = 'checked_in';
         list[idx].check_in_actual = new Date().toISOString();
         // Phòng → occupied
@@ -2441,11 +2114,19 @@ export const adminApi = {
     }
   },
 
-  checkOutBooking: async (id: number, role: StaffRole) => {
+  checkOutBooking: async (
+    id: number,
+    role: StaffRole,
+    payload?: { compensation_amount?: number; compensation_reason?: string; payment_method?: 'counter_cash' | 'bank_transfer' | 'wallet' },
+  ) => {
     try {
-      const res = await api.post(`/admin/bookings/${id}/check-out`, {}, getHeaders(role));
+      const res = await api.post(`/admin/bookings/${id}/check-out`, payload || {}, getHeaders(role));
       return res.data;
-    } catch {
+    } catch (error: any) {
+      if (error?.response) {
+        const message = error.response.data?.message;
+        throw new Error(Array.isArray(message) ? message.join(', ') : message || 'Không thể thực hiện check-out.');
+      }
       const list = getSimBookings();
       const idx = list.findIndex(b => b.id === id);
       if (idx !== -1) {
@@ -2714,6 +2395,26 @@ export const adminApi = {
 
   saveService: async (data: any, role: StaffRole) => {
     const res = await api.post('/admin/catalog/services', data, getHeaders(role));
+    return res.data;
+  },
+
+  getReviews: async (params: { apartment_id?: number; rating?: number; search?: string; include_hidden?: boolean }, role: StaffRole) => {
+    const q = new URLSearchParams();
+    if (params.apartment_id && params.apartment_id > 0) q.set('apartment_id', String(params.apartment_id));
+    if (params.rating && params.rating > 0) q.set('rating', String(params.rating));
+    if (params.search?.trim()) q.set('search', params.search.trim());
+    if (params.include_hidden) q.set('include_hidden', 'true');
+    const res = await api.get(`/admin/reviews?${q.toString()}`, getHeaders(role));
+    return res.data;
+  },
+
+  replyReview: async (id: number, staffReply: string, role: StaffRole) => {
+    const res = await api.put(`/admin/reviews/${id}/reply`, { staff_reply: staffReply }, getHeaders(role));
+    return res.data;
+  },
+
+  toggleReviewVisibility: async (id: number, isHidden: boolean, role: StaffRole) => {
+    const res = await api.put(`/admin/reviews/${id}/visibility`, { is_hidden: isHidden }, getHeaders(role));
     return res.data;
   },
 

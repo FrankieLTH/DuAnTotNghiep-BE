@@ -93,6 +93,12 @@ export class AdminCustomerService {
         c.email_verified_at,
         ${ACCOUNT_TYPE_SQL} AS account_type,
         c.is_blocked,
+        COALESCE(c.block_reason, (
+          SELECT JSON_UNQUOTE(JSON_EXTRACT(al.new_value, '$.reason'))
+          FROM audit_logs al
+          WHERE al.entity_type = 'CUSTOMER' AND al.entity_id = c.customer_id AND al.action = 'BLOCK_CUSTOMER'
+          ORDER BY al.created_at DESC LIMIT 1
+        )) AS block_reason,
         c.is_hidden,
         c.created_at,
         c.updated_at,
@@ -120,6 +126,7 @@ export class AdminCustomerService {
         account_created_at: r.account_created_at,
         email_verified_at: r.email_verified_at,
         is_blocked: Boolean(r.is_blocked),
+        block_reason: r.is_blocked ? (r.block_reason || null) : null,
         is_hidden: Boolean(r.is_hidden),
         created_at: r.created_at,
         updated_at: r.updated_at,
@@ -138,6 +145,12 @@ export class AdminCustomerService {
   async getCustomerById(customerId: number) {
     const [customer] = await this.dataSource.query(
       `SELECT c.customer_id AS id, c.full_name, c.email, c.phone, c.is_blocked, c.is_hidden,
+              COALESCE(c.block_reason, (
+                SELECT JSON_UNQUOTE(JSON_EXTRACT(al.new_value, '$.reason'))
+                FROM audit_logs al
+                WHERE al.entity_type = 'CUSTOMER' AND al.entity_id = c.customer_id AND al.action = 'BLOCK_CUSTOMER'
+                ORDER BY al.created_at DESC LIMIT 1
+              )) AS block_reason,
               c.date_of_birth, c.id_type, c.id_number,
               c.created_at, c.updated_at, c.account_created_at, c.email_verified_at,
               ${ACCOUNT_TYPE_SQL} AS account_type
@@ -152,6 +165,7 @@ export class AdminCustomerService {
       ...customer,
       date_of_birth: dateOnly(customer.date_of_birth),
       is_blocked: Boolean(customer.is_blocked),
+      block_reason: customer.is_blocked ? (customer.block_reason || null) : null,
       is_hidden: Boolean(customer.is_hidden),
     };
   }
@@ -237,7 +251,7 @@ export class AdminCustomerService {
       throw new BadRequestException('Số điện thoại phải bắt đầu bằng 0 hoặc +84 và có 10 chữ số.');
     }
 
-    let dateOfBirth = customer.date_of_birth ? String(customer.date_of_birth).slice(0, 10) : null;
+    let dateOfBirth = dateOnly(customer.date_of_birth);
     if (dto.date_of_birth !== undefined) {
       dateOfBirth = dto.date_of_birth ? String(dto.date_of_birth).trim() : null;
       if (dateOfBirth) {
@@ -249,8 +263,8 @@ export class AdminCustomerService {
     let idType = customer.id_type || null;
     let idNumber = customer.id_number || null;
     if (dto.id_type !== undefined || dto.id_number !== undefined) {
-      idType = dto.id_type || null;
-      idNumber = dto.id_number ? String(dto.id_number).trim() : null;
+      idType = dto.id_type === undefined ? idType : dto.id_type || null;
+      idNumber = dto.id_number === undefined ? idNumber : String(dto.id_number ?? '').trim() || null;
       if (!!idType !== !!idNumber) {
         throw new BadRequestException('Vui lòng nhập đủ loại và số giấy tờ, hoặc để trống cả hai.');
       }
@@ -343,8 +357,8 @@ export class AdminCustomerService {
     }
 
     await this.dataSource.query(
-      `UPDATE CUSTOMER SET is_blocked = ?, updated_at = NOW() WHERE customer_id = ?`,
-      [isBlocked ? 1 : 0, customerId],
+      `UPDATE CUSTOMER SET is_blocked = ?, block_reason = ?, updated_at = NOW() WHERE customer_id = ?`,
+      [isBlocked ? 1 : 0, isBlocked ? (reason?.trim() || null) : null, customerId],
     );
 
     await this.auditLogService.log({
@@ -371,6 +385,12 @@ export class AdminCustomerService {
     const [customer] = await this.dataSource.query(
       `SELECT customer_id AS id, full_name, email, phone, date_of_birth, id_type, id_number,
               is_blocked, is_hidden, account_created_at, email_verified_at,
+              COALESCE(c.block_reason, (
+                SELECT JSON_UNQUOTE(JSON_EXTRACT(al.new_value, '$.reason'))
+                FROM audit_logs al
+                WHERE al.entity_type = 'CUSTOMER' AND al.entity_id = c.customer_id AND al.action = 'BLOCK_CUSTOMER'
+                ORDER BY al.created_at DESC LIMIT 1
+              )) AS block_reason,
               ${ACCOUNT_TYPE_SQL} AS account_type
          FROM CUSTOMER c WHERE c.customer_id = ?`,
       [customerId],

@@ -1,6 +1,8 @@
 import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import * as express from 'express';
+import * as fs from 'fs';
+import * as path from 'path';
 import { AppModule } from './app.module';
 
 async function bootstrap() {
@@ -28,9 +30,33 @@ async function bootstrap() {
     }),
   );
 
-  const port = process.env.PORT || 3000;
-  await app.listen(port);
-  console.log(`🚀 Homestay Backend API is running on: http://localhost:${port}/api`);
+  // Phục vụ Frontend build (SPA) khi chạy production trên cùng 1 Node.js runtime
+  const frontendDistCandidates = [
+    path.resolve(process.cwd(), '../frontend/dist'),
+    path.resolve(process.cwd(), 'frontend/dist'),
+  ];
+  const frontendDistPath = frontendDistCandidates.find((dir) =>
+    fs.existsSync(path.join(dir, 'index.html')),
+  );
+  if (frontendDistPath) {
+    const expressApp = app.getHttpAdapter().getInstance();
+    expressApp.use(express.static(frontendDistPath));
+    expressApp.get('*', (req: express.Request, res: express.Response, next: express.NextFunction) => {
+      if (req.path.startsWith('/api') || req.path.startsWith('/socket.io')) {
+        return next();
+      }
+      return res.sendFile(path.join(frontendDistPath, 'index.html'));
+    });
+  }
+
+  const port = Number(process.env.PORT || 3000);
+  const host = process.env.HOST;
+  if (host) {
+    await app.listen(port, host);
+  } else {
+    await app.listen(port);
+  }
+  console.log(`🚀 Homestay Backend API is running on: http://${host || 'localhost'}:${port}/api`);
 }
 
 bootstrap();

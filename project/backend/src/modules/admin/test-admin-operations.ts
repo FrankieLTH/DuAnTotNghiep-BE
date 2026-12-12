@@ -1,6 +1,6 @@
 import assert from 'assert';
 import { DataSource } from 'typeorm';
-import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { AdminBranchService } from './admin-branch.service';
 import { AdminRoomService } from './admin-room.service';
 import { AdminCustomerService } from './admin-customer.service';
@@ -13,6 +13,7 @@ let testsFailed = 0;
 function createMockDataSource(queryFn: (sql: string, params?: any[]) => any) {
   return {
     query: async (sql: string, params?: any[]) => queryFn(sql, params),
+    transaction: async (run: (manager: { query: typeof queryFn }) => Promise<unknown>) => run({ query: queryFn }),
     createQueryRunner: () => ({
       connect: async () => {},
       startTransaction: async () => {},
@@ -112,13 +113,13 @@ async function runAllTests() {
     assert(thrown, 'Must throw ForbiddenException when manager views other branch');
   });
 
-  await test('Không thể ẩn chi nhánh nếu còn đơn tương lai (FUTURE_BOOKINGS_EXIST)', async () => {
+  await test('Không thể đóng chi nhánh nếu còn đơn hiệu lực trùng lịch', async () => {
     const ds = createMockDataSource((sql) => {
-      if (sql.includes('SELECT * FROM APARTMENT')) {
-        return [{ id: 1, name: 'Chi nhánh 1', status: 'active' }];
+      if (sql.includes('FOR UPDATE')) {
+        return [{ id: 1, name: 'Chi nhánh 1', address: 'Địa chỉ', hotline: '0901234567', status: 'active', closure_start: null, closure_end: null }];
       }
-      if (sql.includes('SELECT id, booking_code')) {
-        return [{ id: 99, booking_code: 'BK-FUTURE', booked_end_time: '2026-12-31' }];
+      if (sql.includes('SELECT COUNT(*) AS total')) {
+        return [{ total: 1 }];
       }
       return [];
     });
@@ -126,14 +127,11 @@ async function runAllTests() {
 
     let thrown = false;
     try {
-      await service.hideBranch(1, adminStaff.actor);
+      await service.updateBranch(1, { operation: 'temporarily_closed' }, adminStaff.actor);
     } catch (e: any) {
-      if (e instanceof BadRequestException) {
-        const resp: any = e.getResponse();
-        if (resp?.error === 'FUTURE_BOOKINGS_EXIST') thrown = true;
-      }
+      thrown = e instanceof ConflictException;
     }
-    assert(thrown, 'Must throw BadRequestException with FUTURE_BOOKINGS_EXIST');
+    assert(thrown, 'Must reject a closure overlapping a live booking');
   });
 
   await test('Validate hotline số điện thoại Việt Nam hợp lệ khi tạo chi nhánh', async () => {

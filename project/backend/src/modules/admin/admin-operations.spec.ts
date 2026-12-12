@@ -4,7 +4,7 @@
  *
  * Phạm vi kiểm tra:
  *  1. Phân quyền branch-scoped (Manager bị ForbiddenException khi truy cập chi nhánh khác)
- *  2. Ẩn chi nhánh bị chặn khi còn đơn tương lai (BadRequestException)
+ *  2. Bảo trì hoặc tạm đóng chi nhánh bị chặn khi có đơn trùng lịch
  *  3. Tạo phòng kiểm tra apartment_id khớp room_types.apartment_id
  *  4. Unique (apartment_id, room_number) validation
  *  5. Khách hàng: email duy nhất
@@ -13,7 +13,7 @@
 
 import { Test, TestingModule } from '@nestjs/testing';
 import { DataSource } from 'typeorm';
-import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 
 import { AdminBranchService } from './admin-branch.service';
 import { AdminRoomService } from './admin-room.service';
@@ -26,6 +26,7 @@ import { StaffContext } from '../../common/config/permissions.config';
 // ----------------------------------------------------------------
 const makeMockDataSource = (queryFn: (...args: any[]) => any) => ({
   query: jest.fn(queryFn),
+  transaction: (run: (manager: { query: typeof queryFn }) => Promise<unknown>) => run({ query: queryFn }),
   createQueryRunner: jest.fn(() => ({
     connect: jest.fn(),
     startTransaction: jest.fn(),
@@ -88,7 +89,7 @@ describe('AdminBranchService', () => {
 
     it('Manager xem được chi nhánh của mình', async () => {
       buildService((sql: string) => {
-        if (sql.includes('SELECT *')) return [{ id: 1, name: 'Branch 1' }];
+        if (sql.includes('FROM apartments')) return [{ id: 1, name: 'Branch 1' }];
         return [{ active_count: 0 }];
       });
       const result = await service.getBranchById(1, makeManagerStaff(1));
@@ -101,26 +102,24 @@ describe('AdminBranchService', () => {
     });
   });
 
-  describe('hideBranch', () => {
-    it('BadRequestException khi còn đơn tương lai (FUTURE_BOOKINGS_EXIST)', async () => {
+  describe('branch schedule', () => {
+    const branch = { id: 1, name: 'Triền Núi Nhỏ', address: 'Địa chỉ', hotline: '0901234567', status: 'active', closure_start: null, closure_end: null };
+
+    it('ConflictException khi còn đơn trùng lịch', async () => {
       buildService((sql: string) => {
-        if (sql.includes('SELECT * FROM APARTMENT')) return [{ id: 1, name: 'Triền Núi Nhỏ', status: 'active' }];
-        // Giả lập 2 đơn tương lai
-        return [
-          { id: 101, booking_code: 'BK-101', booked_start_time: '2026-12-01', booked_end_time: '2026-12-02', booking_status: 'confirmed' },
-          { id: 102, booking_code: 'BK-102', booked_start_time: '2026-12-05', booked_end_time: '2026-12-06', booking_status: 'confirmed' },
-        ];
+        if (sql.includes('FOR UPDATE')) return [branch];
+        return [{ total: 2 }];
       });
-      await expect(service.hideBranch(1, 'admin@test.com')).rejects.toThrow(BadRequestException);
+      await expect(service.updateBranch(1, { operation: 'temporarily_closed' }, 'admin@test.com')).rejects.toThrow(ConflictException);
     });
 
-    it('Ẩn thành công khi không còn đơn tương lai', async () => {
+    it('Tạm đóng thành công khi không còn đơn trùng lịch', async () => {
       buildService((sql: string) => {
-        if (sql.includes('SELECT * FROM APARTMENT')) return [{ id: 1, name: 'Triền Núi Nhỏ', status: 'active' }];
+        if (sql.includes('FOR UPDATE')) return [branch];
         if (sql.includes('UPDATE')) return { affectedRows: 1 };
-        return []; // Không có đơn tương lai
+        return [{ total: 0 }];
       });
-      const result = await service.hideBranch(1, 'admin@test.com');
+      const result = await service.updateBranch(1, { operation: 'temporarily_closed' }, 'admin@test.com');
       expect(result.success).toBe(true);
     });
   });
@@ -134,7 +133,7 @@ describe('AdminBranchService', () => {
       )).rejects.toThrow(BadRequestException);
     });
 
-    it('BadRequestException khi tên trùng lặp', async () => {
+    it('ConflictException khi tên trùng lặp', async () => {
       buildService((sql: string) => {
         if (sql.includes('LOWER(name)')) return [{ id: 99 }]; // tên đã tồn tại
         return [];
@@ -142,7 +141,7 @@ describe('AdminBranchService', () => {
       await expect(service.createBranch(
         { name: 'Trùng tên', address: 'Địa chỉ', hotline: '0901234567' },
         'admin@test.com',
-      )).rejects.toThrow(BadRequestException);
+      )).rejects.toThrow(ConflictException);
     });
 
     it('Tạo thành công với dữ liệu hợp lệ', async () => {

@@ -240,7 +240,22 @@ export class Booking {
   note: string;
 
   @Column({ type: 'json', nullable: true })
-  checkout_data: { booker?: { full_name: string; email: string; phone: string; is_staying: boolean; consent_data_protection: boolean }; guest_declaration?: 'online' | 'reception'; guests?: any[]; requests?: any[]; extras?: { extra_beds_by_type: Record<string, number>; extra_bed_nightly_rate: number; extra_bed_total: number } };
+  checkout_data: {
+    guest_declaration?: 'online' | 'reception';
+    booker?: { full_name: string; email: string; phone: string; is_staying: boolean; consent_data_protection: boolean };
+    guests?: any[];
+    requests?: any[];
+    extras?: {
+      extra_beds_by_type?: Record<string, number>;
+      extra_bed_nightly_rate?: number;
+      extra_beds_total?: number;
+      extra_bed_total?: number;
+      child_surcharge_total?: number;
+      child_surcharge_lines?: any[];
+      child_ages?: number[];
+    };
+    pricing_breakdown?: any;
+  };
 
   @Column({ type: 'text', nullable: true })
   cancel_reason: string;
@@ -311,6 +326,9 @@ export class BookingGuest {
   @Column({ type: 'date', nullable: true })
   date_of_birth: Date;
 
+  @Column({ type: 'int', nullable: true })
+  age_at_checkin: number | null;
+
   @Column({ type: 'enum', enum: ['male', 'female', 'other'], nullable: true })
   gender: string;
 
@@ -340,6 +358,12 @@ export class BookingGuest {
 
   @Column({ type: 'enum', enum: GuestSlotStatus, default: GuestSlotStatus.EMPTY })
   status: GuestSlotStatus;
+
+  @Column({ type: 'varchar', length: 30, nullable: true })
+  id_status: string | null;
+
+  @Column({ type: 'boolean', default: false })
+  birth_cert_verified: boolean;
 
   @Column({ type: 'datetime', nullable: true })
   doc_deleted_at: Date;
@@ -385,6 +409,15 @@ export class BookingRoom {
 
   @Column('decimal', { precision: 12, scale: 2, default: 0 })
   unit_price: number;
+
+  @Column({ type: 'int', default: 0 })
+  extra_beds: number;
+
+  @Column('decimal', { precision: 12, scale: 2, default: 0 })
+  extra_bed_total: number;
+
+  @Column('decimal', { precision: 12, scale: 2, default: 0 })
+  child_surcharge_total: number;
 
   @Column({ type: 'json', nullable: true })
   pricing_snapshot: any;

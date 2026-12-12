@@ -2,13 +2,22 @@
 // SHARED ROOM RECOMMENDATION ENGINE (PURE FUNCTIONS, ZERO DB)
 // ========================================================
 
+import {
+  BASKET_MAX_EXCESS_ADULT_CAPACITY,
+  calculateChildSurcharges,
+  calculateExtraBedsNeeded,
+  getSuggestedCapacityDefaults,
+  validateChildrenPerAdult,
+} from './occupancy';
+
 export interface SearchCriteria {
   apartmentId?: number;
   checkIn: string; // YYYY-MM-DD
   checkOut: string; // YYYY-MM-DD
   stayType: 'overnight' | 'daytime' | 'fullday' | string;
   adults: number; // >= 15 tuổi, tối thiểu 1
-  children: number; // < 15 tuổi, không tính sức chứa
+  children: number; // < 15 tuổi
+  childAges?: number[];
   rooms: number; // Số phòng muốn đặt (1 <= rooms <= adults)
   autoRooms?: boolean;
   voucherCode?: string;
@@ -28,7 +37,11 @@ export interface AvailableRoomType {
   apartmentId: number;
   apartmentName?: string;
   name: string;
-  maxOccupancy: number; // Chỉ tính cho người lớn
+  maxOccupancy: number; // adult_capacity (từ 15 tuổi)
+  childCapacity?: number;
+  maxExtraBeds?: number;
+  extraBedPrice?: number;
+  childSurcharge?: number;
   basePrice: number;
   availableCount: number; // Số phòng còn trống
   area?: number;
@@ -45,6 +58,11 @@ export interface RoomPlanItem {
   quantity: number;
   basePrice: number;
   maxOccupancy: number;
+  childCapacity?: number;
+  maxExtraBeds?: number;
+  extraBedPrice?: number;
+  childSurcharge?: number;
+  extraBedsNeeded?: number;
   availableCount: number;
   area?: number;
   bedConfig?: string;
@@ -233,13 +251,28 @@ export function buildPlans(
   hasBedPreferenceMatch: boolean;
 }[] {
   const { adults, rooms, stayType, checkIn, checkOut } = criteria;
-  if (!availableRoomTypes || availableRoomTypes.length === 0 || rooms < 1 || adults < rooms) {
+  const ratioCheck = validateChildrenPerAdult(adults, criteria.children);
+  if (!availableRoomTypes || availableRoomTypes.length === 0 || rooms < 1 || adults < rooms || !ratioCheck.valid) {
     return [];
   }
 
   const stayWindow = computeStayWindow(checkIn, checkOut, stayType);
-  const factor = stayWindow.priceFactor;
   const nights = stayWindow.nightsOrDays;
+  const factor = stayWindow.priceFactor;
+  const childAges = Array.isArray(criteria.childAges) && criteria.childAges.length === criteria.children
+    ? criteria.childAges
+    : Array.from({ length: criteria.children }, () => 8);
+
+  const getCap = (rt: AvailableRoomType) => {
+    const def = getSuggestedCapacityDefaults(rt.name);
+    return {
+      adultCapacity: rt.maxOccupancy || def.adult_capacity,
+      childCapacity: rt.childCapacity ?? def.child_capacity,
+      maxExtraBeds: rt.maxExtraBeds ?? def.max_extra_beds,
+      extraBedPrice: rt.extraBedPrice ?? def.extra_bed_price,
+      childSurcharge: rt.childSurcharge ?? def.child_surcharge,
+    };
+  };
 
   // Lọc chỉ lấy các loại phòng còn trống > 0
   const validTypes = availableRoomTypes.filter((rt) => rt.availableCount > 0);
@@ -255,12 +288,30 @@ export function buildPlans(
     hasBedPreferenceMatch: boolean;
   }[] = [];
 
-  // TRƯỜNG HỢP 1 PHÒNG: Mỗi loại phòng có maxOccupancy >= adults là 1 plan (children không tính)
+  // TRƯỜNG HỢP 1 PHÒNG: Kiểm tra sức chứa người lớn + trẻ em + nệm phụ và quy tắc dư <= 3
   if (rooms === 1) {
     for (const rt of validTypes) {
-      if (rt.maxOccupancy >= adults) {
+      const cap = getCap(rt);
+      const eb = calculateExtraBedsNeeded({
+        adults,
+        children: criteria.children,
+        adultCapacity: cap.adultCapacity,
+        childCapacity: cap.childCapacity,
+        maxExtraBeds: cap.maxExtraBeds,
+      });
+      const totalAdultCapWithExtra = cap.adultCapacity + eb.maxAdultsWithExtraBeds - cap.adultCapacity;
+      const effectiveAdultCap = cap.adultCapacity + eb.extraBedsNeeded;
+      if (eb.valid && effectiveAdultCap - adults >= 0 && effectiveAdultCap - adults <= BASKET_MAX_EXCESS_ADULT_CAPACITY) {
         const guestAllocation = distributeGuests(adults, criteria.children, 1);
-        const totalPrice = (Math.round(rt.basePrice * factor) + (rt.featurePricePerNight || 0)) * nights;
+        const childCalc = calculateChildSurcharges({
+          adults,
+          childAges,
+          childSurchargePerNight: cap.childSurcharge,
+          nights,
+        });
+        const roomCost = (Math.round(rt.basePrice * factor) + (rt.featurePricePerNight || 0)) * nights;
+        const extraBedCost = eb.extraBedsNeeded * cap.extraBedPrice * nights;
+        const totalPrice = roomCost + extraBedCost + childCalc.totalChildSurcharge;
         const bedText = (rt.bedConfig || '').toLowerCase();
         const prefersDouble = criteria.children > 0 || adults % 2 === 0;
         const isDouble = bedText.includes('đôi') || bedText.includes('queen') || bedText.includes('king') || bedText.includes('double');
@@ -276,7 +327,12 @@ export function buildPlans(
               name: rt.name,
               quantity: 1,
               basePrice: rt.basePrice,
-              maxOccupancy: rt.maxOccupancy,
+              maxOccupancy: cap.adultCapacity,
+              childCapacity: cap.childCapacity,
+              maxExtraBeds: cap.maxExtraBeds,
+              extraBedPrice: cap.extraBedPrice,
+              childSurcharge: cap.childSurcharge,
+              extraBedsNeeded: eb.extraBedsNeeded,
               availableCount: rt.availableCount,
               area: rt.area,
               bedConfig: rt.bedConfig,
@@ -285,7 +341,7 @@ export function buildPlans(
             },
           ],
           totalRooms: 1,
-          totalCapacity: rt.maxOccupancy,
+          totalCapacity: totalAdultCapWithExtra,
           totalPrice,
           averageArea: rt.area || 28,
           distinctTypesCount: 1,
@@ -301,7 +357,7 @@ export function buildPlans(
   // TRƯỜNG HỢP N PHÒNG: Duyệt tổ hợp loại phòng (cho phép lặp)
   // Điều kiện:
   // 1. Tổng số phòng = rooms
-  // 2. Σ(maxOccupancy * quantity) >= adults
+  // 2. 0 <= tổng sức chứa NL (gồm nệm phụ) - adults <= 3 và từng phòng đủ chỗ cho NL + trẻ em
   // 3. quantity <= availableCount cho từng loại phòng
   // 4. Cắt sớm ở config.maxPlans
   function findCombinations(
@@ -312,14 +368,11 @@ export function buildPlans(
     if (rawPlans.length >= config.maxPlans) return;
 
     if (currentRooms === rooms) {
-      // Kiểm tra tổng sức chứa
-      const totalCapacity = currentPlan.reduce((sum, item) => sum + item.type.maxOccupancy * item.qty, 0);
-      if (totalCapacity < adults) return;
-
-      // Phân bổ khách vào từng phòng
+      // Phân bổ khách vào từng phòng và kiểm tra sức chứa + nệm phụ từng phòng
       const allGuestSlots = distributeGuests(adults, criteria.children, rooms);
       let slotIdx = 0;
 
+      let totalCapacity = 0;
       let totalPrice = 0;
       let totalArea = 0;
       let totalRoomsCount = 0;
@@ -328,10 +381,27 @@ export function buildPlans(
       const planItems: RoomPlanItem[] = [];
 
       for (const item of currentPlan) {
+        const cap = getCap(item.type);
         const itemSlots = allGuestSlots.slice(slotIdx, slotIdx + item.qty);
         slotIdx += item.qty;
 
-        totalPrice += (Math.round(item.type.basePrice * factor) + (item.type.featurePricePerNight || 0)) * nights * item.qty;
+        let itemExtraBeds = 0;
+        for (const slot of itemSlots) {
+          const eb = calculateExtraBedsNeeded({
+            adults: slot.adults,
+            children: slot.children,
+            adultCapacity: cap.adultCapacity,
+            childCapacity: cap.childCapacity,
+            maxExtraBeds: cap.maxExtraBeds,
+          });
+          if (!eb.valid) return;
+          itemExtraBeds += eb.extraBedsNeeded;
+          totalCapacity += cap.adultCapacity + eb.extraBedsNeeded;
+        }
+
+        const roomCost = (Math.round(item.type.basePrice * factor) + (item.type.featurePricePerNight || 0)) * nights * item.qty;
+        const extraBedCost = itemExtraBeds * cap.extraBedPrice * nights;
+        totalPrice += roomCost + extraBedCost;
         totalArea += (item.type.area || 28) * item.qty;
         totalRoomsCount += item.qty;
 
@@ -350,7 +420,12 @@ export function buildPlans(
           name: item.type.name,
           quantity: item.qty,
           basePrice: item.type.basePrice,
-          maxOccupancy: item.type.maxOccupancy,
+          maxOccupancy: cap.adultCapacity,
+          childCapacity: cap.childCapacity,
+          maxExtraBeds: cap.maxExtraBeds,
+          extraBedPrice: cap.extraBedPrice,
+          childSurcharge: cap.childSurcharge,
+          extraBedsNeeded: itemExtraBeds,
           availableCount: item.type.availableCount,
           area: item.type.area,
           bedConfig: item.type.bedConfig,
@@ -358,6 +433,19 @@ export function buildPlans(
           guests: itemSlots,
         });
       }
+
+      const excess = totalCapacity - adults;
+      if (excess < 0 || excess > BASKET_MAX_EXCESS_ADULT_CAPACITY) return;
+
+      // Cộng thêm phụ thu trẻ em của toàn đoàn
+      const avgChildSurcharge = currentPlan.reduce((s, p) => s + getCap(p.type).childSurcharge * p.qty, 0) / Math.max(1, totalRoomsCount);
+      const childCalc = calculateChildSurcharges({
+        adults,
+        childAges,
+        childSurchargePerNight: avgChildSurcharge,
+        nights,
+      });
+      totalPrice += childCalc.totalChildSurcharge;
 
       rawPlans.push({
         items: planItems,

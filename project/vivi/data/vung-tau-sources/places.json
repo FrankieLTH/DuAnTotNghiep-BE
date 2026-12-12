@@ -1,0 +1,107 @@
+[
+  {
+    "id": "bach-dinh",
+    "split": "train",
+    "name": "Bạch Dinh",
+    "aliases": ["Bạch Dinh", "Villa Blanche"],
+    "description": "dinh thự lịch sử trên sườn Núi Lớn, phù hợp để xem kiến trúc và dạo khuôn viên",
+    "address": "đường Trần Phú, phường Vũng Tàu",
+    "hours": "07:00–11:30 và 13:30–17:00",
+    "price": "khoảng 15.000 đồng/người",
+    "source": "https://hello.hochiminhcity.gov.vn/vi/discover/bach-dinh"
+  },
+  {
+    "id": "bai-truoc",
+    "split": "train",
+    "name": "Bãi Trước và Công viên Bãi Trước",
+    "aliases": ["Công viên Bãi Trước", "Bãi Trước"],
+    "description": "khu vực ven biển có công viên công cộng để tản bộ và ngắm vịnh",
+    "address": "dọc đường Quang Trung và Hạ Long, phường Vũng Tàu",
+    "hours": "mở cả ngày vì là không gian công cộng",
+    "price": "miễn phí vào khu vực công cộng",
+    "source": "https://hello.hochiminhcity.gov.vn/vi/discover/bai-truoc-va-cong-vien-bai-truoc"
+  },
+  {
+    "id": "hai-dang",
+    "split": "train",
+    "name": "Hải đăng Vũng Tàu",
+    "aliases": ["Ngọn Hải Đăng", "Hải đăng Vũng Tàu", "Hải đăng"],
+    "description": "ngọn hải đăng trên Núi Nhỏ, có góc nhìn xuống thành phố và biển",
+    "address": "40 Hải Đăng, phường Vũng Tàu",
+    "hours": "07:00–22:00 hằng ngày",
+    "price": "miễn phí tham quan",
+    "source": "https://hello.hochiminhcity.gov.vn/vi/discover/hai-dang-vung-tau"
+  },
+  {
+    "id": "bai-dua",
+    "split": "train",
+    "name": "Bãi Dứa",
+    "aliases": ["Bãi Dứa"],
+    "description": "một trong các bãi biển trên bán đảo Vũng Tàu, có thể ghé ngắm biển",
+    "source": "https://vietnam.travel/vi/things-to-do/vung-tau-sightseeing-wonderland/"
+  },
+  {
+    "id": "bai-sau",
+    "split": "train",
+    "name": "Bãi Sau",
+    "aliases": ["Bãi Sau", "Bãi Thùy Vân"],
+    "description": "bãi biển nổi tiếng của Vũng Tàu, phù hợp cho một điểm dừng dạo biển",
+    "source": "https://vietnam.travel/vi/things-to-do/vung-tau-sightseeing-wonderland/"
+  },
+  {
+    "id": "hon-ba",
+    "split": "train",
+    "name": "Miếu Hòn Bà",
+    "aliases": ["Miếu Hòn Bà", "Hòn Bà"],
+    "description": "miếu trên đảo nhỏ gần Bãi Sau, đường bộ ra đảo phụ thuộc thủy triều",
+    "address": "đảo Hòn Bà ngoài khơi gần cuối Bãi Sau",
+    "source": "https://hello.hochiminhcity.gov.vn/vi/discover/mieu-hon-ba"
+  },
+  {
+    "id": "thich-ca-phat-dai",
+    "split": "train",
+    "name": "Thích Ca Phật Đài",
+    "aliases": ["Thích Ca Phật Đài", "Phật Đài"],
+    "description": "điểm tham quan Phật giáo ở Vũng Tàu",
+    "osm_id": "node/1276258153",
+    "source": "https://www.openstreetmap.org/node/1276258153"
+  },
+  {
+    "id": "ho-may",
+    "split": "validation",
+    "name": "Hồ Mây Park",
+    "aliases": ["Hồ Mây Park", "Hồ Mây", "Khu du lịch Hồ Mây"],
+    "description": "khu du lịch trên Núi Lớn có cáp treo, vườn và khu vui chơi",
+    "address": "1A Trần Phú, phường Vũng Tàu",
+    "hours": "08:00–22:00 hằng ngày, khu trò chơi 08:00–18:00",
+    "source": "https://hello.hochiminhcity.gov.vn/vi/discover/ho-may-park"
+  },
+  {
+    "id": "nghinh-phong",
+    "split": "validation",
+    "name": "Mũi Nghinh Phong",
+    "aliases": ["Mũi Nghinh Phong", "Nghinh Phong"],
+    "description": "mũi đất ven biển của Vũng Tàu, có thể ghé ngắm cảnh từ khu vực được phép tham quan",
+    "source": "https://vietnam.travel/vi/things-to-do/vung-tau-sightseeing-wonderland/"
+  },
+  {
+    "id": "tuong-chua",
+    "split": "test",
+    "name": "Tượng Chúa Kitô Vua",
+    "aliases": ["Tượng Chúa Kitô Vua", "Tượng Chúa Giang Tay", "Tượng Chúa"],
+    "description": "điểm ngắm cảnh trên Núi Nhỏ, cần leo nhiều bậc thang từ lối lên",
+    "address": "đỉnh Núi Nhỏ, lối lên từ đường Hạ Long",
+    "hours": "khoảng 07:00–17:00, nghỉ trưa khoảng 11:30–13:00",
+    "price": "miễn phí tham quan",
+    "source": "https://hello.hochiminhcity.gov.vn/vi/discover/tuong-chua-kito-vua"
+  },
+  {
+    "id": "robert-taylor",
+    "split": "test",
+    "name": "Bảo tàng Vũ khí cổ Robert Taylor",
+    "aliases": ["Bảo tàng Vũ khí cổ Robert Taylor", "Bảo tàng Vũ khí", "Robert Taylor"],
+    "description": "bảo tàng trưng bày hiện vật lịch sử ở Vũng Tàu",
+    "osm_id": "node/5606336362",
+    "source": "https://vietnam.travel/vi/things-to-do/vung-tau-sightseeing-wonderland/"
+  }
+]

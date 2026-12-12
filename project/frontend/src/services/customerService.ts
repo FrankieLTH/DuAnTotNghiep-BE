@@ -1,4 +1,4 @@
-import type { BookingDraft, BookingGuestSlot, GuestDeclaration } from './dataService';
+import type { BookingDraft } from './dataService';
 import axios from 'axios';
 import { clearCustomerToken, getCustomerToken, saveCustomerToken } from './customerSession';
 export type CustomerScope = 'account' | 'lookup';
@@ -29,18 +29,19 @@ export interface CustomerRoomOption { id: number; name: string; max_occupancy: n
 export interface CustomerBooking {
   can_continue?: boolean;
   can_resume?: boolean;
-  id: number; booking_code: string; booking_status: string; apartment_name: string | null; address: string | null;
+  id: number; booking_code: string; booking_status: string; apartment_id?: number | null; apartment_name: string | null; address: string | null;
+  stay_type?: string;
   booked_start_time: string; booked_end_time: string; created_at: string; adults: number; children: number;
   total_price: number; discount_amount: number; paid_amount: number; remaining_amount: number; payment_status: string;
-  hold_expires_at: string | null; rooms: { room_type_name?: string; room_number: string | null }[];
+  hold_expires_at: string | null; rooms: { room_type_id?: number | null; room_type_name?: string; room_number: string | null }[];
   payments?: { id: number; amount: number; status: string; paid_at: string | null }[];
   transactions?: { id: number; type: string; amount: number; payment_method: string; created_at: string }[];
   refunds?: { id: number; amount: number; status: string; created_at: string }[];
   verification_status?: string;
-  guest_declaration?: GuestDeclaration;
+  guest_declaration?: 'online' | 'reception';
+  guests?: Array<{ full_name: string; guest_type: string; id_status?: string; doc_number_masked?: string }>;
+  review?: { id: number; rating: number; comment: string; admin_reply?: string | null; created_at: string } | null;
 }
-type CheckoutGuest = Pick<BookingGuestSlot, 'full_name' | 'date_of_birth' | 'guest_type' | 'is_booker' | 'is_foreigner' | 'id_type' | 'id_number'>;
-type CheckoutSubmission = { guest_declaration: 'online'; guests: CheckoutGuest[] } | { guest_declaration: 'reception'; guests: [] };
 const client = axios.create({ baseURL: `${import.meta.env.VITE_API_URL || '/api'}/customer`, timeout: 15000 });
 const lookupClient = axios.create({ baseURL: `${import.meta.env.VITE_API_URL || '/api'}/customer`, timeout: 15000 });
 lookupClient.interceptors.request.use(config => {
@@ -95,12 +96,13 @@ export const customerService = {
   pins: (id: number, scope: CustomerScope = 'account') => forScope(scope).get(`/bookings/${id}/pins`).then(r => r.data as CustomerPin[]),
   list: (status: string, page: number, scope: CustomerScope = 'account') => forScope(scope).get('/bookings', { params: { status: status || undefined, page } }).then(r => r.data as { items: CustomerBooking[]; total: number; page_size: number }),
   detail: (id: number, scope: CustomerScope = 'account') => forScope(scope).get(`/bookings/${id}`).then(r => r.data as CustomerBooking),
-  startDraft: (data: { email: string; full_name: string; phone: string; is_staying: boolean; selected_rooms: { room_type_id: number; quantity: number; extra_beds?: number; room_ids?: number[] }[]; stay_type: string; adults: number; children: number; check_in_date: string; check_out_date: string }, scope: CustomerScope) => forScope(scope).post('/booking-drafts', data).then(r => r.data),
+  startDraft: (data: { email: string; full_name: string; phone: string; is_staying: boolean; selected_rooms: { room_type_id: number; quantity: number; extra_beds?: number; room_ids?: number[] }[]; stay_type: string; adults: number; children: number; child_ages?: number[]; check_in_date: string; check_out_date: string }, scope: CustomerScope) => forScope(scope).post('/booking-drafts', data).then(r => r.data),
   checkout: (id: number, scope: CustomerScope) => forScope(scope).get(`/bookings/${id}/checkout`).then(r => ({ ...r.data, customer_scope: scope }) as BookingDraft),
   updateBooker: (id: number, data: { full_name: string; phone: string; is_staying: boolean }, scope: CustomerScope) => forScope(scope).put(`/bookings/${id}/checkout/booker`, data).then(r => r.data),
   saveGuestDraft: (id: number, guests: { full_name: string; date_of_birth: string; guest_type: string; is_booker: boolean; is_foreigner: boolean; id_type: string; id_number: string; slot_status: string }[], scope: CustomerScope) => forScope(scope).put(`/bookings/${id}/checkout/guest-draft`, { guests }).then(r => r.data),
-  completeCheckout: (id: number, data: CheckoutSubmission, scope: CustomerScope) => forScope(scope).put(`/bookings/${id}/checkout`, data).then(r => r.data),
+  completeCheckout: (id: number, payload: { guest_declaration?: 'online' | 'reception'; guests: { full_name: string; date_of_birth: string; guest_type: string; is_booker: boolean; is_foreigner: boolean; id_type: string; id_number: string }[] } | { full_name: string; date_of_birth: string; guest_type: string; is_booker: boolean; is_foreigner: boolean; id_type: string; id_number: string }[], scope: CustomerScope) => forScope(scope).put(`/bookings/${id}/checkout`, Array.isArray(payload) ? { guests: payload } : payload).then(r => r.data),
   createGuestBooking: (data: { selected_rooms?: { room_type_id: number; quantity: number; extra_beds?: number; room_ids?: number[] }[]; stay_type?: string; email: string; full_name: string; phone: string; room_type_id: number; num_rooms: number; adults: number; children: number; check_in_date: string; check_out_date: string }, scope: CustomerScope = 'lookup') => forScope(scope).post('/guest-bookings', data).then(r => r.data),
+  submitReview: (id: number, data: { rating: number; comment: string }, scope: CustomerScope = 'account') => forScope(scope).post(`/bookings/${id}/review`, data).then(r => r.data),
 };
 export function customerError(error: unknown) {
   if (axios.isAxiosError(error)) {

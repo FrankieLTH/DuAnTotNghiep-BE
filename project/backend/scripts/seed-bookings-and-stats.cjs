@@ -26,16 +26,16 @@ async function runSeed() {
   // 2. Insert 10 Customers
   console.log('Seeding 10 customers...');
   const customers = [
-    { id: 1, name: 'Nguyễn Văn An', email: 'an.nguyen@gmail.com', phone: '0901234567', dob: '1992-05-15', doc_num: '001092001122' },
-    { id: 2, name: 'Trần Thị Bình', email: 'binh.tran@gmail.com', phone: '0912345678', dob: '1990-03-12', doc_num: '001090005566' },
-    { id: 3, name: 'Lê Hoàng Long', email: 'long.le@gmail.com', phone: '0923456789', dob: '1988-11-04', doc_num: '001088007788' },
-    { id: 4, name: 'Phạm Minh Đức', email: 'duc.pham@gmail.com', phone: '0934567890', dob: '1987-07-22', doc_num: '001087009900' },
-    { id: 5, name: 'Hoàng Thu Trang', email: 'trang.hoang@gmail.com', phone: '0945678901', dob: '1993-09-09', doc_num: '001093002233' },
-    { id: 6, name: 'Vũ Hải Yến', email: 'yen.vu@gmail.com', phone: '0956789012', dob: '1996-02-14', doc_num: '001096004455' },
-    { id: 7, name: 'Đặng Quang Huy', email: 'huy.dang@gmail.com', phone: '0967890123', dob: '1991-01-20', doc_num: '001091007788' },
-    { id: 8, name: 'Bùi Thị Mai', email: 'mai.bui@gmail.com', phone: '0978901234', dob: '1994-12-01', doc_num: '001094008899' },
-    { id: 9, name: 'Đỗ Quốc Toàn', email: 'toan.do@gmail.com', phone: '0989012345', dob: '1989-04-10', doc_num: '001089001144' },
-    { id: 10, name: 'Ngô Bảo Châu', email: 'chau.ngo@gmail.com', phone: '0990123456', dob: '1982-10-10', doc_num: '001082003366' },
+    { id: 1, name: 'Nguyễn Văn An', email: 'demo-contact-07@example.test', phone: '0901234567', dob: '1992-05-15', doc_num: '001092001122' },
+    { id: 2, name: 'Trần Thị Bình', email: 'demo-contact-08@example.test', phone: '0912345678', dob: '1990-03-12', doc_num: '001090005566' },
+    { id: 3, name: 'Lê Hoàng Long', email: 'demo-contact-09@example.test', phone: '0923456789', dob: '1988-11-04', doc_num: '001088007788' },
+    { id: 4, name: 'Phạm Minh Đức', email: 'demo-contact-10@example.test', phone: '0934567890', dob: '1987-07-22', doc_num: '001087009900' },
+    { id: 5, name: 'Hoàng Thu Trang', email: 'demo-contact-11@example.test', phone: '0945678901', dob: '1993-09-09', doc_num: '001093002233' },
+    { id: 6, name: 'Vũ Hải Yến', email: 'demo-contact-12@example.test', phone: '0956789012', dob: '1996-02-14', doc_num: '001096004455' },
+    { id: 7, name: 'Đặng Quang Huy', email: 'demo-contact-13@example.test', phone: '0967890123', dob: '1991-01-20', doc_num: '001091007788' },
+    { id: 8, name: 'Bùi Thị Mai', email: 'demo-contact-14@example.test', phone: '0978901234', dob: '1994-12-01', doc_num: '001094008899' },
+    { id: 9, name: 'Đỗ Quốc Toàn', email: 'demo-contact-15@example.test', phone: '0989012345', dob: '1989-04-10', doc_num: '001089001144' },
+    { id: 10, name: 'Ngô Bảo Châu', email: 'demo-contact-16@example.test', phone: '0990123456', dob: '1982-10-10', doc_num: '001082003366' },
   ];
 
   for (const c of customers) {

@@ -37,6 +37,17 @@ export class BasketService {
    * Tìm kiếm và xây dựng danh sách Giỏ phòng
    */
   async getBaskets(criteria: SearchCriteria): Promise<Basket[]> {
+    return (await this.getBasketsWithAvailability(criteria)).baskets;
+  }
+
+  getAvailableRoomVariants(criteria: SearchCriteria) {
+    return this.availabilityService.getAvailableRoomVariants(criteria);
+  }
+
+  async getBasketsWithAvailability(criteria: SearchCriteria): Promise<{
+    baskets: Basket[];
+    maxAvailableRoomsAtOneBranch: number;
+  }> {
     const cacheKey = [
       criteria.apartmentId || 'all',
       criteria.checkIn,
@@ -56,6 +67,11 @@ export class BasketService {
 
     // 1. Lấy danh sách loại phòng còn trống từ AvailabilityService
     const availableTypes = await this.availabilityService.getAvailableRoomTypes(criteria);
+    const roomsByBranch = new Map<number, number>();
+    for (const type of availableTypes) {
+      roomsByBranch.set(type.apartmentId, (roomsByBranch.get(type.apartmentId) ?? 0) + type.availableCount);
+    }
+    const maxAvailableRoomsAtOneBranch = Math.max(0, ...roomsByBranch.values());
 
     // 2. Tra cứu voucher nếu khách có nhập mã
     let voucherRule: VoucherRule | null = null;
@@ -110,7 +126,7 @@ export class BasketService {
     // Lưu cache 30 giây
 
 
-    return baskets;
+    return { baskets, maxAvailableRoomsAtOneBranch };
   }
 
   private async findVoucher(code: string): Promise<VoucherRule | null> {

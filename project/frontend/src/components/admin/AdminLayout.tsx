@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import api, { adminAuthHeaders } from '../../services/api';
 import {
   IconDashboard,
   IconBooking,
@@ -24,7 +25,7 @@ export interface AdminUser {
   name: string;
   email: string;
   role: AdminRole;
-  branchId?: number; // 1 = CN1, 2 = CN2; undefined/0 = Tất cả (chỉ cho Admin)
+  branchId?: number;
   branchName?: string;
 }
 
@@ -34,6 +35,7 @@ export type AdminScreenKey =
   | 'rooms'
   | 'branches'
   | 'customers'
+  | 'reviews'
   | 'vouchers'
   | 'staff'
   | 'access-codes'
@@ -43,7 +45,7 @@ export interface AdminLayoutProps {
   currentUser: AdminUser;
   activeScreen: AdminScreenKey;
   onNavigate: (screen: AdminScreenKey) => void;
-  selectedBranchId: number; // 0 = Tất cả chi nhánh, 1 = CN1, 2 = CN2
+  selectedBranchId: number; // 0 = Tất cả chi nhánh
   onBranchChange: (branchId: number) => void;
   onLogout: () => void;
   children: React.ReactNode;
@@ -53,11 +55,6 @@ export interface AdminLayoutProps {
   headerActions?: React.ReactNode;
   onQuickSearch?: (query: string) => void;
 }
-
-const BRANCHES_LIST = [
-  { id: 1, name: 'Chi nhánh 1 - Triền Núi Nhỏ', address: 'Đường Hải Đăng, Phường 2, TP. Vũng Tàu' },
-  { id: 2, name: 'Chi nhánh 2 - Bãi Trước / Núi Lớn', address: 'Đường Vi Ba, Phường 1, TP. Vũng Tàu' },
-];
 
 export const AdminLayout: React.FC<AdminLayoutProps> = ({
   currentUser,
@@ -78,6 +75,16 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const [showChangePasswordModal, setShowChangePasswordModal] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [branches, setBranches] = useState<Array<{ id: number; name: string }>>([]);
+
+  useEffect(() => {
+    if (currentUser.role !== 'admin') return;
+    let active = true;
+    api.get<Array<{ id: number; name: string }>>('/admin/branches', { headers: adminAuthHeaders() })
+      .then(({ data }) => { if (active && Array.isArray(data)) setBranches(data); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [activeScreen, currentUser.id, currentUser.role]);
 
   // Password change states
   const [oldPassword, setOldPassword] = useState('');
@@ -103,6 +110,15 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
       adminOnly: true,
     },
     { key: 'customers', label: 'Khách hàng', icon: <IconCustomer className="w-4 h-4" /> },
+    {
+      key: 'reviews',
+      label: 'Đánh giá khách hàng',
+      icon: (
+        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z" />
+        </svg>
+      ),
+    },
     { key: 'vouchers', label: 'Mã giảm giá', icon: <IconVoucher className="w-4 h-4" /> },
     {
       key: 'staff',
@@ -253,7 +269,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
       {/* 2. MAIN CONTAINER */}
       {/* ========================================================================= */}
       <div
-        className={`flex-1 flex flex-col min-h-screen transition-all duration-200 ${
+        className={`flex-1 min-w-0 flex flex-col min-h-screen transition-all duration-200 ${
           isSidebarCollapsed ? 'pl-16' : 'pl-60'
         }`}
       >
@@ -267,20 +283,20 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
                 <div className="flex items-center gap-1.5 text-xs text-[#44403C]">
                   <span className="hidden sm:inline font-medium text-[#78716C]">Chi nhánh:</span>
                   <select
+                    aria-label="Chi nhánh"
                     value={selectedBranchId}
                     onChange={(e) => onBranchChange(Number(e.target.value))}
-                    className="h-8 px-2.5 bg-[#FAF9F7] text-xs font-semibold text-[#1C1917] border border-[#DDD7CE] rounded-[6px] focus:outline-none focus:ring-1 focus:ring-[#B4532A] cursor-pointer"
+                    className="h-8 max-w-[12rem] sm:max-w-[19rem] px-2.5 bg-[#FAF9F7] text-xs font-semibold text-[#1C1917] border border-[#DDD7CE] rounded-[6px] focus:outline-none focus:ring-1 focus:ring-[#B4532A] cursor-pointer"
                   >
-                    <option value={0}>Tất cả chi nhánh (2 chi nhánh)</option>
-                    <option value={1}>CN1: Triền Núi Nhỏ</option>
-                    <option value={2}>CN2: Bãi Trước / Núi Lớn</option>
+                    <option value={0}>Tất cả chi nhánh{branches.length > 0 ? ` (${branches.length})` : ''}</option>
+                    {branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.name}</option>)}
                   </select>
                 </div>
               ) : (
                 <div className="flex items-center gap-1.5 text-xs">
                   <span className="hidden sm:inline text-[#78716C]">Chi nhánh:</span>
                   <span className="font-semibold text-[#1C1917] bg-[#F2EFE9] px-2.5 py-1 rounded-[4px] border border-[#DDD7CE]">
-                    {currentUser.branchName || 'CN1: Triền Núi Nhỏ'}
+                    {currentUser.branchName || (currentUser.branchId ? `Chi nhánh #${currentUser.branchId}` : 'Chưa gán chi nhánh')}
                   </span>
                 </div>
               )}
@@ -310,18 +326,10 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
               </Badge>
             )}
 
-            {/* Role & Branch pill */}
+            {/* Role pill */}
             <div className="hidden lg:flex items-center gap-1.5 px-2.5 py-1 bg-[#F9F8F6] border border-[#E5E0D8] rounded-[6px] text-xs">
               <span className="font-semibold text-[#1C1917]">
                 {currentUser.role === 'admin' ? 'ADMIN (Toàn quyền)' : 'QUẢN LÝ (Vận hành)'}
-              </span>
-              <span className="text-[#A8A29E]">•</span>
-              <span className="text-[#78716C]">
-                {currentUser.role === 'admin'
-                  ? selectedBranchId === 0
-                    ? '2 Chi nhánh'
-                    : `CN${selectedBranchId}`
-                  : currentUser.branchName || 'CN1'}
               </span>
             </div>
 

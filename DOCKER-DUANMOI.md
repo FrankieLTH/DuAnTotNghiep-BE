@@ -25,7 +25,7 @@ Docker Compose dùng project `duanmoi`, network và volume riêng. Các containe
 
 Lần chạy đầu, script tạo schema từ entity hiện tại trong database trống `duanmoi` và nạp 3 chi nhánh, 12 loại phòng, 36 phòng cùng dữ liệu danh mục. Các lần chạy sau giữ nguyên dữ liệu hiện có. Không nhập SQL cũ hoặc chạy lại migration 001–006 lên schema này.
 
-Trang đăng nhập quản trị hiện dùng tài khoản demo có sẵn trong giao diện: `admin@homestay.com` / `admin123`. Đây là cơ chế demo hiện có của dự án. Tài khoản API được tạo riêng là `admin@duanmoi.local` / `duanmoi123`.
+Trang đăng nhập quản trị hiện dùng tài khoản demo có sẵn trong giao diện: `admin@homestay.com` / `admin123`. Đây là cơ chế demo hiện có của dự án. Tài khoản API được tạo riêng là `admin@duanmoi.local` / `Local-Demo-Booking-2026`.
 
 ```powershell
 # Xem trạng thái

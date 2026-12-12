@@ -21,9 +21,9 @@ async function seed() {
   }
 
   // 2. Staff
-  const passwordHash = await bcrypt.hash('duanmoi123', 10);
+  const passwordHash = await bcrypt.hash('Local-Demo-Booking-2026', 10);
   const staffMembers = [
-    { id: 1, role_id: 1, apartment_id: null, full_name: 'Nguyễn Quản Trị Viên', email: 'admin@homestay.vn', phone: '0900000001' },
+    { id: 1, role_id: 1, apartment_id: null, full_name: 'Nguyễn Quản Trị Viên', email: 'admin@example.test', phone: '0900000001' },
     { id: 2, role_id: 2, apartment_id: 1, full_name: 'Trần Quản Lý Hải Đăng', email: 'manager.badinh@homestay.vn', phone: '0900000002' },
     { id: 3, role_id: 2, apartment_id: 2, full_name: 'Lê Quản Lý Thiền Môn', email: 'manager.caugiay@homestay.vn', phone: '0900000003' },
     { id: 4, role_id: 2, apartment_id: 3, full_name: 'Phạm Quản Lý Triền Núi', email: 'manager.hoankiem@homestay.vn', phone: '0900000004' },

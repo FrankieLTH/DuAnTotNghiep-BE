@@ -1,120 +1,77 @@
-import React from 'react';
+import { useEffect, useState } from 'react';
+import { getRooms, type RoomItem } from '../../services/dataService';
 
 interface SpacesBentoSectionProps {
-  onExplore?: () => void;
+  onExplore: () => void;
+  onSelectRoom: (roomId: number) => void;
 }
 
-export const SpacesBentoSection: React.FC<SpacesBentoSectionProps> = ({ onExplore }) => {
+function selectSpaces(rooms: RoomItem[]) {
+  const types = new Map<string, RoomItem>();
+  const photos = new Set<string>();
+  const ordered = rooms.filter(room => room.images.length && room.status !== 'inactive' && room.status !== 'maintenance')
+    .sort((a, b) => (parseFloat(b.area) || 0) - (parseFloat(a.area) || 0) || a.id - b.id);
+  const byArea = new Map<string, RoomItem>();
+  for (const room of ordered) {
+    if (!byArea.has(room.area)) byArea.set(room.area, room);
+  }
+  const sizes = [...byArea.values()];
+  const varied = [sizes[0], sizes[Math.floor((sizes.length - 1) / 2)], sizes[sizes.length - 1]];
+  for (const room of [...varied, ...ordered]) {
+    if (!room) continue;
+    const key = room.room_type_parent_name || room.room_type_name;
+    const image = [...room.images.slice(1), room.images[0]].find(url => !photos.has(url));
+    if (!image || types.has(key)) continue;
+    types.set(key, { ...room, images: [image, ...room.images.filter(url => url !== image)] });
+    photos.add(image);
+    if (types.size === 3) break;
+  }
+  return [...types.values()];
+}
+
+function SpacePhoto({ room }: { room: RoomItem }) {
+  const [imageIndex, setImageIndex] = useState(0);
+  const image = room.images[imageIndex];
+  return image ? (
+    <img src={image} alt="" loading="lazy" decoding="async"
+      onError={() => setImageIndex(index => index + 1)} />
+  ) : null;
+}
+
+export function SpacesBentoSection({ onExplore, onSelectRoom }: SpacesBentoSectionProps) {
+  const [rooms, setRooms] = useState<RoomItem[]>();
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    getRooms().then(items => { if (active) setRooms(selectSpaces(items)); })
+      .catch(() => { if (active) { setFailed(true); setRooms([]); } });
+    return () => { active = false; };
+  }, []);
+
   return (
-    <section className="py-20 md:py-28 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto font-sans relative">
-      {/* Ảnh nền texture kiến trúc nhẹ phía sau section */}
-      <div className="absolute inset-0 -mx-4 sm:-mx-8 rounded-3xl overflow-hidden pointer-events-none opacity-40">
-        <img
-          src="https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=1920&q=80"
-          alt="Cảm hứng kiến trúc Đồi Bông Gòn"
-          className="w-full h-full object-cover filter blur-md"
-        />
-        <div className="absolute inset-0 bg-[#FAF6F0]/85" />
-      </div>
-
-      <div className="relative z-10">
-        {/* Tiêu đề & Nút khám phá */}
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between mb-10 md:mb-12 gap-4 pb-4 border-b border-[#E8E2D8]">
-          <div>
-            <span className="text-xs uppercase tracking-[0.2em] font-semibold text-[#C4572E] block mb-2">
-              Cảm hứng kiến trúc & Không gian
-            </span>
-            <h2 className="font-serif font-bold text-2xl sm:text-3xl md:text-4xl text-[#241C18] tracking-tight">
-              Nghệ thuật lưu trú giữa thiên nhiên
-            </h2>
-          </div>
-          <button
-            onClick={onExplore}
-            className="inline-flex items-center gap-2 border border-[#241C18] text-[#241C18] hover:bg-[#241C18] hover:text-white px-5 py-2.5 rounded-full text-xs font-semibold tracking-wider transition-colors self-start sm:self-auto cursor-pointer"
-          >
-            <span>Khám phá 6 hạng phòng</span>
-            <span>→</span>
-          </button>
-        </div>
-
-        {/* Bento Grid hình ảnh */}
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-5 min-h-[500px]">
-          {/* Khối lớn bên trái (md:col-span-7) */}
-          <div
-            onClick={onExplore}
-            className="md:col-span-7 relative rounded-3xl overflow-hidden shadow-sm group cursor-pointer min-h-[360px] md:min-h-full border border-[#E8E2D8]"
-          >
-            <img
-              src="https://images.unsplash.com/photo-1590490360182-c33d57733427?auto=format&fit=crop&w=1200&q=80"
-              alt="Studio Nghỉ Dưỡng Riêng Tư"
-              className="w-full h-full object-cover object-center group-hover:scale-103 transition-transform duration-700 ease-out"
-            />
-            <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-transparent pointer-events-none" />
-            <div className="absolute bottom-0 left-0 right-0 p-6 sm:p-8 text-white space-y-2">
-              <span className="text-[10px] uppercase tracking-widest text-[#F4BE9B] font-mono font-semibold block">
-                ★ BOUTIQUE SANCTUARY
+    <section className="mx-auto max-w-7xl px-5 py-16 sm:px-8 md:py-24 lg:px-12" aria-labelledby="spaces-home-heading">
+      <header className="mb-7 flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
+        <h2 id="spaces-home-heading" className="home-feature-heading font-serif">Nghệ thuật lưu trú</h2>
+        <button type="button" onClick={onExplore} className="home-section-link">Xem tất cả phòng →</button>
+      </header>
+      {rooms?.length ? (
+        <div className={`home-space-grid home-space-grid-${rooms.length}`}>
+          {rooms.map(room => (
+            <button type="button" key={room.id} className="home-space-card" onClick={() => onSelectRoom(room.id)}>
+              <SpacePhoto room={room} />
+              <span className="home-space-card-body">
+                <span className="text-xs text-[#fff4e8]">{room.apartment_name} · Ảnh minh họa</span>
+                <span className="block font-serif text-2xl leading-tight sm:text-3xl">{room.room_type_name}</span>
+                <span className="text-sm text-[#fff4e8]">
+                  {[parseFloat(room.area) > 0 ? `${parseFloat(room.area)} m²` : '', room.max_occupancy > 0 ? `Tối đa ${room.max_occupancy} khách` : ''].filter(Boolean).join(' · ')}
+                </span>
+                <span className="mt-1 block text-sm font-semibold underline underline-offset-4">Xem chi tiết →</span>
               </span>
-              <h3 className="font-serif font-bold text-xl sm:text-2xl text-white">
-                Sunset Penthouse & Jacuzzi 270°
-              </h3>
-              <p className="text-xs text-white/80 max-w-lg font-light leading-relaxed">
-                Tầng cao ngắm trọn hoàng hôn biển Vũng Tàu, trang bị bồn sục Jacuzzi ngoài trời và ban công mộc mạc.
-              </p>
-            </div>
-          </div>
-
-          {/* Khối bên phải (md:col-span-5) */}
-          <div className="md:col-span-5 flex flex-col gap-5">
-            {/* Thẻ trên */}
-            <div
-              onClick={onExplore}
-              className="flex-1 relative rounded-3xl overflow-hidden shadow-sm group cursor-pointer min-h-[200px] border border-[#E8E2D8]"
-            >
-              <img
-                src="https://images.unsplash.com/photo-1618773928121-c32242e63f39?auto=format&fit=crop&w=800&q=80"
-                alt="Hillside Studio & Workspace"
-                className="w-full h-full object-cover object-center group-hover:scale-103 transition-transform duration-700 ease-out"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-transparent pointer-events-none" />
-              <div className="absolute bottom-0 left-0 right-0 p-5 sm:p-6 text-white space-y-1">
-                <span className="text-[10px] uppercase tracking-widest text-[#F4BE9B] font-mono font-semibold block">
-                  LÀM VIỆC & NGHỈ DƯỠNG
-                </span>
-                <h4 className="font-serif font-bold text-base sm:text-lg text-white">
-                  Hillside Studio & Workspace
-                </h4>
-                <p className="text-[11px] text-white/80 font-light">
-                  Bàn làm việc gỗ sồi nhìn ra triền núi, Wi-Fi 100Mbps cùng ánh sáng tự nhiên lý tưởng.
-                </p>
-              </div>
-            </div>
-
-            {/* Thẻ dưới */}
-            <div
-              onClick={onExplore}
-              className="flex-1 relative rounded-3xl overflow-hidden shadow-sm group cursor-pointer min-h-[200px] border border-[#E8E2D8]"
-            >
-              <img
-                src="https://images.unsplash.com/photo-1584622650111-993a426fbf0a?auto=format&fit=crop&w=800&q=80"
-                alt="The Cotton Cloud Suite"
-                className="w-full h-full object-cover object-center group-hover:scale-103 transition-transform duration-700 ease-out"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-transparent pointer-events-none" />
-              <div className="absolute bottom-0 left-0 right-0 p-5 sm:p-6 text-white space-y-1">
-                <span className="text-[10px] uppercase tracking-widest text-[#F4BE9B] font-mono font-semibold block">
-                  FAVORITE COUPLES
-                </span>
-                <h4 className="font-serif font-bold text-base sm:text-lg text-white">
-                  The Cotton Cloud Suite
-                </h4>
-                <p className="text-[11px] text-white/80 font-light">
-                  Bồn tắm ngâm thảo dược view ban công ngắm sao trời, giường nệm êm ái cho kỳ nghỉ ngọt ngào.
-                </p>
-              </div>
-            </div>
-          </div>
+            </button>
+          ))}
         </div>
-      </div>
+      ) : <p role="status" className="text-stone-600">{failed ? 'Chưa tải được thông tin phòng.' : rooms ? 'Chưa có phòng với ảnh minh họa.' : 'Đang tải thông tin phòng…'}</p>}
     </section>
   );
-};
+}

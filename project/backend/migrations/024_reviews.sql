@@ -1,0 +1,22 @@
+CREATE TABLE IF NOT EXISTS reviews (
+  id INT NOT NULL AUTO_INCREMENT,
+  booking_id INT NOT NULL,
+  customer_id INT NOT NULL,
+  apartment_id INT NOT NULL,
+  rating TINYINT UNSIGNED NOT NULL,
+  comment TEXT NOT NULL,
+  is_hidden TINYINT(1) NOT NULL DEFAULT 0,
+  is_demo TINYINT(1) NOT NULL DEFAULT 0,
+  staff_reply TEXT NULL,
+  replied_by INT NULL,
+  replied_at DATETIME NULL,
+  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_reviews_booking (booking_id),
+  KEY idx_reviews_public (is_hidden, is_demo, created_at DESC, id DESC),
+  CONSTRAINT chk_reviews_rating CHECK (rating BETWEEN 1 AND 5),
+  CONSTRAINT fk_reviews_booking FOREIGN KEY (booking_id) REFERENCES bookings (id) ON DELETE CASCADE,
+  CONSTRAINT fk_reviews_customer FOREIGN KEY (customer_id) REFERENCES customer (customer_id),
+  CONSTRAINT fk_reviews_apartment FOREIGN KEY (apartment_id) REFERENCES apartments (id),
+  CONSTRAINT fk_reviews_replier FOREIGN KEY (replied_by) REFERENCES staff (staff_id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

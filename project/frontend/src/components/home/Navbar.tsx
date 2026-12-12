@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 
 interface NavbarProps {
   onOpenBookingModal?: () => void;
@@ -12,6 +12,18 @@ export const Navbar: React.FC<NavbarProps> = ({
   currentView = 'home',
 }) => {
   const [menuOpen, setMenuOpen] = useState(false);
+  const notice = useRef<HTMLParagraphElement>(null);
+  const [noticeHeight, setNoticeHeight] = useState(28);
+
+  useLayoutEffect(() => {
+    const element = notice.current;
+    if (!element) return;
+    const measure = () => setNoticeHeight(Math.ceil(element.getBoundingClientRect().height));
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
 
   // Khóa scroll khi mở menu
   useEffect(() => {
@@ -35,8 +47,9 @@ export const Navbar: React.FC<NavbarProps> = ({
   return (
     <>
       {/* THANH MENU NAV NGANG LỚN HƠN, NỀN NÂU ĐEN ĐẶC KHÔNG BỊ CHÌM VÀO NỀN TRẮNG */}
-      <header className="fixed top-0 left-0 right-0 z-40 bg-[#191412] text-white shadow-xl border-b border-[#33231B] py-4 sm:py-4.5 font-sans transition-all">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative flex flex-wrap items-center justify-between gap-y-3 min-h-[52px]">
+      <header className="fixed top-0 left-0 right-0 z-40 bg-[#191412] text-white shadow-xl border-b border-[#33231B] font-sans">
+        <p ref={notice} className="bg-[#f5eee4] px-4 py-1.5 text-center text-xs font-semibold leading-4 text-[#5a382a]">Website sinh viên - không phục vụ cho mục đích thương mại</p>
+        <div className="max-w-7xl mx-auto px-4 py-4 sm:px-6 lg:px-8 relative flex flex-wrap items-center justify-between gap-y-3 min-h-[84px]">
           
           {/* 1. BÊN TRÁI: NÚT MENU TO RÕ RÀNG */}
           <div className="flex items-center">
@@ -110,6 +123,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
         </div>
       </header>
+      <div aria-hidden="true" style={{ height: noticeHeight }} />
 
       {/* MENU DRAWER TRƯỢT MƯỢT MÀ */}
       <div
@@ -163,11 +177,10 @@ export const Navbar: React.FC<NavbarProps> = ({
             <nav className="mt-6 space-y-2">
               {[
                 { id: 'home', label: 'Trang chủ', sub: 'Khởi đầu hành trình nghỉ dưỡng' },
-                { id: 'room-list', label: 'Danh Sách Phòng & Căn Hộ', sub: 'Bộ sưu tập 6 hạng phòng sẵn sàng đón khách' },
-                { id: 'vouchers', label: 'Ưu Đãi & Voucher', sub: 'Giảm 15% khi đặt từ 2 đêm trực tiếp' },
+                { id: 'room-list', label: 'Danh sách phòng & căn hộ', sub: 'Xem các loại phòng theo chi nhánh' },
+                { id: 'vouchers', label: 'Ưu đãi & voucher', sub: 'Xem mã đang áp dụng' },
                 { id: 'locations', label: 'Điểm tham quan lân cận', sub: 'Bản đồ du lịch khám phá Vũng Tàu' },
-                { id: 'admin', label: 'Cổng Quản trị & Sale', sub: 'Hệ thống vận hành & quản lý homestay' },
-                { id: 'support', label: 'Hỗ trợ khách hàng', sub: 'Hotline 0908.888.888 & Chính sách lưu trú' },
+                { id: 'support', label: 'Hỗ trợ khách hàng', sub: 'Liên hệ và chính sách lưu trú' },
               ].map((item) => {
                 const isActive = currentView === item.id;
                 return (

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { parseVoucherNumber } from './voucher-number';
 import {
   TableContainer,
   TableHeader,
@@ -36,6 +37,16 @@ interface VouchersScreenProps {
   onShowToast: (msg: string, type?: 'success' | 'error' | 'warning' | 'info') => void;
 }
 
+type VoucherNumericField = 'discountValue' | 'maxDiscountAmount' | 'minOrderValue' | 'usageLimit';
+type VoucherDraft = Omit<VoucherItem, VoucherNumericField> & Record<VoucherNumericField, string>;
+const numericFields = ['discountValue', 'maxDiscountAmount', 'minOrderValue', 'usageLimit'] as const;
+const voucherDraft = (voucher: VoucherItem): VoucherDraft => ({ ...voucher,
+  discountValue: voucher.discountValue ? voucher.discountValue.toLocaleString('vi-VN') : '',
+  maxDiscountAmount: voucher.maxDiscountAmount ? voucher.maxDiscountAmount.toLocaleString('vi-VN') : '',
+  minOrderValue: voucher.minOrderValue ? voucher.minOrderValue.toLocaleString('vi-VN') : '',
+  usageLimit: voucher.usageLimit ? voucher.usageLimit.toLocaleString('vi-VN') : '',
+});
+
 export const VouchersScreen: React.FC<VouchersScreenProps> = ({
   currentUser,
   onShowToast,
@@ -55,7 +66,7 @@ export const VouchersScreen: React.FC<VouchersScreenProps> = ({
     }
   };
   useEffect(() => { void loadVouchers(); }, []);
-  const [selectedVoucher, setSelectedVoucher] = useState<VoucherItem | null>(null);
+  const [selectedVoucher, setSelectedVoucher] = useState<VoucherDraft | null>(null);
   const [showDrawer, setShowDrawer] = useState<boolean>(false);
   const [showDeactivateConfirm, setShowDeactivateConfirm] = useState<boolean>(false);
   const [voucherToDeactivate, setVoucherToDeactivate] = useState<VoucherItem | null>(null);
@@ -66,8 +77,15 @@ export const VouchersScreen: React.FC<VouchersScreenProps> = ({
       onShowToast('Vui lòng nhập đầy đủ mã voucher và tiêu đề.', 'error');
       return;
     }
+    const [discountValue, maxDiscountAmount, minOrderValue, usageLimit] = numericFields.map(field =>
+      parseVoucherNumber(selectedVoucher[field], field === 'discountValue' && selectedVoucher.discountType === 'percent'));
+    if (!discountValue || maxDiscountAmount === undefined || minOrderValue === undefined || usageLimit === undefined
+      || Math.max(discountValue, maxDiscountAmount, minOrderValue) >= 1e10 || usageLimit > 2147483647) {
+      onShowToast('Kiểm tra giá trị giảm và các giới hạn. Nhập tiền như 100.000 hoặc phần trăm như 12,5.', 'error');
+      return;
+    }
     try {
-      await adminBackofficeService.saveVoucher(selectedVoucher as VoucherApiItem);
+      await adminBackofficeService.saveVoucher({ ...selectedVoucher, discountValue, maxDiscountAmount, minOrderValue, usageLimit });
       await loadVouchers();
       onShowToast(`Đã lưu mã giảm giá "${selectedVoucher.code}" thành công.`, 'success');
       setShowDrawer(false);
@@ -110,7 +128,7 @@ export const VouchersScreen: React.FC<VouchersScreenProps> = ({
             size="sm"
             icon={<IconPlus className="w-4 h-4" />}
             onClick={() => {
-              setSelectedVoucher({
+              setSelectedVoucher(voucherDraft({
                 id: 0,
                 code: '',
                 title: '',
@@ -123,7 +141,7 @@ export const VouchersScreen: React.FC<VouchersScreenProps> = ({
                 validFrom: '2026-11-04',
                 validTo: '2026-12-31',
                 isActive: true,
-              });
+              }));
               setShowDrawer(true);
             }}
           >
@@ -206,7 +224,7 @@ export const VouchersScreen: React.FC<VouchersScreenProps> = ({
                     size="sm"
                     icon={<IconEdit className="w-3.5 h-3.5" />}
                     onClick={() => {
-                      setSelectedVoucher(v);
+                      setSelectedVoucher(voucherDraft(v));
                       setShowDrawer(true);
                     }}
                   >
@@ -289,7 +307,7 @@ export const VouchersScreen: React.FC<VouchersScreenProps> = ({
                 onChange={(e) =>
                   setSelectedVoucher({
                     ...selectedVoucher,
-                    discountType: e.target.value as any,
+                    discountType: e.target.value as VoucherItem['discountType'], discountValue: '',
                   })
                 }
               >
@@ -299,13 +317,14 @@ export const VouchersScreen: React.FC<VouchersScreenProps> = ({
 
               <Input
                 label="Giá trị giảm"
-                type="number"
+                inputMode={selectedVoucher.discountType === 'percent' ? 'decimal' : 'numeric'}
+                placeholder={selectedVoucher.discountType === 'percent' ? 'Ví dụ 12,5' : 'Ví dụ 100.000'}
                 disabled={currentUser.role === 'manager'}
                 value={selectedVoucher.discountValue}
                 onChange={(e) =>
                   setSelectedVoucher({
                     ...selectedVoucher,
-                    discountValue: Number(e.target.value),
+                    discountValue: e.target.value,
                   })
                 }
               />
@@ -314,29 +333,34 @@ export const VouchersScreen: React.FC<VouchersScreenProps> = ({
             <div className="grid grid-cols-2 gap-3">
               <Input
                 label="Giảm tối đa (VNĐ)"
-                type="number"
+                inputMode="numeric"
+                placeholder="Không giới hạn"
                 disabled={currentUser.role === 'manager'}
                 value={selectedVoucher.maxDiscountAmount}
                 onChange={(e) =>
                   setSelectedVoucher({
                     ...selectedVoucher,
-                    maxDiscountAmount: Number(e.target.value),
+                    maxDiscountAmount: e.target.value,
                   })
                 }
               />
               <Input
                 label="Giá trị đơn hàng tối thiểu"
-                type="number"
+                inputMode="numeric"
+                placeholder="Ví dụ 500.000"
                 disabled={currentUser.role === 'manager'}
                 value={selectedVoucher.minOrderValue}
                 onChange={(e) =>
                   setSelectedVoucher({
                     ...selectedVoucher,
-                    minOrderValue: Number(e.target.value),
+                    minOrderValue: e.target.value,
                   })
                 }
               />
             </div>
+
+            <Input label="Giới hạn lượt dùng" inputMode="numeric" placeholder="Không giới hạn" value={selectedVoucher.usageLimit}
+              disabled={currentUser.role === 'manager'} onChange={event => setSelectedVoucher({ ...selectedVoucher, usageLimit: event.target.value })} />
 
             <div className="grid grid-cols-2 gap-3">
               <Input

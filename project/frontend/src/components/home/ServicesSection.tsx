@@ -1,85 +1,119 @@
-import React from 'react';
+import { useEffect, useState, type KeyboardEvent } from 'react';
+import api from '../../services/api';
+import type { AmenityItem, ServiceItem } from '../../services/dataService';
+import { useRoomSlideMotion } from './useRoomSlideMotion';
 
-export const ServicesSection: React.FC = () => {
-  const services = [
-    {
-      id: 1,
-      title: 'Dọn phòng chu đáo',
-      subtitle: 'Không gian luôn tinh tươm, ngát hương tinh dầu tự nhiên mỗi khi bạn trở về.',
-      image: 'https://images.unsplash.com/photo-1581578731548-c64695cc6952?auto=format&fit=crop&w=800&q=80',
-      tag: 'Tiêu chuẩn cao cấp',
-    },
-    {
-      id: 2,
-      title: 'Bữa sáng bản địa',
-      subtitle: 'Thưởng thức phong vị cà phê hạt mộc và đặc sản tươi ngon mỗi sáng.',
-      image: 'https://images.unsplash.com/photo-1525351484163-7529414344d8?auto=format&fit=crop&w=800&q=80',
-      tag: 'Ẩm thực dinh dưỡng',
-    },
-    {
-      id: 3,
-      title: 'Tiệc nướng BBQ',
-      subtitle: 'Khu vực tiệc ngoài trời đón gió đồi lãng mạn cho gia đình và bạn bè.',
-      image: 'https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80',
-      tag: 'Không gian mở',
-    },
-    {
-      id: 4,
-      title: 'Giặt sấy tự động',
-      subtitle: 'Hệ thống máy giặt và sấy khô hiện đại sẵn sàng 24/7 trong suốt kỳ nghỉ.',
-      image: 'https://images.unsplash.com/photo-1545173168-9f1947eebb7f?auto=format&fit=crop&w=800&q=80',
-      tag: 'Tiện ích 24/7',
-    },
-  ];
+type Slide = { id: number; name: string; image: string };
+type CarouselState = Slide[] | null | undefined;
+
+const roomPhotos: ReadonlyArray<readonly [number, string]> = [
+  [1, 'sea-view'],
+  [12, 'balcony'],
+  [14, 'bathtub'],
+  [17, 'kitchenette'],
+];
+
+const servicePhotos = new Map([
+  ['ăn sáng', 'breakfast'],
+  ['đưa đón sân bay', 'airport-transfer'],
+]);
+
+function withPhoto(item: { id: number; name: string }, image: string): Slide {
+  return { id: item.id, name: item.name, image: `/facilities/${image}.webp` };
+}
+
+function FacilityCarousel({ label, items, className, controlsAbove = false }: {
+  label: string;
+  items: CarouselState;
+  className: string;
+  controlsAbove?: boolean;
+}) {
+  const [index, setIndex] = useState(0);
+  const count = items?.length ?? 0;
+  const activeIndex = Math.min(index, Math.max(0, count - 1));
+  const { track, move, pointerHandlers, autoplayHandlers } = useRoomSlideMotion(activeIndex, count, setIndex, 2000);
+  const active = items?.[activeIndex];
+
+  function onKeyDown(event: KeyboardEvent<HTMLElement>) {
+    if (count < 2 || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+    event.preventDefault();
+    move(event.key === 'ArrowLeft' ? -1 : 1);
+  }
+
+  const controls = (
+    <div className="facility-carousel-controls">
+      <button type="button" onClick={() => move(-1)} disabled={count < 2} aria-label={`${label}: ảnh trước`}>
+        <span aria-hidden="true" className="facility-carousel-chevron" />
+      </button>
+      <button type="button" onClick={() => move(1)} disabled={count < 2} aria-label={`${label}: ảnh tiếp theo`}>
+        <span aria-hidden="true" className="facility-carousel-chevron facility-carousel-chevron-next" />
+      </button>
+    </div>
+  );
 
   return (
-    <section className="py-20 md:py-28 px-4 max-w-7xl mx-auto font-sans">
-      {/* Tiêu đề */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between mb-10 md:mb-14 gap-4">
-        <div>
-          <span className="text-xs uppercase tracking-[0.25em] font-semibold text-[#9E472A] block mb-2">
-            Trải nghiệm trọn vẹn
-          </span>
-          <h2 className="font-serif font-bold text-3xl sm:text-4xl text-[#1E1B18] tracking-wide">
-            Dịch vụ & Tiện ích nghỉ dưỡng
-          </h2>
-        </div>
-        <p className="text-xs sm:text-sm text-[#736B63] max-w-md font-light leading-relaxed">
-          Tận hưởng kỳ nghỉ thảnh thơi với các dịch vụ chu đáo, thân thiện từ con người bản địa.
-        </p>
-      </div>
-
-      {/* 4 Thẻ dịch vụ dọc */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-        {services.map((svc) => (
-          <div
-            key={svc.id}
-            className="group relative rounded-2xl overflow-hidden shadow-xs h-[380px] sm:h-[420px] transition-all duration-300 hover:shadow-md cursor-pointer"
-          >
-            <img
-              src={svc.image}
-              alt={svc.title}
-              className="w-full h-full object-cover group-hover:scale-103 transition-transform duration-700 ease-out"
-            />
-            <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-transparent pointer-events-none" />
-
-            <div className="absolute top-4 left-4">
-              <span className="px-2.5 py-1 bg-white/20 backdrop-blur-md rounded text-[10px] uppercase font-semibold text-white">
-                {svc.tag}
-              </span>
-            </div>
-
-            <div className="absolute bottom-0 left-0 right-0 p-6 text-white space-y-1.5">
-              <h3 className="font-serif font-bold text-lg text-white">
-                {svc.title}
-              </h3>
-              <p className="text-xs text-white/80 font-light leading-relaxed line-clamp-2">
-                {svc.subtitle}
-              </p>
-            </div>
+    <article className={`facility-carousel ${className}`} aria-label={label} onKeyDown={onKeyDown} {...autoplayHandlers}>
+      <p className="facility-carousel-label">{label}</p>
+      {controlsAbove && controls}
+      <div className="facility-carousel-window" data-draggable={count > 1} {...pointerHandlers}>
+        {items?.length ? (
+          <div ref={track} className="facility-carousel-track" aria-hidden="true">
+            {(count > 1 ? [-1, 0, 1] : [0]).map(position => {
+              const slide = items[(activeIndex + position + count) % count];
+              return <img key={`${position}-${slide.id}`} src={slide.image} alt="" loading="lazy" decoding="async" draggable={false}
+                className="facility-carousel-photo" style={{ left: `${position * 100}%` }} />;
+            })}
           </div>
-        ))}
+        ) : (
+          <p role="status" className="facility-carousel-empty">
+            {items === null ? 'Chưa tải được dữ liệu.' : items ? 'Chưa có mục ảnh để hiển thị.' : 'Đang tải…'}
+          </p>
+        )}
+      </div>
+      {active && <h3 className="facility-carousel-name font-serif" aria-live="polite" aria-atomic="true">{active.name}</h3>}
+      {!controlsAbove && controls}
+    </article>
+  );
+}
+
+export function ServicesSection() {
+  const [rooms, setRooms] = useState<CarouselState>();
+  const [services, setServices] = useState<CarouselState>();
+
+  useEffect(() => {
+    let active = true;
+    api.get<AmenityItem[]>('/room-facilities')
+      .then(({ data }) => {
+        const features = new Map(data.map(item => [Number(item.id), item]));
+        const slides = roomPhotos.flatMap(([id, image]) => {
+          const feature = features.get(id);
+          return feature ? [withPhoto(feature, image)] : [];
+        });
+        if (active) setRooms(slides);
+      })
+      .catch(() => { if (active) setRooms(null); });
+    api.get<ServiceItem[]>('/services')
+      .then(({ data }) => {
+        const slides = data.flatMap(item => {
+          const image = servicePhotos.get(item.name.trim().toLocaleLowerCase('vi-VN'));
+          return image && !item.is_compensation && item.is_active !== false ? [withPhoto(item, image)] : [];
+        });
+        if (active) setServices(slides);
+      })
+      .catch(() => { if (active) setServices(null); });
+    return () => { active = false; };
+  }, []);
+
+  return (
+    <section id="tien-ich-nghi-duong" className="home-facilities scroll-mt-48 px-5 py-14 sm:px-8 md:scroll-mt-32 md:py-20 lg:px-12" aria-labelledby="facilities-heading">
+      <div className="home-facility-grid mx-auto max-w-[1184px]">
+        <header className="home-facility-header">
+          <h2 id="facilities-heading" className="home-feature-heading font-serif">Tiện ích nghỉ dưỡng</h2>
+          <p className="facility-photo-note">Ảnh minh họa</p>
+        </header>
+        <FacilityCarousel label="Trong phòng" items={rooms} className="home-facility-room" controlsAbove />
+        <FacilityCarousel label="Dịch vụ đặt thêm" items={services} className="home-facility-service" />
       </div>
     </section>
   );
-};
+}
