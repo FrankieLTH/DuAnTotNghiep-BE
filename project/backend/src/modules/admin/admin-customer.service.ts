@@ -1,3 +1,8 @@
+import { createHash } from 'node:crypto';
+import { compare } from 'bcrypt';
+import { record } from './property.service';
+import { ConflictException, ForbiddenException } from '@nestjs/common';
+import { isEmail } from 'class-validator';
 import {
   Injectable,
   Logger,
@@ -184,6 +189,7 @@ export class AdminCustomerService {
     }
 
     const emailClean = dto.email.trim().toLowerCase();
+    if (!isEmail(emailClean)) throw new BadRequestException('Email khách hàng không hợp lệ.');
 
     // Kiểm tra UNIQUE (email)
     const [existing] = await this.dataSource.query(
@@ -454,30 +460,42 @@ export class AdminCustomerService {
   /**
    * 8. GỘP TÀI KHOẢN TRÙNG LẶP
    */
-  async mergeDuplicateAccounts(masterId: number, duplicateId: number, actor: string) {
-    const [master] = await this.dataSource.query(
-      `SELECT customer_id AS id, full_name FROM CUSTOMER WHERE customer_id = ?`, [masterId],
-    );
-    if (!master) throw new NotFoundException(`Không tìm thấy tài khoản chủ #${masterId}`);
-
-    // Di chuyển tất cả booking sang tài khoản chính
-    await this.dataSource.query(
-      `UPDATE BOOKINGS SET customer_id = ? WHERE customer_id = ?`, [masterId, duplicateId],
-    );
-    // Ẩn tài khoản phụ
-    await this.dataSource.query(
-      `UPDATE CUSTOMER SET is_hidden = 1, updated_at = NOW() WHERE customer_id = ?`, [duplicateId],
-    );
-
-    await this.auditLogService.log({
-      actor,
-      action: 'MERGE_CUSTOMER_ACCOUNTS',
-      entity_type: 'CUSTOMER',
-      entity_id: masterId,
-      new_value: { master_id: masterId, merged_duplicate_id: duplicateId },
+  async mergeDuplicateAccounts(data:any, staff:StaffContext, apply:boolean) {
+    if (staff.role !== 'admin' || !staff.staffId) throw new ForbiddenException();
+    const pair=[data.master_id,data.duplicate_id];
+    if (pair[0]===pair[1] || pair.some(id=>!Number.isSafeInteger(id)||id<1))
+      throw new BadRequestException('Chọn hai tài khoản khác nhau.');
+    return this.dataSource.transaction(async m=>{
+      const customers=await m.query(`SELECT customer_id id,full_name,email,phone,id_number,is_hidden,is_blocked,
+        wallet_balance,wallet_reserved FROM customer WHERE customer_id IN (?) ORDER BY customer_id FOR UPDATE`,[pair]);
+      if(customers.length!==2) throw new NotFoundException('Không tìm thấy đủ hai tài khoản.');
+      const [master,duplicate]=pair.map(id=>customers.find(c=>c.id===id));
+      const bookings=await m.query(`SELECT b.id,b.customer_id,b.booking_code,b.booking_status,b.total_price,v.code voucher,
+          EXISTS(SELECT 1 FROM payments p WHERE p.booking_id=b.id AND (p.payment_status='pending' OR JSON_EXTRACT(p.provider_data,'$.review_required')=true)) payment_pending,
+          EXISTS(SELECT 1 FROM refunds r WHERE r.booking_id=b.id AND r.status IN ('requested','approved')) refund_pending,
+          JSON_EXTRACT(b.checkout_data,'$.requests[*].status') requests
+        FROM bookings b LEFT JOIN vouchers v ON v.id=b.voucher_id WHERE b.customer_id IN (?) ORDER BY b.id FOR UPDATE`,[pair]);
+      const blockers:string[]=[];
+      if(customers.some(c=>c.is_hidden || c.is_blocked)) blockers.push('Có tài khoản ẩn hoặc bị chặn.');
+      if(master.id_number && duplicate.id_number && master.id_number!==duplicate.id_number) blockers.push('Giấy tờ nhận dạng khác nhau.');
+      if(customers.some(c=>Number(c.wallet_reserved)!==0)) blockers.push('Có số dư đang được giữ.');
+      if(bookings.some(b=>b.payment_pending || b.refund_pending || /pending|reviewing/.test(JSON.stringify(b.requests))
+        || ['draft','pending_payment','checked_in'].includes(b.booking_status))) blockers.push('Còn đơn đang ở, giữ chỗ hoặc giao dịch, yêu cầu chưa kết thúc.');
+      const balance=Number(master.wallet_balance)+Number(duplicate.wallet_balance);
+      const before={master:pair[0],duplicate:pair[1],bookings,customers:customers.map(({id_number,...c})=>({...c,document:id_number?.slice(-4)}))};
+      const token=createHash('sha256').update(JSON.stringify([staff.staffId,before,customers])).digest('hex');
+      if(!apply) return {...before,balance,blockers,token};
+      if(blockers.length || token!==data.token) throw new ConflictException('Dữ liệu đã đổi hoặc còn vướng mắc. Hãy đối chiếu lại.');
+      const [admin]=await m.query('SELECT password_hash FROM staff WHERE staff_id=? AND role_id=1 AND is_blocked=0',[staff.staffId]);
+      if(!admin || typeof data.password!=='string' || !await compare(data.password,admin.password_hash)) throw new ForbiddenException('Xác thực Admin không thành công.');
+      await m.query('UPDATE bookings SET customer_id=? WHERE customer_id=?',pair);
+      await m.query('UPDATE customer SET wallet_balance=wallet_balance+? WHERE customer_id=?',[duplicate.wallet_balance,master.id]);
+      await m.query('UPDATE customer SET is_hidden=1,wallet_balance=0 WHERE customer_id=?',[duplicate.id]);
+      await record(m,staff.actor,'MERGE_CUSTOMER_ACCOUNTS','CUSTOMER',master.id,
+        {bookings:bookings.map(b=>[b.id,b.customer_id]),wallets:customers.map(c=>[c.id,c.wallet_balance])},
+        {master_id:master.id,merged_duplicate_id:duplicate.id,balance,staff_id:staff.staffId});
+      return {success:true};
     });
-
-    return { success: true, message: `Đã gộp tài khoản #${duplicateId} vào tài khoản chính #${masterId}.` };
   }
 
   /**

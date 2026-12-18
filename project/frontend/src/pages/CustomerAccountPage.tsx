@@ -1,3 +1,5 @@
+import { formatDate, formatDateTime } from '../utils/dateDisplay';
+import {paymentService, WalletLine} from '../services/paymentService';
 import React, { useEffect, useState } from 'react';
 import axios from 'axios';
 import { customerError, customerService, CustomerBooking, CustomerProfile, CustomerScope, VoucherPublic } from '../services/customerService';
@@ -23,18 +25,10 @@ const formatVND = (n: number) => {
   return new Intl.NumberFormat('vi-VN').format(Math.round(n)) + ' đ';
 };
 
-const formatDateRange = (startStr: string, endStr: string) => {
-  const start = new Date(startStr);
-  const end = new Date(endStr);
-  const pad = (num: number) => String(num).padStart(2, '0');
-  
-  const formatSingle = (d: Date) => {
-    return `${pad(d.getHours())}:${pad(d.getMinutes())} ${d.getDate()} thg ${d.getMonth() + 1}, ${d.getFullYear()}`;
-  };
-  return `${formatSingle(start)} → ${formatSingle(end)}`;
-};
+const formatDateRange = (start: string, end: string) =>
+  `${formatDateTime(start)} → ${formatDateTime(end)}`;
 
-const voucherDate = (s?: string | null) => s ? new Date(s).toLocaleDateString('vi-VN') : 'Không giới hạn';
+const voucherDate = (s?: string | null) => s ? formatDate(s) : 'Không giới hạn';
 const describeVoucher = (voucher: VoucherPublic) => {
   const parts = [voucher.discount_type === 'percentage' ? `Giảm ${voucher.discount_value}%` : `Giảm ${formatVND(voucher.discount_value)}`];
   if (voucher.max_discount_amount > 0) parts.push(`tối đa ${formatVND(voucher.max_discount_amount)}`);
@@ -85,6 +79,19 @@ export const CustomerAccountPage: React.FC<Props> = ({
   const [resuming, setResuming] = useState<number | null>(null);
   const [pinsMap, setPinsMap] = useState<Record<number, string>>({});
   const [showHistoryModal, setShowHistoryModal] = useState(false);
+  const [historyLines,setHistoryLines]=useState<WalletLine[]|null>(null);
+  const [historyError,setHistoryError]=useState(false);
+  useEffect(()=>{
+    if(!showHistoryModal||!token)return;
+    let active=true;
+    setHistoryLines(null);setHistoryError(false);
+    Promise.all([paymentService.history(mode),paymentService.wallet(mode)]).then(([rows,wallet])=>{
+      if(!active)return;
+      setHistoryLines(rows);
+      setProfile(prev=>prev&&{...prev,wallet_available:wallet.available,wallet_balance:wallet.balance});
+    }).catch(()=>{if(active)setHistoryError(true)});
+    return ()=>{active=false};
+  },[showHistoryModal,mode,token]);
   const [reviewTarget, setReviewTarget] = useState<CustomerBooking | null>(null);
   const [reviewRating, setReviewRating] = useState(5);
   const [reviewComment, setReviewComment] = useState('');
@@ -777,10 +784,15 @@ export const CustomerAccountPage: React.FC<Props> = ({
               </div>
 
               <p className="text-[11px] text-[#8C8278] leading-relaxed">
-                Khi bạn gửi yêu cầu hủy đơn hoặc đổi phòng hợp lệ, số tiền được duyệt sẽ tự động hoàn trả vào ví thành viên này để trừ trực tiếp cho các kỳ nghỉ tiếp theo.
+                Khi cơ sở hủy do bảo trì hoặc tạm đóng, bạn nhận email xin lỗi và được hoàn đủ 100% khoản đã thanh toán vào ví. Khi bạn gửi yêu cầu hủy đơn hoặc đổi phòng hợp lệ, số tiền được duyệt sẽ tự động hoàn trả vào ví thành viên này để trừ trực tiếp cho các kỳ nghỉ tiếp theo.
               </p>
             </div>
 
+            <div className="max-h-[32vh] overflow-y-auto text-xs">
+              {historyError?'Không tải được giao dịch.':!historyLines?'Đang tải…':!historyLines.length?'Chưa có giao dịch ví.':historyLines.map(line=><div className="flex justify-between gap-3 border-t py-2" key={line.id}>
+              <span>#{line.booking_code}<br/>{formatDateTime(line.created_at)}</span>
+              <b className={line.type==='refund'?'text-emerald-800':'text-stone-700'}>{line.type==='refund'?'+':'−'}{formatVND(Number(line.amount))}</b></div>)}
+            </div>
             <button
               onClick={() => setShowHistoryModal(false)}
               className="w-full py-2.5 rounded-xl bg-[#1C1714] text-white text-xs font-semibold cursor-pointer"

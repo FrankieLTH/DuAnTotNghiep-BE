@@ -1,3 +1,4 @@
+import { formatDate } from '../../utils/dateDisplay';
 import { useEffect, useState, type KeyboardEvent } from 'react';
 import api from '../../services/api';
 import { useRoomSlideMotion } from './useRoomSlideMotion';
@@ -13,7 +14,6 @@ interface PublicReview {
   is_demo: number;
 }
 
-const reviewDate = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'medium', timeZone: 'Asia/Ho_Chi_Minh' });
 
 function ReviewCard({ review }: { review: PublicReview }) {
   return (
@@ -30,7 +30,7 @@ function ReviewCard({ review }: { review: PublicReview }) {
           <span className="home-review-author">{review.author}{Boolean(review.is_demo) && <span className="home-review-demo">Nội dung minh họa</span>}</span>
           <span className="home-review-details">
             {review.apartment_name}
-            <time dateTime={review.created_at}>{reviewDate.format(new Date(review.created_at))}</time>
+            <time dateTime={review.created_at}>{formatDate(review.created_at)}</time>
           </span>
         </span>
       </figcaption>

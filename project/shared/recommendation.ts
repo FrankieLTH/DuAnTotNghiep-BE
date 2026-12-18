@@ -20,6 +20,7 @@ export interface SearchCriteria {
   childAges?: number[];
   rooms: number; // Số phòng muốn đặt (1 <= rooms <= adults)
   autoRooms?: boolean;
+  childGroups?: import('./guest-booking').ChildGroups;
   voucherCode?: string;
   sort?: 'default' | 'price_asc' | 'price_desc';
 }

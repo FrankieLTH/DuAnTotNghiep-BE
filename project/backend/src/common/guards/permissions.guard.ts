@@ -23,7 +23,7 @@ export class PermissionsGuard implements CanActivate {
 
     // Branch and actor are loaded from the authenticated STAFF row, never request headers.
     const apartmentId = request.user.apartmentId == null ? null : Number(request.user.apartmentId);
-    if (staffRole === 'manager' && !apartmentId) {
+    if (staffRole !== 'admin' && !apartmentId) {
       throw new ForbiddenException('Tài khoản quản lý chưa được gán chi nhánh.');
     }
     const staffActor = request.user.email;

@@ -1,4 +1,4 @@
-import { Controller, Get, Header, Query, UseGuards } from '@nestjs/common';
+import { ForbiddenException, Controller, Get, Header, Query, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { PermissionsGuard } from '../../common/guards/permissions.guard';
 import { CurrentStaff } from '../../common/decorators/current-staff.decorator';
@@ -24,6 +24,7 @@ export class AdminDashboardController {
     const period = PERIODS.includes(periodRaw as DashboardPeriod)
       ? (periodRaw as DashboardPeriod)
       : 'week';
+    if ((staff.role==='manager' && !staff.apartmentId)) throw new ForbiddenException();
     const requestedBranch = Number(apartmentIdRaw || 0);
     const apartmentId = staff.role === 'manager'
       ? staff.apartmentId

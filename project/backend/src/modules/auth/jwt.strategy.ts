@@ -26,7 +26,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
 
     if (payload.type === 'staff') {
       const staff = await this.staffRepository.findOne({ where: { id: Number(payload.staff_id) } });
-      if (!staff || staff.is_blocked || ![1, 2].includes(Number(staff.role_id))) {
+      if (!staff || Number(payload.role_id)!==Number(staff.role_id) || Number(payload.apartment_id||0)!==Number(staff.apartment_id||0) || staff.is_blocked || ![1, 2].includes(Number(staff.role_id))) {
         throw new UnauthorizedException('Tài khoản nhân viên không còn quyền truy cập.');
       }
       return {

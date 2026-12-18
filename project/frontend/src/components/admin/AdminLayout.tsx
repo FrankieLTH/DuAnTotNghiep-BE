@@ -70,7 +70,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
   headerActions,
   onQuickSearch,
 }) => {
-  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(() => window.innerWidth < 768);
   const [showUserDropdown, setShowUserDropdown] = useState(false);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const [showChangePasswordModal, setShowChangePasswordModal] = useState(false);
@@ -80,10 +80,11 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
   useEffect(() => {
     if (currentUser.role !== 'admin') return;
     let active = true;
-    api.get<Array<{ id: number; name: string }>>('/admin/branches', { headers: adminAuthHeaders() })
+    const load=()=>api.get<Array<{ id: number; name: string }>>('/admin/branches', { headers: adminAuthHeaders() })
       .then(({ data }) => { if (active && Array.isArray(data)) setBranches(data); })
       .catch(() => {});
-    return () => { active = false; };
+    void load();window.addEventListener('branches-updated',load);
+    return () => { active = false;window.removeEventListener('branches-updated',load); };
   }, [activeScreen, currentUser.id, currentUser.role]);
 
   // Password change states
@@ -101,8 +102,8 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
     adminOnly?: boolean;
   }[] = [
     { key: 'dashboard', label: 'Thống kê', icon: <IconDashboard className="w-4 h-4" /> },
-    { key: 'bookings', label: 'Quản lý booking', icon: <IconBooking className="w-4 h-4" /> },
-    { key: 'rooms', label: 'Quản lý phòng', icon: <IconRoom className="w-4 h-4" /> },
+    { key: 'bookings', label: currentUser.role==='admin'?'Giám sát booking':'Quản lý booking', icon: <IconBooking className="w-4 h-4" /> },
+    { key: 'rooms', label: currentUser.role==='admin'?'Thiết lập phòng':'Sơ đồ vận hành', icon: <IconRoom className="w-4 h-4" /> },
     {
       key: 'branches',
       label: 'Quản lý chi nhánh',
@@ -136,7 +137,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
 
   // Filter menu items: hide completely if user is manager and item is adminOnly
   const visibleMenuItems = menuItems.filter(
-    (item) => !item.adminOnly || currentUser.role === 'admin'
+    (item) => (!item.adminOnly || currentUser.role === 'admin')
   );
 
   const handleSearchSubmit = (e: React.FormEvent) => {
@@ -194,7 +195,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
               </span>
             </div>
           ) : (
-            <span className="font-bold text-sm text-[#B4532A] mx-auto">ĐBG</span>
+            <span className="sr-only">ĐBG</span>
           )}
 
           <button
@@ -207,7 +208,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
         </div>
 
         {/* Current Branch badge for Quản lý in sidebar */}
-        {!isSidebarCollapsed && currentUser.role === 'manager' && (
+        {!isSidebarCollapsed && currentUser.role !== 'admin' && (
           <div className="mx-3 mt-3 p-2 bg-[#F9F8F6] border border-[#E5E0D8] rounded-[6px]">
             <div className="text-[10px] uppercase font-bold text-[#78716C]">Chi nhánh quản lý</div>
             <div className="text-xs font-semibold text-[#1C1917] truncate mt-0.5">
@@ -223,7 +224,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
             return (
               <button
                 key={item.key}
-                onClick={() => onNavigate(item.key)}
+                onClick={() => { onNavigate(item.key); if(window.innerWidth<768)setIsSidebarCollapsed(true); }}
                 className={`w-full flex items-center gap-3 px-3 h-10 rounded-[6px] text-sm font-medium transition-colors cursor-pointer text-left ${
                   isActive
                     ? 'bg-[#FAF0EB] text-[#B4532A] font-semibold border-l-2 border-[#B4532A]'
@@ -270,7 +271,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
       {/* ========================================================================= */}
       <div
         className={`flex-1 min-w-0 flex flex-col min-h-screen transition-all duration-200 ${
-          isSidebarCollapsed ? 'pl-16' : 'pl-60'
+          isSidebarCollapsed ? 'pl-16' : 'pl-16 md:pl-60'
         }`}
       >
         {/* Topbar */}
@@ -286,7 +287,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
                     aria-label="Chi nhánh"
                     value={selectedBranchId}
                     onChange={(e) => onBranchChange(Number(e.target.value))}
-                    className="h-8 max-w-[12rem] sm:max-w-[19rem] px-2.5 bg-[#FAF9F7] text-xs font-semibold text-[#1C1917] border border-[#DDD7CE] rounded-[6px] focus:outline-none focus:ring-1 focus:ring-[#B4532A] cursor-pointer"
+                    className="h-8 max-w-[39vw] sm:max-w-[19rem] px-2.5 bg-[#FAF9F7] text-xs font-semibold text-[#1C1917] border border-[#DDD7CE] rounded-[6px] focus:outline-none focus:ring-1 focus:ring-[#B4532A] cursor-pointer"
                   >
                     <option value={0}>Tất cả chi nhánh{branches.length > 0 ? ` (${branches.length})` : ''}</option>
                     {branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.name}</option>)}
@@ -295,7 +296,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
               ) : (
                 <div className="flex items-center gap-1.5 text-xs">
                   <span className="hidden sm:inline text-[#78716C]">Chi nhánh:</span>
-                  <span className="font-semibold text-[#1C1917] bg-[#F2EFE9] px-2.5 py-1 rounded-[4px] border border-[#DDD7CE]">
+                  <span className="max-w-[40vw] truncate font-semibold text-[#1C1917] bg-[#F2EFE9] px-2.5 py-1 rounded-[4px] border border-[#DDD7CE]">
                     {currentUser.branchName || (currentUser.branchId ? `Chi nhánh #${currentUser.branchId}` : 'Chưa gán chi nhánh')}
                   </span>
                 </div>
@@ -329,7 +330,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
             {/* Role pill */}
             <div className="hidden lg:flex items-center gap-1.5 px-2.5 py-1 bg-[#F9F8F6] border border-[#E5E0D8] rounded-[6px] text-xs">
               <span className="font-semibold text-[#1C1917]">
-                {currentUser.role === 'admin' ? 'ADMIN (Toàn quyền)' : 'QUẢN LÝ (Vận hành)'}
+                {currentUser.role === 'admin' ? 'Admin tổng · Thiết lập' : 'Admin chi nhánh · Vận hành'}
               </span>
             </div>
 

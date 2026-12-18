@@ -94,7 +94,8 @@ export function SupportPage({ onGoHome, onLookup }: SupportPageProps) {
             <ul>
               <li>Mở Chi tiết đơn để xem những yêu cầu còn khả dụng theo trạng thái booking, như hủy đơn, hoàn tiền, đổi phòng hoặc gia hạn.</li>
               <li>Gửi lý do và ngày hoặc loại phòng mong muốn nếu có. Thay đổi chỉ được xác nhận sau khi nhân viên phản hồi, tùy tình trạng phòng và chi phí phát sinh.</li>
-              <li>Yêu cầu hủy và yêu cầu hoàn tiền được xét riêng. Với yêu cầu hoàn tiền được duyệt, hệ thống cộng 50% số tiền thanh toán đủ điều kiện vào số dư tài khoản demo để dùng cho đơn sau.</li>
+              <li><strong>Đồi Bông Gòn chủ động hủy do bảo trì hoặc tạm đóng cửa.</strong> Chúng tôi gửi email xin lỗi đến tài khoản đặt phòng và tự động hoàn 100% số tiền đã thanh toán cho đơn bị hủy vào Ví hoàn tiền. Nếu bạn đã nhận một phần, ví được cộng phần còn lại. Bạn không cần gửi yêu cầu. Xem giao dịch trong lịch sử ví và dùng số dư cho lần đặt sau.</li>
+              <li><strong>Khi bạn chủ động hủy.</strong> Yêu cầu hủy và yêu cầu hoàn tiền được xét riêng. Với yêu cầu hoàn tiền được duyệt, hệ thống cộng 50% số tiền thanh toán đủ điều kiện vào số dư tài khoản demo để dùng cho đơn sau.</li>
               <li>Theo dõi quyết định và phản hồi trong lịch sử yêu cầu của đơn.</li>
             </ul>
           </section>

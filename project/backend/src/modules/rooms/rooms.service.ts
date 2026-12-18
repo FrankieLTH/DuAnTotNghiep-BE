@@ -17,7 +17,7 @@ export class RoomsService {
 
   async getApartments() {
     return this.apartmentRepository.query(`SELECT a.id, a.name, a.address, a.hotline, a.status,
-      ${branchOperationColumns('a')} FROM apartments a ORDER BY a.id`);
+      ${branchOperationColumns('a')} FROM apartments a WHERE a.status='active' ORDER BY a.id`);
   }
 
   async getRooms(query: { apartment_id?: number; min_price?: number; max_price?: number; status?: string }) {
@@ -27,7 +27,7 @@ export class RoomsService {
       .leftJoinAndSelect('room.room_type', 'room_type')
       .leftJoinAndSelect('room_type.parent', 'room_type_parent')
       .leftJoinAndSelect('room.images', 'images')
-      .leftJoinAndSelect('room.amenities', 'amenities').andWhere('room.is_hidden=0 AND room.deleted_at IS NULL');
+      .leftJoinAndSelect('room.amenities', 'amenities').andWhere("room.is_hidden=0 AND room.deleted_at IS NULL AND room_type.is_active=1 AND apartment.status='active'");
 
     if (query.apartment_id) {
       qb.andWhere('room.apartment_id = :apartment_id', { apartment_id: query.apartment_id });
@@ -67,10 +67,10 @@ export class RoomsService {
   async getRoomById(id: number) {
     const room = await this.roomRepository.findOne({
       where: { id },
-      relations: ['apartment', 'room_type', 'room_type.parent', 'images', 'amenities'],
+      relations: ['features','apartment', 'room_type', 'room_type.parent', 'images', 'amenities'],
     });
 
-    if (!room || room.is_hidden || room.deleted_at) {
+    if (!room || room.is_hidden || room.deleted_at || !room.room_type?.is_active || room.apartment?.status!=='active') {
       throw new NotFoundException('Không tìm thấy thông tin phòng');
     }
 
@@ -78,6 +78,7 @@ export class RoomsService {
     const typeImages=await this.imagesByType([room.room_type_id]);
     return {
       ...this.roomPrices(room),
+      features: (room.features||[]).filter(f=>f.is_active),
       id: room.id,
       apartment_id: room.apartment_id,
       apartment_name: room.apartment?.name,
@@ -109,20 +110,25 @@ export class RoomsService {
       FROM room_features f
       JOIN room_feature_map m ON m.feature_id = f.id
       JOIN rooms r ON r.room_id = m.room_id
-      JOIN room_types t ON t.id = r.room_type_id
+      JOIN room_types t ON t.id = r.room_type_id JOIN apartments a ON a.id=r.apartment_id AND a.status='active'
       WHERE f.is_active = 1 AND t.is_active = 1
         AND r.is_hidden = 0 AND r.deleted_at IS NULL AND r.status <> 'inactive'
       ORDER BY f.category, f.name
     `);
   }
 
-  async getCustomerReviews() {
-    return this.roomRepository.manager.query(`
+  async getCustomerReviews(filters?: { branch: number; rating: number; page: number }) {
+    const pageSize = 6;
+    const params: number[] = [];
+    if (filters?.branch) params.push(filters.branch);
+    if (filters?.rating) params.push(filters.rating);
+    const rows = await this.roomRepository.manager.query(`
       SELECT review.id, review.rating, review.is_demo, review.created_at,
-        CASE WHEN CHAR_LENGTH(TRIM(review.comment)) > 480
+        ${filters ? `review.apartment_id, TRIM(review.staff_reply) AS staff_reply,
+          COUNT(*) OVER() AS total, TRIM(review.comment)` : `CASE WHEN CHAR_LENGTH(TRIM(review.comment)) > 480
           THEN CONCAT(LEFT(TRIM(review.comment), 480), '…')
           ELSE TRIM(review.comment)
-        END AS comment,
+        END`} AS comment,
         CASE WHEN review.is_demo = 1 AND TRIM(customer.full_name) REGEXP '[0-9]+$'
           THEN CONCAT('Khách ', REGEXP_SUBSTR(TRIM(customer.full_name), '[0-9]+$'))
           ELSE CONCAT(UPPER(LEFT(TRIM(customer.full_name), 1)), '. ',
@@ -135,19 +141,27 @@ export class RoomsService {
         END AS avatar_initials,
         apartment.name AS apartment_name
       FROM reviews review
-      JOIN bookings booking ON booking.id = review.booking_id
+      LEFT JOIN bookings booking ON booking.id = review.booking_id
         AND booking.customer_id = review.customer_id
         AND booking.apartment_id = review.apartment_id
       JOIN customer ON customer.customer_id = review.customer_id
       JOIN apartments apartment ON apartment.id = review.apartment_id
       WHERE review.is_hidden = 0 AND customer.is_hidden = 0 AND CHAR_LENGTH(TRIM(customer.full_name)) > 0
-        AND booking.booking_status = 'checked_out' AND booking.is_archived = 0
+        AND ((booking.booking_status = 'checked_out' AND booking.is_archived = 0)
+          ${filters ? 'OR (review.is_demo = 1 AND review.booking_id IS NULL)' : ''})
         AND review.rating BETWEEN 1 AND 5 AND CHAR_LENGTH(TRIM(review.comment)) > 0
-      ORDER BY review.is_demo, review.created_at DESC, review.id DESC
-      LIMIT 5
-    `);
+        ${filters?.branch ? 'AND review.apartment_id = ?' : ''}
+        ${filters?.rating ? 'AND review.rating = ?' : ''}
+      ORDER BY ${filters ? '' : 'review.is_demo, '}review.created_at DESC, review.id DESC
+      LIMIT ? OFFSET ?
+    `, [...params, filters ? pageSize : 5, filters ? (filters.page - 1) * pageSize : 0]);
+    if (!filters) return rows;
+    return {
+      total: Number(rows[0]?.total ?? 0), pageSize,
+      items: rows.map(({ total, ...review }) => review),
+    };
   }
-  async getAmenities(){return this.roomRepository.manager.query('SELECT id,name,category FROM amenities ORDER BY category,name');}
+  async getAmenities(){return this.roomRepository.manager.query('SELECT id,name,category FROM amenities WHERE is_active=1 ORDER BY category,name');}
   private async parentOf(typeIds:number[]){
     const ids=[...new Set(typeIds)];
     const map=new Map<number,number>();
@@ -162,7 +176,7 @@ export class RoomsService {
     if(!ids.length)return result;
     const parentOf=await this.parentOf(ids);
     const parentIds=[...new Set([...parentOf.values()])];
-    const rows=await this.roomRepository.manager.query(`SELECT ra.room_types_id AS typeId,a.id,a.name,a.category FROM room_amenities ra JOIN amenities a ON a.id=ra.amenity_id WHERE ra.room_types_id IN (${parentIds.map(()=>'?').join(',')})`,parentIds);
+    const rows=await this.roomRepository.manager.query(`SELECT ra.room_types_id AS typeId,a.id,a.name,a.category FROM room_amenities ra JOIN amenities a ON a.id=ra.amenity_id AND a.is_active=1 WHERE ra.room_types_id IN (${parentIds.map(()=>'?').join(',')})`,parentIds);
     const byParent=new Map<number,{id:number;name:string;category:string}[]>();
     for(const row of rows){const list=byParent.get(Number(row.typeId))||[];list.push({id:Number(row.id),name:row.name,category:row.category});byParent.set(Number(row.typeId),list);}
     for(const id of ids){result.set(id, byParent.get(parentOf.get(id)!)||[]);}

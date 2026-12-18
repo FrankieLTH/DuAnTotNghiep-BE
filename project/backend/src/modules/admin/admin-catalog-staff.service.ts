@@ -252,6 +252,8 @@ export class AdminCatalogStaffService {
   }
 
   private normalizeStaffRole(roleId: number | undefined, role: string | undefined) {
+    if ((role!==undefined && !['admin','manager'].includes(role)) ||
+        (roleId!==undefined && ![1,2].includes(Number(roleId)))) throw new BadRequestException('Vai trò không hợp lệ.');
     if (role === 'admin' || Number(roleId) === 1) return 1;
     return 2;
   }
@@ -263,7 +265,7 @@ export class AdminCatalogStaffService {
     const roleId = this.normalizeStaffRole(data.role_id, data.role);
     const apartmentId = roleId === 1 ? null : Number(data.apartment_id || data.branchId || 0) || null;
     if (!email || !fullName) throw new BadRequestException('Họ tên và email nhân viên không được để trống.');
-    if (roleId === 2 && !apartmentId) throw new BadRequestException('Quản lý phải được gán chi nhánh.');
+    if (roleId !== 1 && !apartmentId) throw new BadRequestException('Quản lý phải được gán chi nhánh.');
     const [duplicate] = await this.dataSource.query('SELECT staff_id FROM STAFF WHERE LOWER(email) = ? LIMIT 1', [email]);
     if (duplicate) throw new ConflictException('Email nhân viên đã tồn tại.');
     const temporaryPassword = this.generateTemporaryPassword();
@@ -289,7 +291,7 @@ export class AdminCatalogStaffService {
     if (!email || !fullName) throw new BadRequestException('Họ tên và email nhân viên không được để trống.');
     const roleId = this.normalizeStaffRole(data.role_id, data.role);
     const apartmentId = roleId === 1 ? null : Number(data.apartment_id || data.branchId || 0) || null;
-    if (roleId === 2 && !apartmentId) throw new BadRequestException('Quản lý phải được gán chi nhánh.');
+    if (roleId !== 1 && !apartmentId) throw new BadRequestException('Quản lý phải được gán chi nhánh.');
     const target = await this.dataSource.transaction(async manager => {
       const staff = await this.lockStaffForChange(manager, staffId, roleId !== 1);
       const [duplicate] = await manager.query(
@@ -344,10 +346,10 @@ export class AdminCatalogStaffService {
     if (data.role_id !== undefined && ![1, 2].includes(data.role_id)) {
       throw new BadRequestException('Vai trò nhân viên không hợp lệ.');
     }
-    const disablesAdmin = data.is_blocked === true || data.role_id === 2;
+    const disablesAdmin = data.is_blocked === true || (data.role_id !== undefined && data.role_id !== 1);
     const targetStaff = await this.dataSource.transaction(async manager => {
       const staff = await this.lockStaffForChange(manager, staffId, disablesAdmin);
-      if (data.role_id === 2 && !staff.apartment_id) {
+      if (data.role_id !== undefined && data.role_id !== 1 && !staff.apartment_id) {
         throw new BadRequestException('Quản lý phải được gán chi nhánh.');
       }
       const updates: string[] = [];

@@ -253,6 +253,7 @@ export class Booking {
       child_surcharge_total?: number;
       child_surcharge_lines?: any[];
       child_ages?: number[];
+      child_groups?: { children0To6: number; children7To12: number };
     };
     pricing_breakdown?: any;
   };

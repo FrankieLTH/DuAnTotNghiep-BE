@@ -1,3 +1,4 @@
+import { DateInput } from './ui/DateInput';
 import React, { useState } from 'react';
 import { customerError, customerService, CustomerProfile } from '../services/customerService';
 
@@ -194,12 +195,11 @@ export function CustomerProfileForm({
             <label htmlFor="profile-dob" className="block text-xs font-medium text-[#4F4741] mb-1.5">
               Ngày sinh
             </label>
-            <input
+            <DateInput
               id="profile-dob"
-              type="date"
               max={today}
               value={dateOfBirth}
-              onChange={event => { setDateOfBirth(event.target.value); setNotice(''); }}
+              onValueChange={dateValue => { setDateOfBirth(dateValue); setNotice(''); }}
               disabled={busy}
               className="w-full px-3 py-2.5 rounded-xl border border-[#DFD7CE] bg-white text-xs text-[#241C18] outline-none focus:border-[#C4572E]"
             />

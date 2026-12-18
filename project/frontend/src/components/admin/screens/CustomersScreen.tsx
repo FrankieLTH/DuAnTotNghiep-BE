@@ -1,3 +1,6 @@
+import api from '../../../services/api';
+import { cash, errorText } from './rooms/PropertyUI';
+import { DateInput } from '../../ui/DateInput';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   TableContainer,
@@ -11,6 +14,7 @@ import {
   ConfirmDialog,
   formatMoney,
   formatDate,
+  formatDateTime,
   Input,
 } from '../AdminUI';
 import { IconSearch, IconLock, IconUnlock, IconEye, IconEyeOff, IconEdit, IconPlus } from '../AdminIcons';
@@ -213,7 +217,7 @@ export const CustomersScreen: React.FC<CustomersScreenProps> = ({ currentUser, o
       return;
     }
     if (!isValidEmail(addForm.email)) {
-      onShowToast('Địa chỉ email/gmail không đúng định dạng (VD: demo-contact-19@example.test).', 'error');
+      onShowToast('Địa chỉ email/gmail không đúng định dạng (VD: example@gmail.com).', 'error');
       return;
     }
     if (addForm.phone && !isValidPhoneNumber(addForm.phone)) {
@@ -315,7 +319,7 @@ export const CustomersScreen: React.FC<CustomersScreenProps> = ({ currentUser, o
             const h = c as any;
             return (
               <TableRow key={c.id}>
-                <td className="py-2.5 px-3.5 font-medium text-xs text-[#1C1917]">{c.full_name}</td>
+                <td className="py-2.5 px-3.5 font-medium text-xs text-[#1C1917]">{c.full_name} <small>#{c.id}</small></td>
                 <td className="py-2.5 px-3.5 text-xs text-[#78716C]">{c.email}</td>
                 <td className="py-2.5 px-3.5 font-mono text-xs text-[#78716C]">{(c as any).phone || '—'}</td>
                 <td className="py-2.5 px-3.5 text-center font-mono font-bold text-xs text-[#1C1917]">
@@ -423,6 +427,8 @@ export const CustomersScreen: React.FC<CustomersScreenProps> = ({ currentUser, o
       >
         {selectedCustomer && (
           <div className="space-y-4 text-xs">
+            {currentUser.role==='admin' && <MergeAccounts key={selectedCustomer.id} master={selectedCustomer.id}
+              done={()=>{setShowDrawer(false);void loadCustomers();onShowToast('Đã gộp tài khoản và ghi nhật ký.', 'success')}}/>}
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <div className="text-[#78716C] mb-0.5">Họ và tên</div>
@@ -493,7 +499,7 @@ export const CustomersScreen: React.FC<CustomersScreenProps> = ({ currentUser, o
                         <div className="font-mono font-bold text-[#1C1917]">{b.booking_code || b.code}</div>
                         <div className="text-[#78716C] mt-0.5">
                           {b.room_type_name ? `${b.room_type_name} · ` : ''}
-                          {b.check_in ? formatDate(b.check_in) : (b.booked_start_time || b.checkIn)}
+                          {formatDate(b.check_in || b.booked_start_time || b.checkIn)}
                         </div>
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
@@ -609,8 +615,8 @@ export const CustomersScreen: React.FC<CustomersScreenProps> = ({ currentUser, o
           <Input label="Số điện thoại" value={editForm.phone}
             onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })}
             placeholder="0901234567" />
-          <Input label="Ngày sinh" type="date" value={editForm.date_of_birth}
-            onChange={(e) => setEditForm({ ...editForm, date_of_birth: e.target.value })} />
+          <div><label htmlFor="customer-birth-date" className="block text-xs font-medium text-[#44403C] mb-1.5">Ngày sinh</label><DateInput id="customer-birth-date" className="w-full h-9 px-3 text-sm bg-white text-[#1C1917] border border-[#DDD7CE] rounded-[6px]" value={editForm.date_of_birth}
+            onValueChange={dateValue => setEditForm({ ...editForm, date_of_birth: dateValue })} /></div>
           <Select
             label="Loại giấy tờ"
             value={editForm.id_type}
@@ -648,8 +654,8 @@ export const CustomersScreen: React.FC<CustomersScreenProps> = ({ currentUser, o
             <div className="grid grid-cols-2 gap-3 p-3 bg-[#FAF8F5] rounded-[6px] border border-[#E5E0D8]">
               <div><span className="text-[#78716C]">Chi nhánh:</span> <div className="font-semibold text-[#1C1917]">{selectedBookingDetail.apartment_name || '—'}</div></div>
               <div><span className="text-[#78716C]">Trạng thái:</span> <div className="mt-0.5"><Badge variant="info" size="sm">{selectedBookingDetail.booking_status}</Badge></div></div>
-              <div><span className="text-[#78716C]">Nhận phòng:</span> <div className="font-medium">{new Date(selectedBookingDetail.booked_start_time).toLocaleString('vi-VN')}</div></div>
-              <div><span className="text-[#78716C]">Trả phòng:</span> <div className="font-medium">{new Date(selectedBookingDetail.booked_end_time).toLocaleString('vi-VN')}</div></div>
+              <div><span className="text-[#78716C]">Nhận phòng:</span> <div className="font-medium">{formatDateTime(selectedBookingDetail.booked_start_time)}</div></div>
+              <div><span className="text-[#78716C]">Trả phòng:</span> <div className="font-medium">{formatDateTime(selectedBookingDetail.booked_end_time)}</div></div>
               <div><span className="text-[#78716C]">Số khách:</span> <div className="font-medium">{selectedBookingDetail.adults} người lớn, {selectedBookingDetail.children || 0} trẻ em</div></div>
               <div><span className="text-[#78716C]">Nguồn:</span> <div className="font-medium">{selectedBookingDetail.source === 'admin' ? 'Tại quầy' : 'Online'}</div></div>
             </div>
@@ -679,7 +685,7 @@ export const CustomersScreen: React.FC<CustomersScreenProps> = ({ currentUser, o
                     <div key={g.id || i} className="flex justify-between items-center p-2 bg-[#FAF8F5] rounded border border-[#E5E0D8]">
                       <div>
                         <span className="font-medium">{g.full_name || `Khách #${i + 1}`}</span>
-                        {g.date_of_birth && <span className="ml-2 text-[#78716C]">({g.date_of_birth})</span>}
+                        {g.date_of_birth && <span className="ml-2 text-[#78716C]">({formatDate(g.date_of_birth)})</span>}
                       </div>
                       <span className="font-mono text-[#44403C]">{g.doc_number || 'Chưa có giấy tờ'}</span>
                     </div>
@@ -703,6 +709,7 @@ export const CustomersScreen: React.FC<CustomersScreenProps> = ({ currentUser, o
             )}
 
             <div className="border-t border-[#E5E0D8] pt-3 space-y-1">
+              <HistoryCharges booking={selectedBookingDetail} />
               <div className="flex justify-between font-bold">
                 <span>Tổng giá trị đơn</span>
                 <span className="font-mono text-[#B4532A]">{formatMoney(selectedBookingDetail.total_price ?? selectedBookingDetail.total_amount ?? 0)}</span>
@@ -712,8 +719,8 @@ export const CustomersScreen: React.FC<CustomersScreenProps> = ({ currentUser, o
                 <span className="font-mono text-[#2A694E]">{formatMoney(selectedBookingDetail.paid_amount || 0)}</span>
               </div>
               <div className="flex justify-between text-[#78716C]">
-                <span>Còn cần thu</span>
-                <span className="font-mono font-semibold text-[#B4532A]">{formatMoney(selectedBookingDetail.remaining_amount || 0)}</span>
+                <span>{Number(selectedBookingDetail.refund_due_amount)>0 ? 'Còn cần hoàn' : 'Còn cần thu'}</span>
+                <span className="font-mono font-semibold text-[#B4532A]">{formatMoney(Number(selectedBookingDetail.refund_due_amount) || selectedBookingDetail.remaining_amount || 0)}</span>
               </div>
             </div>
           </div>
@@ -722,3 +729,65 @@ export const CustomersScreen: React.FC<CustomersScreenProps> = ({ currentUser, o
     </div>
   );
 };
+
+function MergeAccounts({master,done}:{master:number;done:()=>void}) {
+  const [other,select]=useState('');
+  const [plan,show]=useState<any>();
+  const [password,verify]=useState('');
+  const [busy,setBusy]=useState(false);
+  const [error,warn]=useState('');
+  async function run(){
+    setBusy(true);warn('');
+    try{
+      const {data}=await api.post('/admin/customers/merge'+(plan?'':'/preview'),
+        {master_id:master,duplicate_id:Number(other),token:plan?.token,password});
+      if(plan) done(); else show(data);
+    }catch(e){warn(errorText(e));show(undefined)}
+    finally{setBusy(false);verify('')}
+  }
+  return <details className="rounded-lg border p-3">
+    <summary className="cursor-pointer font-semibold">Gộp hồ sơ trùng vào khách #{master}</summary>
+    <div className="mt-3 space-y-3">
+      <label>Mã khách phụ <input className="border p-2" type="number" min={1} disabled={busy} value={other}
+        onChange={e=>{select(e.target.value);show(undefined);verify('');warn('')}}/></label>
+      {plan && <>
+        {plan.customers.map((c:any)=><div key={c.id} className="bg-stone-50 p-2">
+          <b>{c.id===master?'Giữ lại':'Ẩn sau khi gộp'} · #{c.id} {c.full_name}</b>
+          <p>{c.email} · {c.phone} · Giấy tờ {c.document?'…'+c.document:'chưa có'}</p>
+          <p>Ví {cash(c.wallet_balance)} · Đang giữ {cash(c.wallet_reserved)}</p>
+          <div className="max-h-32 overflow-auto">{plan.bookings.filter((b:any)=>b.customer_id===c.id).map((b:any)=>
+            <p key={b.id}>{b.booking_code} · {b.booking_status} · {cash(b.total_price)} {b.voucher} {b.payment_pending?'· Chờ thu':''} {b.refund_pending?'· Chờ hoàn':''}</p>)}</div>
+        </div>)}
+        <b>Chuyển toàn bộ đơn và số dư về #{master} · Ví sau gộp {cash(plan.balance)}</b>
+        {plan.blockers.map((x:string)=><p key={x} role="alert">{x}</p>)}
+        {!plan.blockers.length && <label>Kiểm tra danh tính trước khi gộp. Nhập mật khẩu Admin tổng
+          <input type="password" autoComplete="current-password" className="border p-2 w-full" value={password} onChange={e=>verify(e.target.value)}/></label>}
+      </>}
+      {error && <p role="alert">{error}</p>}
+      <button className="rounded bg-stone-800 text-white p-2 disabled:opacity-50" disabled={busy||!other||!!(plan && (plan.blockers.length || !password))} onClick={run}>
+        {plan?'Xác nhận gộp và ẩn hồ sơ phụ':'Đối chiếu hai hồ sơ'}</button>
+    </div>
+  </details>
+}
+
+
+function HistoryCharges({booking:b}:{booking:any}) {
+  const extra = Number(b.extra_bed_total || 0);
+  const children = Number(b.child_surcharge_total || 0);
+  const discount = Number(b.discount_amount || 0);
+  const room = Number(b.room_bill_total || 0) + discount - extra - children;
+  const charges: [string,number][] = [
+    ['Tiền phòng trước giảm giá',room],
+    ['Phụ thu giường phụ',extra],
+    ['Phụ thu trẻ em',children],
+    ['Dịch vụ',Number(b.services_total || 0)],
+    ['Đền bù',Number(b.compensation_amount || 0)],
+    ['Giảm giá',-discount],
+  ];
+  return <>
+    {charges.map(([label,value]) => <div key={label} className="flex justify-between gap-2">
+      <span>{label}</span><span className="font-mono">{formatMoney(value || 0)}</span>
+    </div>)}
+    {b.compensation_reason && <p className="text-xs text-stone-600">Lý do đền bù: {b.compensation_reason}</p>}
+  </>;
+}

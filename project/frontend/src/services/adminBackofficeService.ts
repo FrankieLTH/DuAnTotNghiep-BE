@@ -1,3 +1,4 @@
+import { formatDateTime } from '../utils/dateDisplay';
 import api, { adminAuthHeaders } from './api';
 
 export type VoucherApiItem = {
@@ -51,9 +52,6 @@ export type AuditLogApiItem = {
 
 const headers = () => adminAuthHeaders();
 const dateOnly = (value?: string | null) => value ? String(value).slice(0, 10) : '';
-const formatDateTime = (value?: string | null) => value
-  ? new Date(value).toLocaleString('vi-VN', { hour12: false })
-  : '';
 
 export const adminBackofficeService = {
   listBranches: async (): Promise<Array<{ id: number; name: string }>> => {

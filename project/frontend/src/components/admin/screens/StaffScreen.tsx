@@ -132,8 +132,8 @@ export const StaffScreen: React.FC<StaffScreenProps> = ({
       onShowToast('Số điện thoại nhân viên không đúng định dạng.', 'error');
       return;
     }
-    if (formData.role === 'manager' && !formData.branchId) {
-      onShowToast('Quản lý phải được gắn với một chi nhánh.', 'error');
+    if (formData.role !== 'admin' && !formData.branchId) {
+      onShowToast('Nhân viên phải được gắn với một chi nhánh.', 'error');
       return;
     }
     const payload = {
@@ -141,7 +141,7 @@ export const StaffScreen: React.FC<StaffScreenProps> = ({
       email: formData.email.trim().toLowerCase(),
       phone: formData.phone.trim(),
       role: formData.role,
-      apartment_id: formData.role === 'manager' ? Number(formData.branchId) : undefined,
+      apartment_id: formData.role !== 'admin' ? Number(formData.branchId) : undefined,
     };
     try {
       if (selectedStaff) {
@@ -253,7 +253,7 @@ export const StaffScreen: React.FC<StaffScreenProps> = ({
               {/* Role */}
               <td className="py-2.5 px-3.5 text-center">
                 <Badge variant={st.role === 'admin' ? 'terracotta' : 'neutral'} size="sm">
-                  {st.role === 'admin' ? 'ADMIN (Toàn quyền)' : 'QUẢN LÝ (Vận hành)'}
+                  {st.role === 'admin' ? 'Admin tổng · Thiết lập' : 'Admin chi nhánh · Vận hành'}
                 </Badge>
               </td>
 
@@ -355,12 +355,12 @@ export const StaffScreen: React.FC<StaffScreenProps> = ({
             value={formData.role}
             onChange={(e) => setFormData({ ...formData, role: e.target.value as any })}
           >
-            <option value="manager">QUẢN LÝ (Vận hành hàng ngày, gắn với 1 chi nhánh)</option>
-            <option value="admin">ADMIN (Toàn quyền hệ thống qua mọi chi nhánh)</option>
+            <option value="manager">Admin chi nhánh · Vận hành</option>
+            <option value="admin">Admin tổng · Thiết lập hệ thống</option>
           </Select>
 
           {/* If Quản lý: Required Branch Selection */}
-          {formData.role === 'manager' && (
+          {formData.role !== 'admin' && (
             <div className="p-3 bg-[#FAF0EB] border border-[#F0D5C7] rounded-[6px] space-y-2">
               <span className="font-semibold text-[#B4532A] block">
                 Gắn chi nhánh bắt buộc cho Quản lý

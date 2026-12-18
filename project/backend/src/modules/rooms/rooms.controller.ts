@@ -8,7 +8,9 @@ import { computeStayWindow } from '@shared/recommendation';
 import { DataSource } from 'typeorm';
 import { RoomType } from '../../entities/room.entity';
 import { RoomInventoryService } from './room-inventory.service';
-import { bangkokDateString } from '../../common/utils/bangkok-date';
+import { bangkokDateString, isBangkokDateOnly } from '../../common/utils/bangkok-date';
+import { bookingParty } from '@shared/guest-booking';
+import { isStayBookableNow } from '../customer/customer-stay-window';
 
 @Controller()
 export class RoomsController {
@@ -41,10 +43,10 @@ export class RoomsController {
       types = [type];
     }
     const rooms=types.length
-      ? await this.db.query('SELECT room_id,room_type_id FROM ROOMS WHERE is_hidden=0 AND deleted_at IS NULL AND room_type_id IN ('+types.map(()=>'?').join(',')+') ORDER BY room_id',types.map(row=>row.id))
+      ? await this.db.query('SELECT room_id,room_type_id FROM ROOMS WHERE apartment_id IN (SELECT id FROM apartments WHERE status=\'active\') AND is_hidden=0 AND deleted_at IS NULL AND room_type_id IN ('+types.map(()=>'?').join(',')+') ORDER BY room_id',types.map(row=>row.id))
       : [];
-    const amenRows=await this.db.query('SELECT ra.room_types_id AS typeId,a.id,a.name,a.category FROM room_amenities ra JOIN amenities a ON a.id=ra.amenity_id WHERE ra.room_types_id IN ('+types.map(()=>'?').join(',')+')',types.map(t=>t.id));
-    return types.map(row=>({
+    const amenRows=await this.db.query('SELECT ra.room_types_id AS typeId,a.id,a.name,a.category FROM room_amenities ra JOIN amenities a ON a.id=ra.amenity_id AND a.is_active=1 WHERE ra.room_types_id IN ('+types.map(()=>'?').join(',')+')',types.map(t=>t.id));
+    return types.filter(row=>rooms.some(r=>r.room_type_id===row.id)).map(row=>({
       roomTypeId:row.id,
       roomId:rooms.find(room=>room.room_type_id===row.id)?.room_id,
       name:row.name,
@@ -90,9 +92,7 @@ export class RoomsController {
           apartmentId: type.apartment_id,
         });
         const availableCount = availableTypes.find(item => item.roomTypeId === id)?.availableCount || 0;
-        // Booking flow currently limits one order to 10 rooms. Treat dates that
-        // exceed that limit as unavailable in the detail calendar as well.
-        return {date,availableCount,status:rooms<=10&&availableCount>=rooms?'available' as const:'sold_out' as const};
+        return {date,availableCount,status:availableCount>=rooms?'available' as const:'sold_out' as const};
       }));
       calendar.push(...rows);
     }
@@ -100,29 +100,64 @@ export class RoomsController {
   }
 
   @Get('room-types/:id/options')
-  async roomTypeOptions(@Param('id', ParseIntPipe) id: number, @Query('check_in') checkIn: string, @Query('check_out') checkOut: string, @Query('adults') adults: string, @Query('stay_type') stayTypeRaw?: string, @Query('children') childrenRaw?: string, @Query('rooms') roomsRaw?: string) {
+  async roomTypeOptions(@Param('id', ParseIntPipe) id: number, @Query('check_in') checkIn: string, @Query('check_out') checkOut: string, @Query('adults') adults: string, @Query('stay_type') stayTypeRaw?: string) {
     const count = Number(adults);
     const stayType = ['overnight', 'daytime', 'fullday'].includes(stayTypeRaw || '') ? stayTypeRaw : 'fullday';
-    const children = Math.max(0, Math.min(30, Number(childrenRaw || 0) || 0));
-    const rooms = Math.max(1, Math.min(10, Number(roomsRaw || 1) || 1));
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(checkIn || '') || !/^\d{4}-\d{2}-\d{2}$/.test(checkOut || '') || checkOut <= checkIn || !Number.isInteger(count) || count < 1 || count > 30) throw new BadRequestException('Ngày lưu trú hoặc số khách không hợp lệ.');
+    if (!isBangkokDateOnly(checkIn) || !isBangkokDateOnly(checkOut) || checkOut < checkIn || (stayType !== 'daytime' && checkOut === checkIn) || !Number.isInteger(count) || count < 1 || count > 30) throw new BadRequestException('Ngày lưu trú hoặc số khách không hợp lệ.');
     if (checkIn < bangkokDateString(new Date())) throw new BadRequestException('Ngày nhận phòng không được ở quá khứ.');
     const stay = computeStayWindow(checkIn, checkOut, stayType);
     const type=await this.db.getRepository(RoomType).findOneBy({id,is_active:true});
     if(!type)throw new BadRequestException('Không tìm thấy loại phòng.');
-    const variants = await this.availabilityService.getAvailableRoomTypes({checkIn,checkOut,stayType,adults:count,children,rooms,apartmentId:type.apartment_id});
-    const parentId=type.parent_id??type.id;
-    // Khi parent_id = null, variant không có parentId => so sánh theo roomTypeId
-    return variants.filter(v => {
-      const vParent = (v.parentId !== null && v.parentId !== undefined) ? v.parentId : v.roomTypeId;
-      return vParent === parentId;
-    }).map(v => ({
-      variantKey:v.variantKey, roomTypeId:v.roomTypeId, roomIds:v.roomIds, availableCount:v.availableCount,
-      name:v.name,variantLabel:v.variantLabel,maxOccupancy:v.maxOccupancy,
-      features:v.features || [], featurePricePerNight:v.featurePricePerNight || 0,
-      basePricePerNight:Math.round(v.basePrice * stay.priceFactor), nights:stay.nightsOrDays,
-      totalPrice:(Math.round(v.basePrice * stay.priceFactor) + (v.featurePricePerNight || 0)) * stay.nightsOrDays,
-    }));
+    const parentId = type.parent_id ?? type.id;
+    const variants = (await this.db.getRepository(RoomType).find({
+      where: [{ id: parentId, is_active: true }, { parent_id: parentId, is_active: true }],
+      order: { id: 'ASC' },
+    })).filter(variant => variant.apartment_id === type.apartment_id);
+    return this.quoteRoomTypes(variants, type.apartment_id, stay, true);
+  }
+
+  @Get('rooms/basket-options')
+  async basketRoomOptions(
+    @Query('apartment_id', ParseIntPipe) apartmentId: number,
+    @Query('check_in') checkIn: string,
+    @Query('check_out') checkOut: string,
+    @Query('stay_type') stayType: string = 'fullday',
+  ) {
+    if (apartmentId < 1 || !['overnight', 'daytime', 'fullday'].includes(stayType)
+      || !isBangkokDateOnly(checkIn) || !isBangkokDateOnly(checkOut) || checkIn < bangkokDateString(new Date())
+      || checkOut < checkIn || (stayType !== 'daytime' && checkOut === checkIn)) {
+      throw new BadRequestException('Chi nhánh hoặc kỳ lưu trú không hợp lệ.');
+    }
+    const stay = computeStayWindow(checkIn, checkOut, stayType);
+    if (stay.nightsOrDays > 90) throw new BadRequestException('Kỳ lưu trú tối đa 90 đêm.');
+    if (!isStayBookableNow(new Date(`${stay.startAt}+07:00`), new Date(`${stay.endAt}+07:00`))) return [];
+    const types = await this.db.getRepository(RoomType).find({
+      where: { apartment_id: apartmentId, is_active: true },
+      order: { id: 'ASC' },
+    });
+    return this.quoteRoomTypes(types, apartmentId, stay);
+  }
+
+  private async quoteRoomTypes(variants: RoomType[], apartmentId: number, stay: ReturnType<typeof computeStayWindow>, includeFeatures = false) {
+    const units = await this.inventory.available(variants.map(variant => variant.id),
+      new Date(`${stay.startAt}+07:00`), new Date(`${stay.endAt}+07:00`), undefined, 0, apartmentId);
+    if (includeFeatures) await this.inventory.loadFeatures(units);
+    return variants.flatMap(variant => {
+      const available = units.filter(unit => unit.type.id === variant.id);
+      if (!available.length) return [];
+      const offer = this.inventory.guestOffer(available[0], stay.nightsOrDays, stay.priceFactor);
+      return [{
+        variantKey: String(variant.id), roomTypeId: variant.id,
+        parentId: variant.parent_id ?? variant.id,
+        roomIds: available.map(unit => unit.room.id), availableCount: available.length,
+        name: variant.name, variantLabel: variant.name, maxOccupancy: offer.capacity,
+        childCapacity: offer.childCapacity, childFee: offer.childFee,
+        area: Number(variant.area || 0), bedConfig: variant.bed_config,
+        features: [], featureGroups: includeFeatures ? this.inventory.featureGroups(available) : undefined,
+         featurePricePerNight: offer.snapshot.feature_price_per_night,
+        basePricePerNight: offer.snapshot.base_nightly_price, nights: stay.nightsOrDays, totalPrice: offer.roomTotal,
+      }];
+    });
   }
 
   @Get('apartments')
@@ -143,6 +178,23 @@ export class RoomsController {
     return this.roomsService.getCustomerReviews();
   }
 
+  @Get('customer-reviews/list')
+  async listCustomerReviews(
+    @Query('apartment_id') branch?: string,
+    @Query('rating') rating?: string,
+    @Query('page') page = '1',
+  ) {
+    const valid = (value: string, max: number) =>
+      typeof value === 'string' && /^[1-9]\d*$/.test(value) && Number(value) <= max;
+    if (!valid(page, 2147483647) || (branch !== undefined && !valid(branch, 2147483647))
+      || (rating !== undefined && !valid(rating, 5))) {
+      throw new BadRequestException('Bộ lọc đánh giá không hợp lệ.');
+    }
+    return this.roomsService.getCustomerReviews({
+      branch: Number(branch || 0), rating: Number(rating || 0), page: Number(page),
+    });
+  }
+
   @Get('rooms/baskets')
   async getBaskets(
     @Query('apartment_id') apartment_id?: string,
@@ -151,46 +203,50 @@ export class RoomsController {
     @Query('stay_type') stay_type?: string,
     @Query('adults') adults?: string,
     @Query('children') children?: string,
+    @Query('children_0_6') children0To6?: string,
+    @Query('children_7_12') children7To12?: string,
     @Query('rooms') rooms?: string,
-    @Query('voucher_code') voucher_code?: string,
     @Query('sort') sort?: 'default' | 'price_asc' | 'price_desc',
     @Query('auto_rooms') autoRoomsRaw?: string,
   ) {
-    const numAdults = adults ? parseInt(adults, 10) : 1;
-    const numRooms = rooms ? parseInt(rooms, 10) : 1;
-    const numChildren = children ? parseInt(children, 10) : 0;
-    const inDate = check_in || new Date().toISOString().split('T')[0];
+    const readCount = (raw: string | undefined, fallback: number) =>
+      raw === undefined ? fallback : /^\d+$/.test(raw) ? Number(raw) : NaN;
+    const numAdults = readCount(adults, 1);
+    const numChildren = readCount(children, 0);
+    const numRooms = readCount(rooms, 1);
+    const branch = readCount(apartment_id, 0);
+    const autoRooms = autoRoomsRaw === undefined ? rooms === undefined : autoRoomsRaw === 'true';
+    const groups = {
+      children0To6: readCount(children0To6, numChildren === 0 ? 0 : NaN),
+      children7To12: readCount(children7To12, numChildren === 0 ? 0 : NaN),
+    };
+    if (!bookingParty(numAdults, numChildren, groups) || numAdults > 30 || numChildren > 30) {
+      throw new BadRequestException('Cần ít nhất 1 khách từ 13 tuổi; tổng hai nhóm tuổi phải bằng số trẻ em đã nhập.');
+    }
+    if ((!autoRooms && (!Number.isSafeInteger(numRooms) || numRooms < 1 || numRooms > numAdults)) || !Number.isSafeInteger(branch)) {
+      throw new BadRequestException('Số phòng phải từ 1 đến số khách từ 13 tuổi và chi nhánh phải hợp lệ.');
+    }
+    const today = bangkokDateString(new Date());
+    const inDate = check_in || today;
     const outDate = check_out || inDate;
-    const sType = stay_type || 'overnight';
-
-    if (!Number.isInteger(numAdults) || numAdults < 1 || numAdults > 30 || !Number.isInteger(numRooms) || numRooms < 1 || numRooms > 10 || !Number.isInteger(numChildren) || numChildren < 0 || numChildren > 30 || !['overnight', 'daytime', 'fullday'].includes(sType) || !/^\d{4}-\d{2}-\d{2}$/.test(inDate) || !/^\d{4}-\d{2}-\d{2}$/.test(outDate)) throw new BadRequestException('Tiêu chí tìm giỏ phòng không hợp lệ.');
-    if (inDate < bangkokDateString(new Date())) throw new BadRequestException('Ngày nhận phòng không được ở quá khứ.');
-
-    if (numAdults < 1) {
-      throw new BadRequestException('Số người lớn (≥15 tuổi) phải từ 1 trở lên.');
+    const sType = stay_type || 'fullday';
+    if (!isBangkokDateOnly(inDate) || !isBangkokDateOnly(outDate) || !['overnight', 'daytime', 'fullday'].includes(sType)
+      || outDate < inDate || (sType !== 'daytime' && outDate === inDate)
+      || computeStayWindow(inDate, outDate, sType).nightsOrDays > 90) {
+      throw new BadRequestException('Kỳ lưu trú phải hợp lệ và tối đa 90 đêm.');
     }
-    if (numRooms < 1) {
-      throw new BadRequestException('Số phòng phải từ 1 trở lên.');
-    }
-    if (numRooms > numAdults) {
-      throw new BadRequestException('Số phòng không được vượt quá số người lớn (mỗi phòng cần tối thiểu 1 người lớn).');
-    }
-    if (sType !== 'daytime' && sType !== 'daily' && outDate < inDate) {
-      throw new BadRequestException('Ngày trả phòng phải sau ngày nhận phòng.');
-    }
-
-    return this.basketService.getBaskets({
-      apartmentId: apartment_id ? parseInt(apartment_id, 10) : undefined,
+    if (inDate < today) throw new BadRequestException('Ngày nhận phòng không được ở quá khứ.');
+    return this.basketService.searchGuestBaskets({
+      apartmentId: branch || undefined,
       checkIn: inDate,
       checkOut: outDate,
       stayType: sType,
       adults: numAdults,
       children: numChildren,
       rooms: numRooms,
-      autoRooms: autoRoomsRaw === 'true',
-      voucherCode: voucher_code,
+      autoRooms,
       sort,
-    });
+    }, groups);
   }
 
   @Get('rooms/recommendations')

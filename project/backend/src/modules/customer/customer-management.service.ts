@@ -238,6 +238,7 @@ export class CustomerManagementService {
   }
 
   async staffRequests(staff: StaffContext) {
+    if (staff.role !== 'admin' && !staff.apartmentId) throw new ForbiddenException();
     const query = this.db.getRepository(Booking).createQueryBuilder('b').innerJoinAndSelect('b.customer', 'customer')
       .where("JSON_LENGTH(b.checkout_data, '$.requests') > 0");
     if (staff.apartmentId) query.andWhere('b.apartment_id = :branch', { branch: staff.apartmentId });
@@ -248,11 +249,15 @@ export class CustomerManagementService {
   }
 
   async reviewRequest(staff: StaffContext, id: number, data: ReviewCustomerRequestDto) {
-    if (staff.role !== 'admin') throw new ForbiddenException('Chỉ admin được duyệt hoặc từ chối yêu cầu hủy/hoàn.');
+    if(staff.role!=='manager'||!staff.apartmentId) throw new ForbiddenException();
     return this.db.transaction(async manager => {
       const log = await manager.getRepository(AuditLog).findOneBy({ id, action: 'CUSTOMER_BOOKING_REQUEST', entity_type: 'BOOKINGS' });
-      if (!log) throw new NotFoundException('Không tìm thấy yêu cầu.');
-      const booking = await manager.getRepository(Booking).findOne({ where: { id: log.entity_id }, lock: { mode: 'pessimistic_write' } });
+      // A request may outlive its audit entry. The booking owns the request.
+      const match = log ? {id:log.entity_id} : (await manager.query(
+        "SELECT id FROM bookings WHERE apartment_id=? AND JSON_CONTAINS(checkout_data, ?, '$.requests') LIMIT 1",
+        [staff.apartmentId,JSON.stringify({id})]))[0];
+      if (!match) throw new NotFoundException('Không tìm thấy yêu cầu.');
+      const booking = await manager.getRepository(Booking).findOne({ where: { id: match.id }, lock: { mode: 'pessimistic_write' } });
       if (!booking || (staff.apartmentId && booking.apartment_id !== staff.apartmentId)) throw new NotFoundException('Không tìm thấy yêu cầu.');
       const rows = booking.checkout_data?.requests || [];
       const row = rows.find(r => r.id === id);

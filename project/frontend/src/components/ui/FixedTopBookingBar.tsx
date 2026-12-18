@@ -1,3 +1,4 @@
+import { formatDate } from '../../utils/dateDisplay';
 import React, { useState, useEffect } from 'react';
 import { BookingDraft } from '../../services/dataService';
 
@@ -51,7 +52,7 @@ export const FixedTopBookingBar: React.FC<FixedTopBookingBarProps> = ({
           <span className="text-white/30 hidden sm:inline">•</span>
 
           <div>
-            {draft.check_in_date} — {draft.check_out_date} ({draft.nights} đêm)
+            {formatDate(draft.check_in_date)} — {formatDate(draft.check_out_date)} ({draft.nights} đêm)
           </div>
 
           <span className="text-white/30 hidden sm:inline">•</span>

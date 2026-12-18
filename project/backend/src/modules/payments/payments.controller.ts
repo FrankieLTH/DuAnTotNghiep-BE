@@ -15,6 +15,8 @@ export class PaymentsController {
     } catch {}
     return this.paymentsService.createPayOSUrl(req.customerSession.customer.id, body.booking_id, body.use_wallet === true, clientOrigin);
   }
+  @Get('payments/wallet/history') @UseGuards(CustomerGuard) @Header('Cache-Control', 'no-store')
+  walletHistory(@Req() req) { return this.paymentsService.walletHistory(req.customerSession.customer.id); }
   @Get('payments/wallet') @UseGuards(CustomerGuard) @Header('Cache-Control', 'no-store')
   wallet(@Req() req) { return this.paymentsService.wallet(req.customerSession.customer.id); }
   @Get('payments/bookings/:id/status') @UseGuards(CustomerGuard)

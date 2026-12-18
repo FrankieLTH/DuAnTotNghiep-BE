@@ -1,3 +1,4 @@
+import { formatDateTime } from '../../../utils/dateDisplay';
 import React, { useEffect, useState } from 'react';
 import { adminService } from '../../../services/adminService';
 import {
@@ -79,13 +80,6 @@ export const AccessCodesScreen: React.FC<AccessCodesScreenProps> = ({
   const [codesList, setCodesList] = useState<AccessCodeItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
-
-  const formatDateTime = (value: string | null | undefined) => {
-    if (!value) return '--';
-    const date = new Date(value);
-    if (Number.isNaN(date.getTime())) return String(value);
-    return date.toLocaleString('vi-VN', { timeZone: 'Asia/Bangkok', dateStyle: 'short', timeStyle: 'short' });
-  };
 
   const loadCodes = async () => {
     setLoading(true);

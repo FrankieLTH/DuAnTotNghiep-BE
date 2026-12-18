@@ -8,18 +8,27 @@ import { Room, RoomType } from '../../entities/room.entity';
 import { Booking, BookingRoom, BookingGuest, Payment, Transaction, Refund } from '../../entities/booking.entity';
 import { BookingStatus, BookingType, GuestType, GuestSlotStatus } from '@shared/enums';
 import { CustomerBookingQuery, GuestBookingDto, CompleteCheckoutDto, CheckoutBookerDto, SaveGuestDraftDto } from './customer.dto';
-import { computeStayWindow, distributeGuests } from '@shared/recommendation';
+import { computeStayWindow } from '@shared/stay-window';
+import { BOOKING_ADULT_AGE, bookingParty, findGuestRoomPlan, groupChildAges, guestAgeOnDate, RoomAssignment } from '@shared/guest-booking';
 import {
-  calculateAgeAtCheckIn,
-  calculateChildSurcharges,
-  calculateExtraBedsNeeded,
-  getSuggestedCapacityDefaults,
   ID_NUMBER_REGEX,
-  validateChildrenPerAdult,
   validateGuestDocumentsUnique,
 } from '@shared/occupancy';
 import { customerNetPaid } from './customer-finance';
-import { bangkokDateString, isBangkokDateOnly, parseBangkokDate } from '../../common/utils/bangkok-date';
+import { bangkokDateString, isBangkokDateOnly } from '../../common/utils/bangkok-date';
+
+type GuestOffer = ReturnType<RoomInventoryService['guestOffer']>;
+
+function childSurchargeLines(assignments: RoomAssignment<GuestOffer>[]) {
+  return assignments.filter(assignment => assignment.children > 0).map(assignment => {
+    const { type } = assignment.room.unit;
+    return {
+      room_type_id: type.id, free_count: assignment.freeChildren, paid_count: assignment.paidChildren,
+      total: assignment.childSurcharge,
+      label: `${type.name} · ${assignment.freeChildren} miễn phí, ${assignment.paidChildren} tính phụ thu`,
+    };
+  });
+}
 
 @Injectable()
 export class CustomerBookingsService {
@@ -102,6 +111,7 @@ export class CustomerBookingsService {
       stay_type: b.stay_type || 'fullday',
       address: b.apartment?.address || null, booked_start_time: b.booked_start_time, booked_end_time: b.booked_end_time,
       adults: b.adults, children: b.children, total_price: total, discount_amount: Number(b.discount_amount),
+      child_groups: b.checkout_data?.extras?.child_groups,
       paid_amount: paid, remaining_amount: Math.max(0, total - paid), payment_status,
       hold_expires_at: b.hold_expires_at, created_at: b.created_at,
       can_resume: (b.booking_status === 'expired' || (['draft', 'pending_payment'].includes(b.booking_status) && !!b.hold_expires_at && b.hold_expires_at <= new Date())) && isStayBookableNow(b.booked_start_time, b.booked_end_time) && !!b.checkout_data?.booker && paid === 0,
@@ -140,18 +150,50 @@ export class CustomerBookingsService {
       const date = (d: Date) => bangkokDateString(d);
       const window = computeStayWindow(date(booking.booked_start_time), date(booking.booked_end_time), booking.stay_type || 'fullday');
       const available=await this.inventory.available(types.map(t=>t.id),booking.booked_start_time,booking.booked_end_time,manager,id);
-      const used=new Set<number>();const bedCounts={...(booking.checkout_data?.extras?.extra_beds_by_type||{})};let total=0,bedTotal=0;
+      const extras = booking.checkout_data?.extras;
+      const used = new Set<number>();
+      const bedCounts = { ...extras?.extra_beds_by_type };
+      const renewed: { line: BookingRoom; offer: GuestOffer; snapshot: GuestOffer['snapshot'] }[] = [];
       for(const line of original.booking_rooms){
         const unit=available.find(u=>u.type.id===line.room_types_id&&!used.has(u.room.id)&&(!line.room_id||u.room.id===line.room_id));
         if(!unit)throw new ConflictException('Phòng đã có khách khác giữ chỗ hoặc đang bảo trì. Vui lòng chọn phòng hoặc ngày ở khác.');
         used.add(unit.room.id);const extraBed=line.pricing_snapshot?!!line.pricing_snapshot.extra_bed:Number(bedCounts[line.room_types_id]||0)>0;
         if(!line.pricing_snapshot&&extraBed)bedCounts[line.room_types_id]--;
         const snapshot=this.inventory.snapshot(unit,window.nightsOrDays,window.priceFactor,extraBed);
-        await manager.getRepository(BookingRoom).update(line.id,{room_id:unit.room.id,unit_price:snapshot.room_total,pricing_snapshot:snapshot as any});total+=snapshot.room_total+snapshot.extra_bed_total;bedTotal+=snapshot.extra_bed_total;
+        renewed.push({ line, offer: this.inventory.guestOffer(unit, window.nightsOrDays, window.priceFactor), snapshot });
       }
-      if(booking.checkout_data?.extras)booking.checkout_data.extras.extra_bed_total=bedTotal;
+      const party = extras?.child_groups && bookingParty(booking.adults, booking.children, extras.child_groups);
+      const plan = party && findGuestRoomPlan(renewed.map(row => row.offer), party, { roomCount: renewed.length, useAll: true });
+      if (extras?.child_groups && !plan) throw new ConflictException('Giỏ phòng không còn đủ sức chứa. Vui lòng chọn phòng lại.');
+      const assignments = new Map((plan ? plan.assignments : []).map(assignment => [assignment.room.id, assignment]));
+      let roomTotal = 0;
+      let bedTotal = 0;
+      for (const { line, offer, snapshot } of renewed) {
+        const assignment = assignments.get(offer.id);
+        await manager.getRepository(BookingRoom).update(line.id, {
+          room_id: offer.id, unit_price: snapshot.room_total, pricing_snapshot: snapshot as any,
+          extra_bed_total: snapshot.extra_bed_total,
+          ...(assignment && { adults: assignment.adults, children: assignment.children, child_surcharge_total: assignment.childSurcharge }),
+        });
+        roomTotal += snapshot.room_total;
+        bedTotal += snapshot.extra_bed_total;
+      }
+      const childSurcharge = plan ? plan.childSurcharge : Number(extras?.child_surcharge_total || 0);
+      if (extras) {
+        extras.extra_bed_total = bedTotal;
+        if (plan) {
+          extras.child_surcharge_total = childSurcharge;
+          extras.child_surcharge_lines = childSurchargeLines(plan.assignments);
+        }
+      }
       const storedDiscount = Math.max(0, Number(booking.discount_amount || 0));
-      booking.total_price = Math.max(0, Math.round(total) - storedDiscount);
+      booking.total_price = Math.max(0, Math.round(roomTotal + bedTotal + childSurcharge) - storedDiscount);
+      if (booking.checkout_data?.pricing_breakdown) {
+        Object.assign(booking.checkout_data.pricing_breakdown, {
+          room_subtotal: roomTotal, extra_bed_total: bedTotal, total_price: booking.total_price,
+          child_surcharge_total: childSurcharge, child_lines: extras?.child_surcharge_lines,
+        });
+      }
       booking.hold_expires_at = new Date(Math.floor((Date.now() + 30 * 60000) / 1000) * 1000);
       const guests = booking.checkout_data?.guests || [];
       const completedGuests = await manager.getRepository(BookingGuest).countBy({ bookings_id: id });
@@ -188,9 +230,12 @@ export class CustomerBookingsService {
       room_type_id: types[0]?.room_type_id, room_type_name: types[0]?.room_type_name || '', room_type_image: '', booking_rooms: types,
       num_rooms: booking.booking_rooms.length, check_in_date: date(booking.booked_start_time), check_out_date: date(booking.booked_end_time),
       stay_type: booking.stay_type || 'fullday', nights: stayNights,
-      num_adults: booking.adults, num_children: booking.children, children_ages: saved.extras?.child_ages || [], price_breakdown: [],
+      num_adults: booking.adults, num_children: booking.children, children_ages: saved.extras?.child_ages || [], child_groups: saved.extras?.child_groups, price_breakdown: [],
       extra_bed_fee: Number(saved.extras?.extra_bed_total || 0), has_extra_bed: Number(saved.extras?.extra_bed_total || 0) > 0,
-      room_subtotal: Number(booking.total_price) - Number(saved.extras?.extra_bed_total || 0) - Number(saved.extras?.child_surcharge_total || 0),
+      child_surcharge_total: Number(saved.extras?.child_surcharge_total || 0),
+      room_subtotal: Number(saved.pricing_breakdown?.room_subtotal
+        ?? (Number(booking.total_price) + Number(booking.discount_amount || 0)
+          - Number(saved.extras?.extra_bed_total || 0) - Number(saved.extras?.child_surcharge_total || 0))),
       extra_fee_total: Number(saved.extras?.extra_bed_total || 0) + Number(saved.extras?.child_surcharge_total || 0),
       service_total: 0, discount_amount: Number(booking.discount_amount), total_price: Number(booking.total_price),
       hold_expires_at: booking.hold_expires_at.getTime(), status: booking.booking_status === 'draft' ? 'pending_info' : 'pending_payment',
@@ -235,6 +280,7 @@ export class CustomerBookingsService {
       const declaration = data.guest_declaration ?? 'online';
       const guestCount = booking.adults + booking.children;
       const reception = declaration === 'reception';
+      const arrivalDate = bangkokDateString(booking.booked_start_time);
 
       if (reception && data.guests?.length) {
         throw new BadRequestException('Khai báo tại lễ tân không nhận thông tin người ở qua web.');
@@ -245,16 +291,18 @@ export class CustomerBookingsService {
           throw new BadRequestException('Danh sách người ở chưa khớp số khách đã đặt.');
         }
 
+        const expectedGroups = booking.checkout_data?.extras?.child_groups;
+        const actualChildAges: number[] = [];
         const docCheckInputs: Array<{ index: number; name: string; docNumber?: string | null; age?: number | null }> = [];
         for (let i = 0; i < data.guests.length; i++) {
           const guest = data.guests[i];
-          const dob = parseBangkokDate(guest.date_of_birth);
-          if (!isBangkokDateOnly(guest.date_of_birth) || dob >= booking.booked_start_time) {
-            throw new BadRequestException('Ngày sinh của thành viên không hợp lệ.');
+          const age = guestAgeOnDate(guest.date_of_birth, arrivalDate);
+          if (age === null) throw new BadRequestException('Ngày sinh của thành viên không hợp lệ.');
+          if (expectedGroups && (guest.guest_type === 'adult') !== (age >= BOOKING_ADULT_AGE)) {
+            throw new BadRequestException('Nhóm tuổi theo ngày sinh không khớp với số khách đã đặt.');
           }
-          const age = calculateAgeAtCheckIn(guest.date_of_birth, booking.booked_start_time) ?? 0;
+          if (guest.guest_type === 'child') actualChildAges.push(age);
           const doc = guest.id_number?.trim() || '';
-          // Trẻ < 10 tuổi được phép để trống giấy tờ lúc đặt; người lớn (>=15) và trẻ 10-14t bắt buộc đủ 12 số khi khai báo online
           if ((guest.guest_type === 'adult' || age >= 10) && !doc) {
             throw new BadRequestException(`${guest.full_name || `Khách #${i + 1}`}: Bắt buộc nhập số giấy tờ (12 chữ số) hoặc chọn Khai báo tại lễ tân.`);
           }
@@ -264,6 +312,11 @@ export class CustomerBookingsService {
           docCheckInputs.push({ index: i, name: guest.full_name || `Khách #${i + 1}`, docNumber: doc || null, age });
         }
 
+        const actualGroups = groupChildAges(actualChildAges);
+        if (expectedGroups && (actualGroups.children0To6 !== expectedGroups.children0To6
+          || actualGroups.children7To12 !== expectedGroups.children7To12)) {
+          throw new BadRequestException('Số trẻ 0–6 tuổi và 7–12 tuổi theo ngày sinh phải khớp với đơn đặt phòng.');
+        }
         const dupErrors = validateGuestDocumentsUnique(docCheckInputs, false);
         if (dupErrors.length > 0) {
           throw new BadRequestException(dupErrors[0].message);
@@ -287,7 +340,7 @@ export class CustomerBookingsService {
               };
             })
           : data.guests.map(g => {
-              const age = calculateAgeAtCheckIn(g.date_of_birth, booking.booked_start_time);
+              const age = guestAgeOnDate(g.date_of_birth, arrivalDate);
               const doc = g.id_number?.trim() || null;
               return {
                 bookings_id: id,
@@ -317,29 +370,43 @@ export class CustomerBookingsService {
   }
 
   async createGuestBooking(data: GuestBookingDto, draft = false) {
-    const ratioCheck = validateChildrenPerAdult(data.adults, data.children);
-    if (!ratioCheck.valid) {
-      throw new BadRequestException(ratioCheck.error);
-    }
-    const selected = data.selected_rooms || (data.room_type_id ? [{ room_type_id: data.room_type_id, quantity: data.num_rooms || 1, extra_beds: 0, room_ids: undefined }] : []);
+    const childAges = data.child_ages ?? [];
+    const groups = data.children_0_6 !== undefined || data.children_7_12 !== undefined
+      ? { children0To6: data.children_0_6, children7To12: data.children_7_12 }
+      : groupChildAges(childAges);
+    const party = bookingParty(data.adults, data.children, groups);
+    if (!party) throw new BadRequestException('Cần ít nhất 1 khách từ 13 tuổi; tổng hai nhóm tuổi phải bằng số trẻ em đã nhập.');
+    const selected = data.selected_rooms || (data.room_type_id ? [{ room_type_id: data.room_type_id, quantity: data.num_rooms || 1, extra_beds: 0, room_ids: undefined, feature_ids: undefined }] : []);
     const quantities = new Map<number, number>();
     for (const item of selected) {
       quantities.set(item.room_type_id, (quantities.get(item.room_type_id) || 0) + item.quantity);
     }
     const roomCount = [...quantities.values()].reduce((a, b) => a + b, 0);
-    if (!roomCount || roomCount > 10 || roomCount > data.adults) throw new BadRequestException('Chọn từ 1 đến 10 phòng, mỗi phòng có ít nhất một người lớn.');
+    if (!roomCount || roomCount > party.adults) throw new BadRequestException('Mỗi phòng cần ít nhất một khách từ 13 tuổi.');
     const stayType = data.stay_type || 'fullday';
+    if (stayType !== 'fullday' && stayType !== 'overnight') {
+      throw new BadRequestException('Kênh đặt trực tuyến hỗ trợ gói qua ngày và qua đêm.');
+    }
     const todayBangkok = bangkokDateString(new Date());
     const inDate = data.check_in_date;
     if (!inDate || inDate < todayBangkok) throw new BadRequestException('Ngày nhận phòng không được ở quá khứ. Vui lòng chọn lại ngày.');
-    let outDate = data.check_out_date;
-    if (!outDate || (stayType !== 'daytime' && outDate <= inDate)) {
-      const nextD = new Date(new Date(inDate).getTime() + (stayType === 'daytime' ? 0 : 86400000));
-      outDate = bangkokDateString(nextD);
+    const outDate = data.check_out_date;
+    if (!isBangkokDateOnly(inDate) || !isBangkokDateOnly(outDate) || outDate <= inDate) {
+      throw new BadRequestException('Kỳ lưu trú không hợp lệ.');
     }
     const window = computeStayWindow(inDate, outDate, stayType);
+    if (stayType === 'overnight' && window.nightsOrDays !== 1) {
+      throw new BadRequestException('Gói qua đêm chỉ áp dụng một đêm. Vui lòng chọn gói qua ngày nếu ở lâu hơn.');
+    }
     const start = new Date(`${window.startAt}+07:00`), end = new Date(`${window.endAt}+07:00`);
+    if (!isStayBookableNow(start, end)) throw new BadRequestException('Khung giờ lưu trú đã kết thúc. Vui lòng chọn ngày khác.');
     if (window.nightsOrDays > 90) throw new BadRequestException('Số đêm lưu trú tối đa là 90 đêm.');
+    const requestedIds = selected.flatMap(item => item.room_ids ?? []);
+    if (new Set(requestedIds).size !== requestedIds.length || selected.some(item =>
+      (item.room_ids && item.room_ids.length !== item.quantity) || (item.extra_beds ?? 0) > item.quantity)) {
+      throw new BadRequestException('Danh sách phòng hoặc nệm phụ không khớp số lượng.');
+    }
+    const requested = new Set(requestedIds);
     return this.db.transaction(async manager => {
       const types: RoomType[] = [];
       for (const id of [...quantities.keys()].sort((a, b) => a - b)) {
@@ -349,91 +416,62 @@ export class CustomerBookingsService {
       }
       if (new Set(types.map(t => t.apartment_id)).size !== 1) throw new BadRequestException('Các phòng phải thuộc cùng một chi nhánh.');
 
-      // Phân bổ khách và tính tự động nệm phụ ở server (không tin số liệu client gửi)
-      const guestDistribution = distributeGuests(data.adults, data.children, roomCount);
       const available = await this.inventory.available(types.map(t => t.id), start, end, manager, 0, types[0].apartment_id);
       const used = new Set<number>();
-      const quoted: Array<{
-        unit: any;
-        snapshot: any;
-        slotAdults: number;
-        slotChildren: number;
-        extraBedsNeeded: number;
-        extraBedTotal: number;
-      }> = [];
-
-      let slotIndex = 0;
-      let totalExtraBeds = 0;
-      let totalExtraBedPrice = 0;
+      const beds = new Set<number>();
       const extraBedsByType = new Map<number, number>();
-
+      const offers: GuestOffer[] = [];
+      const hasFeatures = selected.some(item => item.feature_ids?.length);
+      if (hasFeatures) await this.inventory.loadFeatures(available, manager);
+      const positioned = available.map(unit=>({id:unit.room.id,floor:unit.room.floor,roomNumber:unit.room.room_number,unit}));
+      const pools = selected.flatMap(selection => Array.from({length:selection.quantity},(_,index) =>
+        positioned.filter(({id,unit})=>unit.type.id===selection.room_type_id &&
+          (!selection.feature_ids || selection.feature_ids.every(featureId => unit.features.some(f => f.id === featureId))) &&
+           (selection.room_ids ? id===selection.room_ids[index] : !requested.has(id)))));
+      const allocation = nearbyRooms(pools);
+      if (hasFeatures && allocation.length !== roomCount) {
+        throw new ConflictException('Không còn đủ phòng có đặc điểm đã chọn. Vui lòng chọn lại nhóm đặc điểm.');
+      }
+      if (allocation.length !== roomCount) throw new ConflictException('Không còn đủ phòng trống cho kỳ lưu trú. Vui lòng tìm phòng lại.');
+      let offset=0;
       for (const selection of selected) {
-        const requested = selection.room_ids;
-        if (requested && (!Array.isArray(requested) || requested.length !== selection.quantity || new Set(requested).size !== requested.length)) {
-          throw new BadRequestException('Danh sách phòng cụ thể không khớp số lượng.');
-        }
-        const candidates = available.filter(u => u.type.id === selection.room_type_id && !used.has(u.room.id) && (!requested || requested.includes(u.room.id)));
+        const candidates = allocation.slice(offset,offset+selection.quantity).map(r=>r.unit);
+        offset += selection.quantity;
         if (candidates.length < selection.quantity) {
-          throw new BadRequestException('Không còn đủ phòng cho thời gian đã chọn. Phòng có đặc điểm này có thể đã được giữ hoặc đang bảo trì.');
+          throw new ConflictException('Không còn đủ phòng trống cho kỳ lưu trú. Vui lòng tìm phòng lại.');
         }
-        for (const unit of candidates.slice(0, selection.quantity)) {
-          const slot = guestDistribution[slotIndex++] || { adults: 1, children: 0 };
-          const def = getSuggestedCapacityDefaults(unit.type.name);
-          const adultCap = Number(unit.type.max_occupancy || def.adult_capacity);
-          const childCap = Number((unit.type as any).child_capacity ?? def.child_capacity);
-          const maxExtra = Number((unit.type as any).max_extra_beds ?? def.max_extra_beds);
-          const ebPrice = Number((unit.type as any).extra_bed_price ?? def.extra_bed_price);
-
-          const ebRes = calculateExtraBedsNeeded({
-            adults: slot.adults,
-            children: slot.children,
-            adultCapacity: adultCap,
-            childCapacity: childCap,
-            maxExtraBeds: maxExtra,
-          });
-          if (!ebRes.valid) {
-            throw new BadRequestException(ebRes.error || 'Phòng này không đủ chỗ cho đoàn, chọn phòng lớn hơn hoặc đặt thêm phòng');
-          }
-
-          const roomEbTotal = ebRes.extraBedsNeeded * ebPrice * window.nightsOrDays;
-          totalExtraBeds += ebRes.extraBedsNeeded;
-          totalExtraBedPrice += roomEbTotal;
-          extraBedsByType.set(unit.type.id, (extraBedsByType.get(unit.type.id) || 0) + ebRes.extraBedsNeeded);
-
+        const extraBeds = selection.extra_beds ?? 0;
+        if (extraBeds) extraBedsByType.set(selection.room_type_id, (extraBedsByType.get(selection.room_type_id) ?? 0) + extraBeds);
+        for (const [index, unit] of candidates.slice(0, selection.quantity).entries()) {
           used.add(unit.room.id);
-          quoted.push({
-            unit,
-            snapshot: this.inventory.snapshot(unit, window.nightsOrDays, window.priceFactor, ebRes.extraBedsNeeded > 0),
-            slotAdults: slot.adults,
-            slotChildren: slot.children,
-            extraBedsNeeded: ebRes.extraBedsNeeded,
-            extraBedTotal: roomEbTotal,
-          });
+          if (index < extraBeds) beds.add(unit.room.id);
+          offers.push(this.inventory.guestOffer(unit, window.nightsOrDays, window.priceFactor));
         }
       }
-
-      const childAges = Array.isArray(data.child_ages) && data.child_ages.length === data.children
-        ? data.child_ages
-        : Array.from({ length: data.children }, () => 8);
-      const primaryType = quoted[0]?.unit?.type || types[0];
-      const primaryChildSurcharge = Number((primaryType as any).child_surcharge ?? getSuggestedCapacityDefaults(primaryType.name).child_surcharge);
-      const childCalc = calculateChildSurcharges({
-        adults: data.adults,
-        childAges,
-        childSurchargePerNight: primaryChildSurcharge,
-        nights: window.nightsOrDays,
-      });
-
-      const roomSubtotal = quoted.reduce((sum, q) => sum + q.snapshot.room_total, 0);
-      const total = roomSubtotal + totalExtraBedPrice + childCalc.totalChildSurcharge;
+      const plan = findGuestRoomPlan(offers, party, { roomCount, useAll: true });
+      if (!plan) throw new BadRequestException('Giỏ phòng không đủ sức chứa hoặc không thể phân khách vào từng phòng.');
+      const quoted = plan.assignments.map(assignment => ({
+        ...assignment,
+        snapshot: beds.has(assignment.room.id)
+          ? this.inventory.snapshot(assignment.room.unit, window.nightsOrDays, window.priceFactor, true)
+          : assignment.room.snapshot,
+      }));
+      const childLines = childSurchargeLines(plan.assignments);
+      const totalExtraBeds = beds.size;
+      const totalExtraBedPrice = quoted.reduce((sum, q) => sum + q.snapshot.extra_bed_total, 0);
+      const roomSubtotal = plan.roomTotal;
+      const total = plan.total + totalExtraBedPrice;
+      if (data.expected_total !== undefined && data.expected_total !== total) {
+        throw new ConflictException('Giá phòng hoặc phụ thu đã thay đổi. Vui lòng tìm phòng lại để xem giá mới.');
+      }
 
       const customer = await manager.getRepository(Customer).findOneBy({ email: data.email.trim().toLowerCase(), is_blocked: false, is_hidden: false });
       if (!customer) throw new BadRequestException('Vui lòng xác thực email người đặt trước.');
       if (!customer.account_created_at) await manager.getRepository(Customer).update(customer.id, { full_name: data.full_name, phone: data.phone || customer.phone });
       const booking = await manager.getRepository(Booking).save({
         booking_code: `BK-${randomUUID().slice(0, 8).toUpperCase()}`, customer_id: customer.id,
-        apartment_id: types[0].apartment_id, booking_type: (stayType === 'daytime' ? 'daily' : stayType === 'fullday' ? 'extended' : 'overnight') as BookingType,
-        room_id: quoted[0]?.unit?.room?.id || null,
+        apartment_id: types[0].apartment_id, booking_type: (stayType === 'fullday' ? 'extended' : 'overnight') as BookingType,
+        room_id: quoted[0].room.id,
         room_type_id: types[0]?.id || null,
         stay_type: stayType, start_at: start, end_at: end, booked_start_time: start, booked_end_time: end,
         adults: data.adults, children: data.children, booking_status: draft ? BookingStatus.DRAFT : BookingStatus.PENDING_PAYMENT,
@@ -442,34 +480,35 @@ export class CustomerBookingsService {
             extra_beds_by_type: Object.fromEntries(extraBedsByType),
             extra_beds_total: totalExtraBeds,
             extra_bed_total: totalExtraBedPrice,
-            child_surcharge_total: childCalc.totalChildSurcharge,
-            child_surcharge_lines: childCalc.lines,
+            child_surcharge_total: plan.childSurcharge,
+            child_surcharge_lines: childLines,
             child_ages: childAges,
+            child_groups: groups,
           },
           pricing_breakdown: {
             nights: window.nightsOrDays,
             room_subtotal: roomSubtotal,
             extra_bed_total: totalExtraBedPrice,
-            child_surcharge_total: childCalc.totalChildSurcharge,
-            child_lines: childCalc.lines,
+            child_surcharge_total: plan.childSurcharge,
+            child_lines: childLines,
             total_price: Math.round(total),
           },
           booker: { full_name: data.full_name, email: data.email.trim().toLowerCase(), phone: data.phone || '', is_staying: data.is_staying !== false, consent_data_protection: true },
         },
         total_price: Math.round(total), hold_expires_at: new Date(Math.floor((Date.now() + 30 * 60000) / 1000) * 1000),
       });
-      for (const [index, q] of quoted.entries()) {
+      for (const q of quoted) {
         await manager.getRepository(BookingRoom).save({
           bookings_id: booking.id,
-          room_types_id: q.unit.type.id,
-          room_id: q.unit.room.id,
+          room_types_id: q.room.unit.type.id,
+          room_id: q.room.id,
           unit_price: q.snapshot.room_total,
           pricing_snapshot: q.snapshot,
-          adults: q.slotAdults,
-          children: q.slotChildren,
-          extra_beds: q.extraBedsNeeded,
-          extra_bed_total: q.extraBedTotal,
-          child_surcharge_total: index === 0 ? childCalc.totalChildSurcharge : 0,
+          adults: q.adults,
+          children: q.children,
+          extra_beds: beds.has(q.room.id) ? 1 : 0,
+          extra_bed_total: q.snapshot.extra_bed_total,
+          child_surcharge_total: q.childSurcharge,
         });
       }
       return {
@@ -483,8 +522,8 @@ export class CustomerBookingsService {
           room_subtotal: roomSubtotal,
           extra_beds_total: totalExtraBeds,
           extra_bed_total: totalExtraBedPrice,
-          child_surcharge_total: childCalc.totalChildSurcharge,
-          child_lines: childCalc.lines,
+          child_surcharge_total: plan.childSurcharge,
+          child_lines: childLines,
         },
       };
     });
@@ -537,3 +576,4 @@ export class CustomerBookingsService {
     });
   }
 }
+import { nearbyRooms } from '@shared/front-desk';

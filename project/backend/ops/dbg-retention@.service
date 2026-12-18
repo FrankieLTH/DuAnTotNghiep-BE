@@ -1,0 +1,17 @@
+[Unit]
+Description=Booking platform encrypted snapshot and retention (%i)
+After=network-online.target mysql.service
+
+[Service]
+Type=oneshot
+User=doi_bong_gon_final
+WorkingDirectory=/home/onedash/doi_bong_gon_final/doi_bong_gon_final/backend
+ExecStart=/home/onedash/.local/share/mise/installs/node/24.0.1/bin/node scripts/retention.cjs %i
+LoadCredential=archive.key:/etc/doi-bong-gon/archive.key
+StateDirectory=dbg-retention
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+Restart=on-failure
+RestartSec=1h

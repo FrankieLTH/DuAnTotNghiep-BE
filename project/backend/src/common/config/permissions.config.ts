@@ -4,6 +4,7 @@
  */
 
 export enum Permission {
+  OPERATE = 'branch:operate',
   // 1. Quản lý chi nhánh (APARTMENT)
   BRANCHES_VIEW = 'branches:view',
   BRANCHES_MANAGE = 'branches:manage', // Chỉ Admin (thêm, sửa, ẩn)
@@ -14,6 +15,7 @@ export enum Permission {
 
   // 3. Quản lý phòng cụ thể (ROOMS)
   ROOMS_VIEW = 'rooms:view',
+  ROOMS_HOUSEKEEPING = 'rooms:housekeeping',
   ROOMS_MANAGE = 'rooms:manage', // Chỉ Admin (thêm, sửa, ẩn, gán khóa)
   ROOMS_STATUS_UPDATE = 'rooms:status_update', // Admin & Manager (đổi status available/maintenance)
 
@@ -23,6 +25,7 @@ export enum Permission {
 
   // 5. Quản lý đơn đặt phòng (BOOKINGS)
   BOOKINGS_VIEW = 'bookings:view',
+  BOOKINGS_SUPERVISE = 'bookings:supervise',
   BOOKINGS_CANCEL_UNPAID = 'bookings:cancel_unpaid',
   BOOKINGS_EXTEND_HOLD = 'bookings:extend_hold',
   BOOKINGS_CANCEL_PAID_REFUND = 'bookings:cancel_paid_refund', // Chỉ Admin
@@ -66,9 +69,12 @@ export interface StaffContext {
 export const ROLE_PERMISSIONS: Record<StaffRole, Permission[]> = {
   // Manager: Quản lý vận hành hàng ngày (giới hạn trong chi nhánh của mình)
   manager: [
+    Permission.OPERATE,
+    Permission.BOOKINGS_CANCEL_PAID_REFUND,
     Permission.BRANCHES_VIEW, // Chỉ xem chi nhánh của mình
     Permission.ROOM_TYPES_VIEW, // Chỉ xem loại phòng chi nhánh mình
     Permission.ROOMS_VIEW, // Xem phòng chi nhánh mình
+    Permission.ROOMS_HOUSEKEEPING,
     Permission.ROOMS_STATUS_UPDATE, // Đổi status available/maintenance
     Permission.CUSTOMERS_VIEW, // Xem, tìm kiếm khách hàng
     Permission.CUSTOMERS_MANAGE, // Thêm, sửa, ẩn, chặn khách
@@ -96,18 +102,14 @@ export const ROLE_PERMISSIONS: Record<StaffRole, Permission[]> = {
     Permission.CUSTOMERS_VIEW,
     Permission.CUSTOMERS_MANAGE,
     Permission.BOOKINGS_VIEW,
-    Permission.BOOKINGS_CANCEL_UNPAID,
-    Permission.BOOKINGS_EXTEND_HOLD,
-    Permission.BOOKINGS_CANCEL_PAID_REFUND, // Hoàn tiền
+    Permission.BOOKINGS_SUPERVISE,
     Permission.LOCKS_VIEW,
-    Permission.LOCKS_MANAGE,
     Permission.VOUCHERS_VIEW,
     Permission.VOUCHERS_MANAGE,
     Permission.CATALOG_VIEW,
     Permission.CATALOG_MANAGE,
     Permission.STAFF_MANAGE, // Quản lý nhân viên
     Permission.AUDIT_VIEW, // Xem nhật ký audit
-    Permission.VERIFICATION_REVIEW,
     Permission.DOCS_VIEW_UNMASKED,
     Permission.ALERTS_VIEW,
     Permission.RETENTION_VIEW_JOBS,

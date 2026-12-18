@@ -24,6 +24,13 @@ interface DashboardScreenProps {
 type DashboardPeriod = 'week' | 'month' | 'quarter' | 'year' | 'all';
 
 type DashboardStats = {
+  report: {
+    operations: { occupied:number; dirty:number; maintenance:number };
+    overdue:number; arrivals:number; departures:number; nights:number; available:number;
+    lodging:number; hours:number; shortStay:number; advances:number; debt:number; booked:number;
+    extras:number; cancellations:number; orders:number; stays:number; grades:[string,number][];
+    received:number; returned:number; external:number;
+  };
   period: DashboardPeriod;
   apartment_id: number | null;
   revenue: number;
@@ -67,6 +74,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   onNavigateToBooking,
   onShowToast,
 }) => {
+  const [business, setBusiness] = useState(false);
   const [period, setPeriod] = useState<DashboardPeriod>('week');
   const [dashboardStats, setDashboardStats] = useState<DashboardStats | null>(null);
   const [dashboardLoading, setDashboardLoading] = useState(true);
@@ -98,7 +106,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   }, [period, selectedBranchId, currentUser.id, currentUser.role, currentUser.email, currentUser.branchId]);
   useEffect(() => {
     let active = true;
-    api.get('/admin/customer-requests', { headers: requestHeaders }).then(response => {
+    api.get('/admin/customer-requests', { params:{apartment_id:selectedBranchId}, headers: requestHeaders }).then(response => {
       if (active) setPendingRefunds(response.data.filter((row: any) => row.type === 'refund' && ['pending', 'reviewing'].includes(row.status)).map((row: any) => ({ id: row.id, bookingCode: row.booking_code, guestName: row.customer_name, amount: row.refund_amount, reason: row.reason })));
     }).catch(() => { if (active) setPendingRefunds([]); });
     return () => { active = false; };
@@ -112,11 +120,29 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   const bookingCount = Number(stats?.booking_count || 0);
   const vacantRooms = `${Number(stats?.vacant_rooms_count || 0)} / ${Number(stats?.total_rooms_count || 0)}`;
   const pendingRefundCount = pendingRefunds.length;
+  const r=stats?.report;
+  const ratio=(n:number,d:number)=>d?(100*n/d).toLocaleString('vi-VN',{maximumFractionDigits:1})+'%':'—';
+  const measures = !r ? [] : business ? [
+    ['Giá trị đơn tạo trong kỳ',formatMoney(r.booked)],['Tiền thu gồm ví',formatMoney(r.received)],
+    ['Hoàn trả gồm ví',formatMoney(r.returned)],['Thu ròng ngoài ví',formatMoney(r.external)],
+    ['Khách trả trước hiện tại',formatMoney(r.advances)],['Còn thiếu khi trả phòng trong kỳ',formatMoney(r.debt)],
+    ['Tiền lưu trú qua đêm',formatMoney(r.lodging)],['Phát sinh khi trả phòng',formatMoney(r.extras)],
+    ['Công suất đêm phòng',ratio(r.nights,r.available)],['Đêm đã ở / có thể bán',r.nights+' / '+r.available],
+    ['ADR · Giá trung bình mỗi đêm',r.nights?formatMoney(Math.round(r.lodging/r.nights)):'—'],
+    ['RevPAR · Thu mỗi đêm có thể bán',r.available?formatMoney(Math.round(r.lodging/r.available)):'—'],
+    ['Tỷ lệ hủy theo ngày tạo',ratio(r.cancellations,r.orders)],
+    ['Đêm phòng trung bình mỗi đơn',r.stays?(r.nights/r.stays).toFixed(1):'—'],
+    ['Giờ phòng thuê ngắn đã kết thúc',r.hours],['Giá trị thuê ngắn',formatMoney(r.shortStay)]
+  ] : [
+    ['Phòng đang có khách',Number(r.operations.occupied)],['Cần dọn',Number(r.operations.dirty)],
+    ['Đang bảo trì',Number(r.operations.maintenance)],['Đơn đến hôm nay chưa nhận',r.arrivals],
+    ['Đơn trả hôm nay còn ở',r.departures],['Đơn quá giờ chưa trả',r.overdue]
+  ];
   const branchComparison = stats?.branch_comparison || [];
 
   const statItems = [
     {
-      label: 'Tổng Doanh Thu',
+      label: 'Thu trừ hoàn gồm ví',
       value: formatMoney(revenueValue),
       subValue: 'Tiền thu trừ hoàn tiền trong kỳ',
       highlight: true,
@@ -134,7 +160,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     {
       label: 'Yêu Cầu Hoàn Tiền Chờ Xử Lý',
       value: `${pendingRefundCount} đơn`,
-      subValue: currentUser.role === 'admin' ? 'Cần Admin duyệt' : 'Đang chờ Admin phê duyệt',
+      subValue: 'Chờ Admin chi nhánh xử lý',
       highlight: pendingRefundCount > 0,
     },
   ];
@@ -169,7 +195,11 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* Period Filter Bar & Comparison Button */}
+      <div className="inline-flex gap-1 rounded-lg bg-stone-100 p-1">
+        {['Vận hành hôm nay','Kinh doanh'].map((label,i)=><button key={label} aria-pressed={business===!!i}
+          onClick={()=>setBusiness(!!i)} className={'rounded-md px-4 py-2 text-sm font-medium '+(business===!!i?'bg-white shadow-sm text-stone-900':'text-stone-600')}>{label}</button>)}
+      </div>
+      {business && (
       <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-3 border border-[#E5E0D8] rounded-[6px]">
         <div className="flex flex-wrap items-center gap-1.5 text-xs">
           <span className="font-medium text-[#78716C] mr-1">Xem theo kỳ:</span>
@@ -211,6 +241,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         )}
       </div>
 
+      )}
       {(dashboardLoading || dashboardError) && (
         <p className={`text-xs ${dashboardError ? 'text-red-600' : 'text-[#78716C]'}`} role="status">
           {dashboardError || 'Đang tải số liệu thống kê…'}
@@ -218,7 +249,22 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
       )}
 
       {/* KPI Stat Row */}
-      <StatRow items={statItems} />
+      <StatRow items={business?statItems.slice(0,2):statItems.slice(2)} />
+      {r && <section className="rounded-lg border border-stone-200 bg-white p-4">
+        <h2 className="font-semibold">{business?'Kết quả theo kỳ':'Tình hình hiện tại'}</h2>
+        <dl className="mt-4 grid grid-cols-2 gap-5 lg:grid-cols-4">
+          {measures.map(([label,value])=><div key={label}><dt className="text-xs text-stone-600">{label}</dt>
+            <dd className={'mt-1 font-semibold tabular-nums '+(label==='Đơn quá giờ chưa trả' && value?'text-red-700':'')}>{value}</dd></div>)}
+        </dl>
+        {business && <div className="mt-5 space-y-2 border-t pt-3 text-xs text-stone-600">
+          <h3 className="font-semibold">Tiền phòng theo hạng · Đơn đã trả trong kỳ, trước điều chỉnh</h3>
+          {r.grades.length?r.grades.map(([name,v])=><p key={name}>{name} · {formatMoney(v)}</p>):'Chưa có đơn đã trả.'}
+          <p>Công suất, ADR và RevPAR ước tính theo các đêm đã qua. Phân bổ tiền lưu trú đều theo đêm, tách thuê ngắn và khoản phát sinh khi trả. Số đêm có thể bán dựa trên phòng đang hiển thị và lịch ngừng bán đã lưu.</p>
+          <p>Giá trị đơn theo ngày tạo gồm cả đơn đã hủy. Thu và hoàn theo ngày giao dịch. Khoản trả trước là số dư đơn chưa nhận tại thời điểm xem.</p>
+          {period==='all' && <p>Biểu đồ hiển thị tối đa 12 tháng gần nhất.</p>}
+        </div>}
+      </section>}
+      {business ? (
 
       <RevenueChart
         key={scopedBranchId}
@@ -228,7 +274,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         loading={dashboardLoading || (!stats && !dashboardError)}
         error={Boolean(dashboardError)}
       />
-      {/* Two Short Lists: Checkouts & Pending Refunds */}
+      ) : (
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Short List 1: Sắp trả phòng hôm nay */}
         <div className="bg-white border border-[#E5E0D8] rounded-[6px] overflow-hidden">
@@ -236,11 +282,11 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
             <div>
               <h3 className="text-sm font-semibold text-[#1C1917]">Sắp trả phòng hôm nay</h3>
               <p className="text-xs text-[#78716C] mt-0.5">
-                Các phòng cần dọn dẹp và thu hồi mã PIN lúc 12:00
+                Xác minh khách đã rời phòng trước khi xác nhận trả.
               </p>
             </div>
             <Badge variant="neutral" size="sm">
-              {checkoutsToday.length} phòng
+              {checkoutsToday.length} đơn
             </Badge>
           </div>
 
@@ -342,7 +388,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                       </div>
                     </td>
                     <td className="py-2 px-3 text-right">
-                      {currentUser.role === 'admin' ? (
+                      {currentUser.role === 'manager' ? (
                         <div className="flex items-center justify-end gap-1.5">
                           <Button
                             variant="primary"
@@ -367,7 +413,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                         </div>
                       ) : (
                         <Badge variant="warning" size="sm">
-                          Chờ Admin duyệt
+                          Chi nhánh xử lý
                         </Badge>
                       )}
                     </td>
@@ -379,6 +425,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         </div>
       </div>
 
+      )}
       {/* Comparison Modal for Admin */}
       <ConfirmDialog
         isOpen={showComparisonModal}
@@ -408,7 +455,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                 {branchComparison.map((branch) => <td key={branch.apartment_id} className="p-2.5 font-mono">{branch.total_rooms} phòng</td>)}
               </tr>
               <tr>
-                <td className="p-2.5 font-medium">Doanh thu trong kỳ</td>
+                <td className="p-2.5 font-medium">Thu trừ hoàn gồm ví</td>
                 {branchComparison.map((branch) => <td key={branch.apartment_id} className="p-2.5 font-mono font-bold text-[#1C1917]">{formatMoney(branch.revenue)}</td>)}
               </tr>
               <tr>
@@ -449,7 +496,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         onClose={() => setShowRejectRefundConfirm(false)}
         onConfirm={handleRejectRefund}
         title="Từ chối yêu cầu hoàn tiền"
-        message={`Từ chối yêu cầu hoàn tiền đơn ${selectedRefundItem?.bookingCode}. Vui lòng nhập lý do để thông báo cho Quản lý cơ sở.`}
+        message={`Từ chối yêu cầu hoàn tiền đơn ${selectedRefundItem?.bookingCode}. Vui lòng nhập lý do để thông báo cho khách.`}
         confirmLabel="Xác nhận từ chối"
         variant="danger"
         reasonRequired={true}

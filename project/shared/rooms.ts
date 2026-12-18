@@ -40,7 +40,6 @@ export interface GenerateRoomNumbersOptions {
 
 export interface BatchRoomGroup {
   label: string;
-  roomGroupId?: number | string | null;
   roomTypeId: number;
   featureIds: number[];
   note?: string;
@@ -56,7 +55,6 @@ export interface BatchCommonConfig {
 export interface BatchRoomPlan {
   roomNumber: string;
   floor: number | null;
-  roomGroupId?: number | string | null;
   roomTypeId: number;
   featureIds: number[];     // merged: common + group (deduped)
   note?: string;
@@ -268,7 +266,6 @@ export function buildBatchPlan(groups: BatchRoomGroup[], common: BatchCommonConf
       plan.push({
         roomNumber: rn,
         floor,
-        roomGroupId: group.roomGroupId ?? null,
         roomTypeId: group.roomTypeId,
         featureIds: mergedFeatureIds,
         note: group.note,
@@ -345,4 +342,20 @@ export function sortRoomsNatural<T extends { floor: number; room_number: string 
     if (a.floor !== b.floor) return a.floor - b.floor;
     return a.room_number.localeCompare(b.room_number, undefined, { numeric: true, sensitivity: 'base' });
   });
+}
+
+// Excel-style letters. Legacy branches with an empty prefix still reserve their place.
+export function nextRoomPrefix(prefixes: string[]): string {
+  let highest = prefixes.length;
+  for (const raw of prefixes) {
+    const value = (raw || '').trim().toUpperCase();
+    if (!/^[A-Z]{1,12}$/.test(value)) continue;
+    let ordinal = 0;
+    for (const c of value) ordinal = ordinal * 26 + c.charCodeAt(0) - 64;
+    highest = Math.max(highest, ordinal);
+  }
+  let prefix = '';
+  for (let n = highest + 1; n; n = Math.floor((n - 1) / 26))
+    prefix = String.fromCharCode(65 + ((n - 1) % 26)) + prefix;
+  return prefix;
 }

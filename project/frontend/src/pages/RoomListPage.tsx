@@ -1,674 +1,92 @@
-import React, { useState, useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { SearchBookingBar } from '../components/home/SearchBookingBar';
-import { RecommendationSection } from '../components/room-list/RecommendationSection';
-import { bangkokDateString, addDaysBangkok } from '../utils/bangkokDate';
-import {
-  getRooms,
-  getApartments,
-  RoomItem,
-  ApartmentItem,
-  SearchParams,
-  BookingDraft,
-  BookingGuestSlot,
-  Recommendation,
-} from '../services/dataService';
+import { PromoVoucherSection } from '../components/home/PromoVoucherSection';
+import { CustomerReviews } from '../components/room-list/CustomerReviews';
+import { BranchGallery } from '../components/room-list/BranchGallery';
+import { groupRoomTypes, RoomCard } from '../components/room-list/RoomCard';
+import { getApartments, getRooms, type ApartmentItem, type RoomItem, type SearchParams } from '../services/dataService';
 
 interface RoomListPageProps {
   searchParams?: SearchParams;
   onGoHome: () => void;
-  onSelectRoomType: (draft: BookingDraft) => void;
-  onSelectRoomDetail?: (roomId: number) => void;
-  onUpdateSearchParams?: (params: SearchParams) => void;
-  onSearch?: (params: SearchParams) => void;
+  onSelectRoomDetail: (id: number) => void;
+  onSearch: (params: SearchParams) => void;
+  onResumeSearch: () => void;
+  onViewVouchers: () => void;
 }
 
-export const RoomListPage: React.FC<RoomListPageProps> = ({
-  searchParams: initialSearchParams,
-  onGoHome,
-  onSelectRoomType,
-  onSelectRoomDetail,
-  onUpdateSearchParams,
-  onSearch,
-}) => {
-  const [apartments, setApartments] = useState<ApartmentItem[]>([]);
-  const [rooms, setRooms] = useState<RoomItem[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
-  const [loadError, setLoadError] = useState(false);
-  const [holdingId, setHoldingId] = useState<number | null>(null);
-  const [capacityError, setCapacityError] = useState<string | null>(null);
+const pageSize = 6;
 
-  // Bộ lọc dùng chung với trang chủ
-  const [currentFilter, setCurrentFilter] = useState<SearchParams>(
-    initialSearchParams || {
-      branchId: 0,
-      checkIn: bangkokDateString(),
-      checkOut: addDaysBangkok(2),
-      adults: 2,
-      children: 0,
-      childrenAges: [],
-      rooms: 1,
-    }
-  );
+export function RoomListPage({ searchParams, onGoHome, onSelectRoomDetail, onSearch, onResumeSearch, onViewVouchers }: RoomListPageProps) {
+  const [catalog, setCatalog] = useState<{ branches: ApartmentItem[]; rooms: RoomItem[] }>();
+  const [error, setError] = useState(false);
+  const [page, setPage] = useState(1);
+  const heading = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
-    if (initialSearchParams) {
-      setCurrentFilter(initialSearchParams);
-    }
-  }, [initialSearchParams]);
-
-  useEffect(() => {
-    async function loadData() {
-      try {
-        setLoading(true);
-        setLoadError(false);
-        const [rData, aData] = await Promise.all([getRooms(), getApartments()]);
-        setRooms(rData);
-        setApartments(aData);
-      } catch (err) {
-        console.error('Error fetching rooms:', err);
-        setLoadError(true);
-      } finally {
-        setLoading(false);
-      }
-    }
-    loadData();
+    let active = true;
+    Promise.all([getApartments(), getRooms()]).then(([branches, rooms]) => {
+      if (active) setCatalog({ branches, rooms: rooms.filter(room => room.status !== 'inactive') });
+    }).catch(() => { if (active) setError(true); });
+    return () => { active = false; };
   }, []);
 
-  const handleSearchFromBar = (newParams: SearchParams) => {
-    setCurrentFilter(newParams);
-    if (onUpdateSearchParams) {
-      onUpdateSearchParams(newParams);
-    }
-  };
-
-  // Một thẻ cho mỗi nhóm loại phòng; khách chọn biến thể trong trang chi tiết.
-  const featuredRooms = [...new Map(rooms.filter(r => !currentFilter.branchId || r.apartment_id === currentFilter.branchId).sort((a,b)=>b.base_price-a.base_price).map(r => [`${r.apartment_id}:${r.room_type_parent_id || r.room_type_id}`, r])).values()].map(r => ({
-    id: r.id, name: r.room_type_parent_name || r.room_type_name, branch: r.apartment_name, rating: '—', reviewCount: 0,
-    badge: 'LOẠI PHÒNG', subBadge: r.bed_type, footerTag: 'Chọn ngày và biến thể ở trang chi tiết',
-    badgePhotos: 'Ảnh loại phòng', description: r.description, bed: r.bed_type,
-    guests: `Tối đa ${r.max_occupancy} khách`, special: 'Xem biến thể và ngày trống', area: r.area,
-    price: Number(r.base_type_price ?? r.base_price), oldPrice: null as number | null,
-    maxGuests: r.max_occupancy, image: r.images[0] || 'https://images.unsplash.com/photo-1590490360182-c33d57733427?auto=format&fit=crop&w=800&q=80',
-  }));
-
-  // Gallery 5 ảnh chi nhánh
-  const bentoGallery = [
-    {
-      id: 1,
-      title: 'CN1: Hải Đăng',
-      image: 'https://images.unsplash.com/photo-1540555700478-4be289fbecef?auto=format&fit=crop&w=400&q=80',
-    },
-    {
-      id: 2,
-      title: 'CN1: Thiền Môn',
-      image: 'https://images.unsplash.com/photo-1584622650111-993a426fbf0a?auto=format&fit=crop&w=400&q=80',
-    },
-    {
-      id: 3,
-      title: 'Boutique Sanctuary',
-      isCenter: true,
-      image: 'https://images.unsplash.com/photo-1571896349842-33c89424de2d?auto=format&fit=crop&w=800&q=80',
-    },
-    {
-      id: 4,
-      title: 'CN2: Hải Đăng',
-      image: 'https://images.unsplash.com/photo-1566665797739-1674de7a421a?auto=format&fit=crop&w=400&q=80',
-    },
-    {
-      id: 5,
-      title: 'CN2: Triền Núi',
-      image: 'https://images.unsplash.com/photo-1590490360182-c33d57733427?auto=format&fit=crop&w=400&q=80',
-    },
-  ];
-
-  const handleBookRoom = (room: any) => {
-    // Quy tắc: Trẻ <= 15 tuổi miễn tính sức chứa, chỉ người lớn và trẻ > 15 tuổi tính là 1 khách
-    const olderChildren = (currentFilter.childrenAges || []).filter((a) => a > 15).length;
-    const countableGuests = (currentFilter.adults || 1) + olderChildren;
-    const totalPeople = (currentFilter.adults || 1) + (currentFilter.children || 0);
-    const roomCapacity = room.maxGuests || 2;
-    if (countableGuests > roomCapacity) {
-      const needed = Math.ceil(countableGuests / roomCapacity);
-      const childNote = currentFilter.children > 0 ? `, ${currentFilter.children} trẻ em` : '';
-      setCapacityError(
-        `Phòng "${room.name}" sức chứa tối đa ${roomCapacity} khách. Đoàn bạn gồm ${totalPeople} người (${currentFilter.adults} người lớn${childNote}), cần ${countableGuests} chỗ tính theo sức chứa (trẻ ≤15t được miễn tính sức chứa). Cần đặt ít nhất ${needed} phòng loại này để đủ chỗ cho đoàn.`
-      );
-      setTimeout(() => setCapacityError(null), 8000);
-    }
-    setCapacityError(null);
-    setHoldingId(room.id);
-    setTimeout(() => {
-      const slots: BookingGuestSlot[] = [
-        {
-          id: 'slot-1',
-          slot_index: 1,
-          guest_type: 'adult',
-          is_booker: true,
-          is_foreigner: false,
-          full_name: '',
-          date_of_birth: '',
-          id_type: 'cccd',
-          id_number: '',
-          slot_status: 'empty',
-          retry_count: 0,
-        },
-      ];
-
-      for (let i = 2; i <= currentFilter.adults; i++) {
-        slots.push({
-          id: `slot-${i}`,
-          slot_index: i,
-          guest_type: 'adult',
-          is_booker: false,
-          is_foreigner: false,
-          full_name: '',
-          date_of_birth: '',
-          id_type: 'cccd',
-          id_number: '',
-          slot_status: 'empty',
-          retry_count: 0,
-        });
-      }
-
-      // Sinh sẵn slot cho trẻ em theo số lượng đã chọn
-      for (let c = 1; c <= (currentFilter.children || 0); c++) {
-        const childAge = currentFilter.childrenAges?.[c - 1] ?? 5;
-        slots.push({
-          id: `slot-child-${c}`,
-          slot_index: currentFilter.adults + c,
-          guest_type: 'child',
-          is_booker: false,
-          is_foreigner: false,
-          full_name: '',
-          date_of_birth: '',
-          age: childAge,
-          id_type: 'cccd',
-          id_number: '',
-          slot_status: 'empty',
-          retry_count: 0,
-        });
-      }
-
-      const draft: BookingDraft = {
-        id: `draft_${Date.now()}`,
-        booking_code: `BK-2026-${Math.floor(1000 + Math.random() * 9000)}`,
-        apartment_id: currentFilter.branchId || 1,
-        apartment_name: `Đồi Bông Gòn (${room.branch})`,
-        apartment_address: 'Đường Hải Đăng, Phường 2, TP. Vũng Tàu',
-        room_type_id: room.id,
-        room_type_name: room.name,
-        room_type_image: room.image,
-        num_rooms: currentFilter.rooms || 1,
-        check_in_date: currentFilter.checkIn,
-        check_out_date: currentFilter.checkOut,
-        stay_type: currentFilter.stayType || 'fullday',
-        nights: 2,
-        num_adults: currentFilter.adults,
-        num_children: currentFilter.children,
-        children_ages: currentFilter.childrenAges,
-        price_breakdown: [
-          {
-            date: currentFilter.checkIn,
-            dayOfWeek: 'Hôm nay',
-            basePrice: room.price,
-            extraFeePercent: 0,
-            extraFeeAmount: 0,
-            finalPricePerRoom: room.price,
-          },
-          {
-            date: currentFilter.checkOut,
-            dayOfWeek: 'Ngày mai',
-            basePrice: room.price,
-            extraFeePercent: 0,
-            extraFeeAmount: 0,
-            finalPricePerRoom: room.price,
-          },
-        ],
-        room_subtotal: room.price * 2,
-        extra_fee_total: 0,
-        service_total: 0,
-        discount_amount: 0,
-        total_price: room.price * 2,
-        hold_expires_at: Date.now() + 30 * 60 * 1000,
-        status: 'pending_info',
-        booker: {
-          full_name: '',
-          email: '',
-          phone: '',
-          is_staying: true,
-          email_verified: false,
-          consent_data_protection: false,
-        },
-        guests: slots,
-      };
-
-      setHoldingId(null);
-      onSelectRoomType(draft);
-    }, 400);
-  };
-
-    const handleSearchSubmit = (params: SearchParams) => {
-    if (onSearch) {
-      onSearch(params);
-    }
-  };
-
-  // Xử lý khi khách chọn 1 phương án gợi ý phòng tối ưu
-  const handleSelectRecommendation = (rec: Recommendation) => {
-    if (!rec.items || rec.items.length === 0) return;
-    const firstItem = rec.items[0];
-
-    const slots: BookingGuestSlot[] = [
-      {
-        id: 'slot-1',
-        slot_index: 1,
-        guest_type: 'adult',
-        is_booker: true,
-        is_foreigner: false,
-        full_name: '',
-        date_of_birth: '',
-        id_type: 'cccd',
-        id_number: '',
-        slot_status: 'empty',
-        retry_count: 0,
-      },
-    ];
-
-    for (let i = 2; i <= currentFilter.adults; i++) {
-      slots.push({
-        id: `slot-${i}`,
-        slot_index: i,
-        guest_type: 'adult',
-        is_booker: false,
-        is_foreigner: false,
-        full_name: '',
-        date_of_birth: '',
-        id_type: 'cccd',
-        id_number: '',
-        slot_status: 'empty',
-        retry_count: 0,
-      });
-    }
-
-    for (let c = 1; c <= (currentFilter.children || 0); c++) {
-      const childAge = currentFilter.childrenAges?.[c - 1] ?? 5;
-      slots.push({
-        id: `slot-child-${c}`,
-        slot_index: currentFilter.adults + c,
-        guest_type: 'child',
-        is_booker: false,
-        is_foreigner: false,
-        full_name: '',
-        date_of_birth: '',
-        age: childAge,
-        id_type: 'cccd',
-        id_number: '',
-        slot_status: 'empty',
-        retry_count: 0,
-      });
-    }
-
-    const calcNights = Math.max(
-      1,
-      Math.ceil((new Date(currentFilter.checkOut).getTime() - new Date(currentFilter.checkIn).getTime()) / 86400000)
-    );
-
-    const draft: BookingDraft = {
-      id: `draft_${Date.now()}`,
-      booking_code: `BK-2026-${Math.floor(1000 + Math.random() * 9000)}`,
-      apartment_id: currentFilter.branchId || 1,
-      apartment_name: `Đồi Bông Gòn (${firstItem.name})`,
-      apartment_address: 'Đường Hải Đăng, Phường 2, TP. Vũng Tàu',
-      room_type_id: firstItem.roomTypeId,
-      room_type_name: firstItem.name || 'Phòng nghỉ',
-      room_type_image: firstItem.image || '',
-      num_rooms: rec.items.reduce((s, it) => s + it.quantity, 0),
-      booking_rooms: rec.items.map(it => ({room_type_id: it.roomTypeId, room_type_name: it.name || 'Phòng nghỉ', room_type_image: it.image || '', count: it.quantity, room_ids: it.roomIds, price: it.basePrice + (it.featurePricePerNight || 0), max_occupancy: it.maxOccupancy, features: it.features || [], feature_price_per_night: it.featurePricePerNight || 0, has_extra_bed: false, extra_beds: 0})),
-      check_in_date: currentFilter.checkIn,
-      check_out_date: currentFilter.checkOut,
-        stay_type: currentFilter.stayType || 'fullday',
-      nights: calcNights,
-      num_adults: currentFilter.adults,
-      num_children: currentFilter.children,
-      children_ages: currentFilter.childrenAges,
-      price_breakdown: [
-        {
-          date: currentFilter.checkIn,
-          dayOfWeek: 'Hôm nay',
-          basePrice: Math.round(rec.totalPrice / calcNights),
-          extraFeePercent: 0,
-          extraFeeAmount: 0,
-          finalPricePerRoom: Math.round(rec.totalPrice / calcNights),
-        },
-      ],
-      room_subtotal: rec.totalPrice,
-      extra_fee_total: 0,
-      service_total: 0,
-      discount_amount: 0,
-      total_price: rec.totalPrice,
-      hold_expires_at: Date.now() + 30 * 60 * 1000,
-      status: 'pending_info',
-      booker: {
-        full_name: '',
-        email: '',
-        phone: '',
-        is_staying: true,
-        email_verified: false,
-        consent_data_protection: false,
-      },
-      guests: slots,
-    };
-
-    onSelectRoomType(draft);
-  };
+  const [branchId, setBranchId] = useState(0);
+  function selectBranch(id: number) {
+    setBranchId(id);
+    setPage(1);
+  }
+  const rooms = catalog?.rooms ?? [];
+  const types = groupRoomTypes(branchId ? rooms.filter(room => room.apartment_id === branchId) : rooms);
+  const pages = Math.ceil(types.length / pageSize);
+  function goTo(next: number) {
+    setPage(next);
+    heading.current?.focus({ preventScroll: true });
+    heading.current?.scrollIntoView({ block: 'start' });
+  }
 
   return (
-    <div className="bg-[#FAF6F0] min-h-screen pb-20 font-sans text-[#241C18]">
-      {/* 1. Breadcrumb & Tiêu Đề Đầu Trang */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 pb-4 text-center">
-        <div className="flex items-center justify-center gap-2 text-[11px] font-semibold text-[#8C7A70] tracking-[0.2em] uppercase mb-2">
-          <button onClick={onGoHome} className="hover:text-[#241C18] transition-colors cursor-pointer">
-            Trang Chủ
-          </button>
-          <span>/</span>
-          <span className="text-[#C4572E]">Danh Sách Phòng</span>
-        </div>
-
-        <h1 className="font-serif font-bold text-3xl sm:text-4xl text-[#241C18] tracking-tight mb-2">
-          Danh Sách Phòng &amp; Căn Hộ
-        </h1>
-        <p className="text-xs sm:text-sm text-[#73665C] max-w-xl mx-auto font-normal">
-          Không gian nghỉ dưỡng mộc mạc, riêng tư với hệ thống tự check-in 24/7
-        </p>
-      </div>
-
-      {/* 2. BỘ LỌC TÌM KIẾM DÙNG CHUNG VỚI TRANG CHỦ */}
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 mb-10">
-        <SearchBookingBar
-          initialParams={currentFilter}
-          onSearch={handleSearchSubmit}
-        />
-        <div className="flex items-center justify-between mt-2.5 px-2 text-[11px] text-[#73665C]">
-          <span className="font-medium text-[#73665C]">
-            Đảm bảo giá trực tiếp tốt nhất khi đặt qua website
-          </span>
-          <span className="font-medium text-[#241C18]">6/6 hạng phòng sẵn sàng</span>
-        </div>
-      </div>
-
-      {/* CAPACITY ERROR BANNER */}
-      {capacityError && (
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 mb-4">
-          <div className="bg-[#FDF2F2] border border-[#E8A8A8] text-[#8C2020] rounded-xl px-4 py-3 text-sm font-medium flex items-start gap-2">
-            <span className="shrink-0 mt-0.5 font-bold">!</span>
-            <span>{capacityError}</span>
-          </div>
-        </div>
-      )}
-
-      {/* 3. Bento / Gallery 5 Ảnh Chi Nhánh Thu Nhỏ */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mb-14">
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-3 sm:gap-4 items-center">
-          {bentoGallery.map((item) => {
-            if (item.isCenter) {
-              return (
-                <div
-                  key={item.id}
-                  className="col-span-2 md:col-span-1 md:row-span-1 relative rounded-2xl overflow-hidden aspect-4/3 md:aspect-auto md:h-52 shadow-md group border border-[#E8E2D8]"
-                >
-                  <img
-                    src={item.image}
-                    alt={item.title}
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-black/30" />
-                  
-                  <div className="absolute top-2.5 left-2.5 bg-black/50 backdrop-blur-xs px-2 py-0.5 rounded text-[9px] font-mono text-amber-200">
-                    BOUTIQUE SANCTUARY
-                  </div>
-
-                  <div className="absolute bottom-2.5 left-2 right-2 text-center">
-                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/95 backdrop-blur-sm text-[10px] font-semibold text-[#241C18] shadow-xs">
-                      <span>Tất cả cơ sở (6 phòng)</span>
-                    </span>
-                  </div>
-                </div>
-              );
-            }
-
-            return (
-              <div
-                key={item.id}
-                className="relative rounded-2xl overflow-hidden aspect-3/4 md:aspect-auto md:h-44 shadow-xs group border border-[#E8E2D8]"
-              >
-                <img
-                  src={item.image}
-                  alt={item.title}
-                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent" />
-                <div className="absolute bottom-2 left-2 right-2">
-                  <span className="text-[10px] font-medium text-white/90 bg-black/40 backdrop-blur-xs px-2 py-0.5 rounded truncate block">
-                    {item.title}
-                  </span>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* KHỐI GỢI Ý PHÒNG TỐI ƯU THEO TIÊU CHÍ ĐẶT */}
-      <RecommendationSection
-        criteria={{
-          apartmentId: currentFilter.branchId || undefined,
-          checkIn: currentFilter.checkIn,
-          checkOut: currentFilter.checkOut,
-          stayType: (currentFilter.stayType as any) || 'extended',
-          adults: currentFilter.adults,
-          children: currentFilter.children,
-          rooms: currentFilter.rooms || 1,
-        }}
-        onSelectRecommendation={(rec) => {
-          const roomId = rec.items[0]?.roomIds?.[0] || rooms.find(r => r.room_type_id === rec.items[0]?.roomTypeId)?.id;
-          if (roomId) onSelectRoomDetail?.(roomId);
-        }}
-      />
-
-      {/* 4. Section Tiêu Đề Danh Sách */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mb-8">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 pb-4 border-b border-[#E8E2D8]">
-          <div>
-            <span className="text-[11px] uppercase tracking-[0.2em] font-semibold text-[#C4572E] block mb-1">
-              BOUTIQUE SUITES &amp; HILLSIDE ROOMS
-            </span>
-            <h2 className="font-serif font-bold text-2xl sm:text-3xl text-[#241C18] tracking-tight">
-              Bộ sưu tập 6 hạng phòng sẵn sàng đón khách
-            </h2>
-          </div>
-
-          <div className="inline-flex items-center px-3 py-1 rounded-full bg-[#EDF5F1] border border-[#C2DFD0] text-[11px] font-semibold text-[#2A694E] self-start sm:self-auto">
-            <span>Tự check-in 24/7 • Giữ phòng 100%</span>
-          </div>
-        </div>
-      </div>
-
-      {/* 5. Grid 6 Hạng Phòng Đầy Đủ */}
-      {loading && <p className="text-center text-sm text-[#73665C]">Đang tải phòng và giá hiện tại…</p>}
-      {loadError && <p className="text-center text-sm text-[#A83232]">Chưa tải được danh sách phòng. Vui lòng tải lại trang.</p>}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mb-16">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-7">
-          {featuredRooms.map((room) => (
-            <div
-              key={room.id}
-              className="bg-white rounded-2xl overflow-hidden border border-[#E8E2D8] hover:border-[#C4572E]/40 hover:shadow-xl transition-all duration-300 flex flex-col justify-between group"
-            >
-              <div>
-                {/* Ảnh phòng - Click mở chi tiết */}
-                <div
-                  onClick={() => onSelectRoomDetail && onSelectRoomDetail(room.id)}
-                  className="relative aspect-16/10 overflow-hidden bg-[#241C18] cursor-pointer"
-                >
-                  <img
-                    src={room.image}
-                    alt={room.name}
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 ease-out"
-                  />
-
-                  <div className="absolute top-2.5 left-2.5 flex flex-col gap-1 pointer-events-none">
-                    <span className="bg-white/95 backdrop-blur-xs text-[10px] font-mono font-bold text-[#241C18] px-2 py-0.5 rounded shadow-xs">
-                      {room.badge}
-                    </span>
-                    <span className="bg-black/60 backdrop-blur-xs text-[9px] font-medium text-white px-2 py-0.5 rounded shadow-xs">
-                      {room.subBadge}
-                    </span>
-                  </div>
-
-                  <div className="absolute bottom-2 left-2.5 right-2.5 flex items-center justify-between text-[10px] text-white pointer-events-none">
-                    <span className="bg-black/60 backdrop-blur-xs px-2 py-0.5 rounded truncate max-w-[75%] font-medium">
-                      {room.footerTag}
-                    </span>
-                    <span className="bg-black/60 backdrop-blur-xs px-2 py-0.5 rounded font-mono">
-                      {room.badgePhotos}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Nội dung thông tin phòng */}
-                <div className="p-5">
-                  <div className="flex items-center justify-between text-xs mb-2">
-                    <div className="flex items-center gap-1 font-semibold text-[#241C18]">
-                      <span className="text-[#C4572E] font-bold">Điểm {room.rating}</span>
-                      <span className="text-[#8C7A70] font-normal">({room.reviewCount} đánh giá)</span>
-                    </div>
-                    <span className="text-[10px] uppercase font-semibold text-white bg-[#241C18] px-2 py-0.5 rounded font-mono">
-                      {room.branch}
-                    </span>
-                  </div>
-
-                  <h3
-                    onClick={() => onSelectRoomDetail && onSelectRoomDetail(room.id)}
-                    className="font-serif font-bold text-lg text-[#241C18] group-hover:text-[#C4572E] transition-colors mb-2 line-clamp-1 cursor-pointer"
-                  >
-                    {room.name}
-                  </h3>
-
-                  <p className="text-xs text-[#73665C] mb-4 line-clamp-2 leading-relaxed">
-                    {room.description}
-                  </p>
-
-                  {/* 4 Thông số text sạch sẽ - KHÔNG ICON */}
-                  <div className="grid grid-cols-2 gap-2 pt-3 border-t border-[#F2ECE1] text-xs text-[#73665C]">
-                    <div className="truncate">
-                      <span className="font-medium text-[#241C18]">Giường:</span> {room.bed}
-                    </div>
-                    <div className="truncate">
-                      <span className="font-medium text-[#241C18]">Sức chứa:</span> {room.guests}
-                    </div>
-                    <div className="truncate">
-                      <span className="font-medium text-[#241C18]">Đặc trưng:</span> {room.special}
-                    </div>
-                    <div className="truncate">
-                      <span className="font-medium text-[#241C18]">Diện tích:</span> {room.area}
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Chân thẻ: Giá tiền & 2 Nút: CHI TIẾT và ĐẶT PHÒNG */}
-              <div className="p-5 pt-0">
-                <div className="pt-3 border-t border-[#E8E2D8] flex items-center justify-between gap-2">
-                  <div>
-                    {room.oldPrice && (
-                      <span className="block text-[11px] text-[#A09388] line-through">
-                        {room.oldPrice.toLocaleString('vi-VN')}đ
-                      </span>
-                    )}
-                    <div className="flex items-baseline gap-1">
-                      <span className="font-bold text-lg text-[#C4572E]">
-                        {room.price.toLocaleString('vi-VN')}đ
-                      </span>
-                      <span className="text-[11px] text-[#73665C]">/đêm</span>
-                    </div>
-                    <span className="block text-[9px] text-[#5A7566] font-mono font-medium">
-                      Mã PIN Smart Lock 24/7
-                    </span>
-                  </div>
-
-                  <div className="flex flex-col gap-2">
-                    {/* Badge canh bao suc chua (chi tinh nguoi lon & tre > 15t) */}
-                    {(() => {
-                      const olderChildren = (currentFilter.childrenAges || []).filter((a) => a > 15).length;
-                      const countableGuests = (currentFilter.adults || 1) + olderChildren;
-                      const roomCap = room.maxGuests || 2;
-                      const roomNotEnough = countableGuests > roomCap;
-                      return roomNotEnough ? (
-                        <div className="text-[10px] text-[#8C5228] bg-[#FBF3E8] border border-[#ECD9C6] rounded-lg px-2 py-1 font-medium">
-                          Sức chứa {roomCap} khách — Cần {countableGuests} chỗ cho đoàn (Trẻ ≤15t miễn tính sức chứa)
-                        </div>
-                      ) : null;
-                    })()}
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => onSelectRoomDetail && onSelectRoomDetail(room.id)}
-                        className="bg-[#C4572E] hover:bg-[#b04a24] text-white px-4 py-2.5 rounded-xl text-xs font-semibold uppercase tracking-wider transition-all transform active:scale-95 cursor-pointer shadow-xs hover:shadow-md flex items-center gap-1"
-                      >
-                        <span>Xem thêm</span>
-                        <span>→</span>
-                      </button>
-                  </div>
-                  </div>
-                </div>
-              </div>
+    <div className="min-h-screen bg-[#faf6f0] pb-20 text-[#29372f]">
+      <main className="mx-auto max-w-7xl space-y-8 px-5 pt-6 sm:px-8 lg:px-12">
+        <div>
+          <div className="mb-4 flex items-center justify-between gap-2">
+            <div className="text-sm text-[#64594f]">
+              <button className="cursor-pointer hover:underline" onClick={onGoHome}>Trang chủ</button>
+              <span className="mx-2">/</span>Phòng nghỉ
             </div>
-          ))}
-        </div>
-      </div>
-
-      {/* 6. Banner Voucher Nền Ảnh Sang Trọng */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mb-16">
-        <div className="relative rounded-2xl overflow-hidden shadow-lg border border-[#3E2B20]">
-          <img
-            src="https://images.unsplash.com/photo-1618221195710-dd6b41faaea6?auto=format&fit=crop&w=1920&q=85"
-            alt="Đồi Bông Gòn Voucher"
-            className="absolute inset-0 w-full h-full object-cover filter brightness-45 contrast-110"
-          />
-          <div className="absolute inset-0 bg-gradient-to-r from-[#241812]/95 via-[#2E1E16]/85 to-[#241812]/90" />
-
-          <div className="relative z-10 p-6 sm:p-8 md:p-10 text-white flex flex-col md:flex-row md:items-center justify-between gap-6">
-            <div className="space-y-2 max-w-xl">
-              <span className="text-[10px] uppercase font-mono tracking-widest text-[#F4BE9B] block">
-                ƯU ĐÃI ĐẶT PHÒNG TRỰC TIẾP
-              </span>
-              <h3 className="font-serif font-bold text-2xl sm:text-3xl text-white">
-                Giảm 15% khi đặt từ 2 đêm
-              </h3>
-              <p className="text-xs text-white/80 leading-relaxed font-light">
-                Áp dụng tự động cho mọi hạng phòng và chi nhánh khi đặt trực tiếp trên website hoặc Hotline.
-              </p>
-            </div>
-
-            <div className="flex flex-col sm:flex-row items-center gap-3 shrink-0">
-              <div className="bg-white/10 backdrop-blur-xs px-4 py-2 rounded-xl border border-white/20 text-center">
-                <span className="text-[9px] uppercase tracking-wider text-[#F4BE9B] block font-mono">
-                  MÃ ƯU ĐÃI CHÍNH THỨC
-                </span>
-                <span className="font-mono font-bold text-base text-white tracking-widest">
-                  BONGGON15
-                </span>
-              </div>
-
-              <button
-                onClick={() => featuredRooms[0] && onSelectRoomDetail?.(featuredRooms[0].id)}
-                className="w-full sm:w-auto bg-[#C4572E] hover:bg-[#b04a24] text-white px-5 py-3 rounded-xl text-xs font-semibold uppercase tracking-wider transition-colors cursor-pointer shadow-md flex items-center justify-center gap-2"
-              >
-                <span>Áp dụng mã &amp; Giữ phòng</span>
-              </button>
-            </div>
+            {sessionStorage.getItem('lastRoomSearch') && <button type="button" onClick={onResumeSearch}
+              className="flex min-h-11 cursor-pointer items-center gap-2 rounded-full bg-[#29372f] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#914627]"
+              title="Mở lại lần tìm phòng gần nhất">
+              <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M3 8h18l-1 13H4L3 8Zm5 2V6a4 4 0 0 1 8 0v4M8 17v-4m8 4v-2H8"/>
+              </svg>
+              Giỏ phòng
+            </button>}
           </div>
+          <SearchBookingBar deferSuggestions initialParams={searchParams} onSearch={onSearch} />
         </div>
-      </div>
+        {catalog && <BranchGallery branches={catalog.branches} rooms={catalog.rooms} selected={branchId} onSelect={selectBranch} />}
+        <section aria-labelledby="room-list-title">
+          <div className="mb-5 flex flex-wrap items-baseline justify-between gap-3">
+            <h1 id="room-list-title" ref={heading} tabIndex={-1} className="scroll-mt-56 font-serif text-[1.65rem] font-medium tracking-tight outline-none sm:text-4xl md:scroll-mt-32">Danh sách phòng</h1>
+            {catalog && <span className="text-xs text-[#64594f] sm:text-sm" aria-live="polite">{types.length} loại phòng{pages > 1 && ' · Trang ' + page + '/' + pages}</span>}
+          </div>
+          {error ? <p role="alert">Chưa tải được danh sách phòng. Vui lòng tải lại trang.</p>
+            : !catalog ? <p role="status">Đang tải phòng nghỉ…</p>
+            : !types.length && <p>Chưa có loại phòng để hiển thị.</p>}
+          <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+            {types.slice((page - 1) * pageSize, page * pageSize).map(room =>
+              <RoomCard key={room.id} room={room} onSelect={onSelectRoomDetail} />)}
+          </div>
+          {pages > 1 && <nav aria-label="Phân trang danh sách phòng" className="mt-8 flex flex-wrap justify-center gap-2">
+            <button className="catalog-control" disabled={page === 1} onClick={() => goTo(page - 1)} aria-label="Trang trước">‹</button>
+            {Array.from({ length: pages }, (_, i) => <button key={i} className="catalog-control"
+              aria-current={page === i + 1 ? 'page' : undefined} onClick={() => goTo(i + 1)}>{i + 1}</button>)}
+            <button className="catalog-control" disabled={page === pages} onClick={() => goTo(page + 1)} aria-label="Trang sau">›</button>
+          </nav>}
+        </section>
+      </main>
+      <PromoVoucherSection onViewVouchers={onViewVouchers} />
 
       {/* 7. 3 Khối Lợi Ích & Cam Kết */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -707,10 +125,7 @@ export const RoomListPage: React.FC<RoomListPageProps> = ({
           </div>
         </div>
       </div>
+      {catalog && <CustomerReviews branches={catalog.branches} branchId={branchId} onBranch={selectBranch} />}
     </div>
   );
-};
-
-
-
-
+}

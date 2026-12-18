@@ -151,7 +151,7 @@ describe('AdminBranchService', () => {
         return [];
       });
       const result = await service.createBranch(
-        { name: 'Chi nhánh Mới', address: '123 Đường ABC', hotline: '0901234567' },
+        { name: 'Chi nhánh Mới', branch_code:'NEW', floors:[{floor:1,label:'Tầng 1',numbers:['101']}], address: '123 Đường ABC', hotline: '0901234567' },
         'admin@test.com',
       );
       expect(result.success).toBe(true);
@@ -188,7 +188,7 @@ describe('AdminRoomService', () => {
     it('BadRequestException khi số phòng bị trùng (apartment_id, room_number)', async () => {
       buildService((sql: string) => {
         if (sql.includes('room_types')) return [{ id: 1, name: 'Suite', apartment_id: 1 }];
-        if (sql.includes('room_number')) return [{ room_id: 99 }]; // đã tồn tại
+        if (sql.includes('room_number')) return [{ room_id: 99, room_number:'101' }]; // đã tồn tại
         return [];
       });
       await expect(service.createRoom(
@@ -202,7 +202,7 @@ describe('AdminRoomService', () => {
       buildService((sql: string) => {
         callCount++;
         if (sql.includes('room_types')) return [{ id: 1, name: 'Suite', apartment_id: 1 }];
-        if (sql.includes('room_number')) return []; // không trùng
+        if (sql.includes('SELECT room_id, room_number')) return []; // không trùng
         if (sql.includes('INSERT')) return { insertId: 55 };
         return [];
       });
@@ -218,7 +218,7 @@ describe('AdminRoomService', () => {
   describe('assignLock', () => {
     it('BadRequestException khi khóa đã được gán cho phòng khác', async () => {
       buildService((sql: string) => {
-        if (sql.includes('room_id =') && sql.includes('lock')) return [{ id: 1, room_id: 99, room_number: 'P099' }]; // khóa đang gắn phòng 99
+        if (sql.includes('FROM locks WHERE id')) return [{ id: 1, room_id: 99, deleted_at:null, room_number: 'P099' }]; // khóa đang gắn phòng 99
         return [{ room_id: 10, room_number: 'P101', apartment_id: 1 }];
       });
       await expect(service.assignLock(10, 1, 'admin@test.com')).rejects.toThrow(BadRequestException);
@@ -227,7 +227,7 @@ describe('AdminRoomService', () => {
     it('Gán khóa thành công khi khóa chưa được dùng', async () => {
       buildService((sql: string) => {
         if (sql.includes('SELECT * FROM ROOMS')) return [{ room_id: 10, room_number: 'P101', apartment_id: 1 }];
-        if (sql.includes('SELECT') && sql.includes('lock')) return [{ id: 1, room_id: null }]; // khóa chưa gán
+        if (sql.includes('FROM locks WHERE id')) return [{ id: 1, room_id: null, deleted_at:null }]; // khóa chưa gán
         if (sql.includes('UPDATE')) return { affectedRows: 1 };
         return [];
       });
@@ -264,7 +264,7 @@ describe('AdminCustomerService', () => {
   describe('createCustomer', () => {
     it('BadRequestException khi email đã tồn tại', async () => {
       buildService((sql: string) => {
-        if (sql.includes('email =')) return [{ customer_id: 5 }]; // email đã tồn tại
+        if (sql.includes('LOWER(email) =')) return [{ customer_id: 5 }]; // email đã tồn tại
         return [];
       });
       await expect(service.createCustomer(
@@ -275,7 +275,7 @@ describe('AdminCustomerService', () => {
 
     it('Tạo khách hàng thành công với email chưa tồn tại', async () => {
       buildService((sql: string) => {
-        if (sql.includes('email =')) return []; // email chưa tồn tại
+        if (sql.includes('LOWER(email) =')) return []; // email chưa tồn tại
         if (sql.includes('INSERT')) return { insertId: 20 };
         return [];
       });

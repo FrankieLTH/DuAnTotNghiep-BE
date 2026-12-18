@@ -1,3 +1,4 @@
+import { DateInput } from '../ui/DateInput';
 import React, { useState } from 'react';
 import { Button } from '../ui/Button';
 import { Badge } from '../ui/Badge';
@@ -50,10 +51,9 @@ export const RoomBookingSidebar: React.FC<RoomBookingSidebarProps> = ({
             <label className="text-xs font-semibold text-brand-earth/80 block mb-1">
               Nhận phòng (Check-in)
             </label>
-            <input
-              type="date"
+            <DateInput
               value={checkInDate}
-              onChange={(e) => setCheckInDate(e.target.value)}
+              onValueChange={dateValue => setCheckInDate(dateValue)}
               className="w-full bg-secondary-cream border border-secondary-sand rounded-xl px-3 py-2 text-xs font-sans outline-none focus:border-brand-terracotta"
             />
           </div>
@@ -61,10 +61,9 @@ export const RoomBookingSidebar: React.FC<RoomBookingSidebarProps> = ({
             <label className="text-xs font-semibold text-brand-earth/80 block mb-1">
               Trả phòng (Check-out)
             </label>
-            <input
-              type="date"
+            <DateInput
               value={checkOutDate}
-              onChange={(e) => setCheckOutDate(e.target.value)}
+              onValueChange={dateValue => setCheckOutDate(dateValue)}
               className="w-full bg-secondary-cream border border-secondary-sand rounded-xl px-3 py-2 text-xs font-sans outline-none focus:border-brand-terracotta"
             />
           </div>

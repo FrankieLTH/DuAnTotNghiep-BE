@@ -1,3 +1,4 @@
+import { creditClosure } from '../admin/closure.service';
 import { RoomInventoryService } from '../rooms/room-inventory.service';
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { Interval } from '@nestjs/schedule';
@@ -43,6 +44,10 @@ export class PaymentsService {
       demo: payment.provider_data?.demo_amount != null, status: payment.payment_status,
       checkout_url: payment.provider_data?.checkout_url, order_code: payment.provider_data?.order_code, review_required: !!payment.provider_data?.review_required, wallet_used: Number(payment.provider_data?.wallet_reserved || 0) };
   }
+  async walletHistory(customerId:number) {
+    return this.db.query("SELECT t.id,b.booking_code,t.amount,t.type,t.created_at FROM `transaction` t JOIN bookings b ON b.id=t.booking_id WHERE b.customer_id=? AND t.payment_method IN ('wallet','customer_wallet') ORDER BY t.id DESC LIMIT 50",[customerId]);
+  }
+
   async wallet(customerId: number) {
     const customer = await this.db.getRepository(Customer).findOneByOrFail({ id: customerId });
     return { balance: Number(customer.wallet_balance || 0), available: Math.max(0, Number(customer.wallet_balance || 0) - Number(customer.wallet_reserved || 0)), demo_payos_amount: this.demoCharge() };
@@ -100,6 +105,11 @@ export class PaymentsService {
         const assignedRoomsAvailable = rooms.every(line => !line.room_id || availableRooms.some(unit => unit.room.id === line.room_id));
         const enoughRooms = typeIds.every(typeId => availableRooms.filter(unit => unit.type.id === typeId).length >= rooms.filter(line => line.room_types_id === typeId).length);
         if (!rooms.length || !assignedRoomsAvailable || !enoughRooms) throw new ConflictException('Phòng không còn trống. Số dư chưa bị trừ.');
+        const allocation = planPhysicalRooms(rooms,availableRooms);
+        if (allocation.length!==rooms.length) throw new ConflictException('Không còn đủ phòng có thể gán.');
+        for (const [index,line] of rooms.entries()) {
+          if (!line.room_id) await manager.getRepository(BookingRoom).update(line.id,{room_id:allocation[index].id});
+        }
         if (!transactions.length) {
           for (const old of payments.filter(p => p.payment_status === 'paid')) await manager.getRepository(Transaction).save(manager.getRepository(Transaction).create({ booking_id: bookingId, type: TransactionType.PAYMENT, amount: old.amount, payment_method: 'legacy_payment', transaction_code: `PAYMENT_${old.id}`, note: 'Đối soát khoản thu đã lưu' }));
         }
@@ -230,6 +240,15 @@ export class PaymentsService {
         }
       }
       row.provider_data = { ...row.provider_data, received_amount: Math.max(captured, received), provider_status: state.status, link_id: state.id };
+      if (booking.booking_status===BookingStatus.CANCELLED && (booking.checkout_data as any)?.closure) {
+        const paid=await manager.getRepository(Transaction).findBy({booking_id:booking.id});
+        const refunds=await manager.getRepository(Refund).findBy({booking_id:booking.id});
+        const amount=customerNetPaid([],paid,refunds);
+        if(amount>0) await creditClosure(manager,booking,amount,'LATE-'+row.id+'-'+received,'Hoàn khoản thanh toán đến sau lịch đóng cửa');
+        row.payment_status=state.status==='PAID'?'refunded':'failed';
+        await manager.getRepository(Payment).save(row);
+        return;
+      }
       if (state.status !== 'PAID') {
         if (['CANCELLED', 'EXPIRED'].includes(state.status)) {
           row.payment_status = 'failed'; row.provider_data.review_required = received > 0;
@@ -262,12 +281,16 @@ export class PaymentsService {
       const available=await this.inventory.available([...new Set(bookedRooms.map(r=>r.room_types_id))],booking.booked_start_time,booking.booked_end_time,manager,booking.id);
       const requiredTypes=[...new Set(bookedRooms.map(r=>r.room_types_id))];
       const roomStillAvailable=bookedRooms.every(line=>!line.room_id||available.some(u=>u.room.id===line.room_id))&&requiredTypes.every(type=>available.filter(u=>u.type.id===type).length>=bookedRooms.filter(line=>line.room_types_id===type).length);
-      const review = !roomStillAvailable || !sufficient || booking.booking_status !== BookingStatus.PENDING_PAYMENT || !booking.hold_expires_at || booking.hold_expires_at <= now || row.provider_data.hold_until !== booking.hold_expires_at.toISOString();
+      const allocation = planPhysicalRooms(bookedRooms,available);
+      const review = !bookedRooms.length || allocation.length!==bookedRooms.length || !roomStillAvailable || !sufficient || booking.booking_status !== BookingStatus.PENDING_PAYMENT || !booking.hold_expires_at || booking.hold_expires_at <= now || row.provider_data.hold_until !== booking.hold_expires_at.toISOString();
       const oldStatus = booking.booking_status;
       row.payment_status = 'paid'; row.paid_at = now;
       row.provider_data = { ...row.provider_data, link_id: state.id, provider_status: 'PAID', review_required: review, received_amount: Number(state.amountPaid) };
       await manager.getRepository(Payment).save(row);
       if (!review) {
+        for (const [index,line] of bookedRooms.entries()) {
+          if (!line.room_id) await manager.getRepository(BookingRoom).update(line.id,{room_id:allocation[index].id});
+        }
         booking.booking_status = BookingStatus.CONFIRMED;
         booking.hold_expires_at = null;
         await manager.getRepository(Booking).save(booking);
@@ -301,4 +324,12 @@ export class PaymentsService {
       return 'http://localhost:5173';
     }
   }
+}
+import { nearbyRooms } from '@shared/front-desk';
+import type { AvailableRoomUnit } from '../rooms/room-inventory.service';
+
+function planPhysicalRooms(lines: BookingRoom[], available: AvailableRoomUnit[]) {
+  return nearbyRooms(lines.map(line => available
+    .filter(unit => unit.type.id===line.room_types_id && (!line.room_id || line.room_id===unit.room.id))
+    .map(({room}) => ({id:room.id,floor:room.floor,roomNumber:room.room_number}))));
 }

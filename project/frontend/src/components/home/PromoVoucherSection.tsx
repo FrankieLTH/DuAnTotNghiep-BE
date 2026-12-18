@@ -1,3 +1,4 @@
+import { formatDate } from '../../utils/dateDisplay';
 import { useEffect, useState } from 'react';
 import { customerService, type VoucherPublic } from '../../services/customerService';
 
@@ -38,7 +39,7 @@ export function PromoVoucherSection({ onViewVouchers }: { onViewVouchers: () => 
             <ul className="mt-5 flex flex-wrap gap-x-5 gap-y-2 text-sm text-[#f6e5d9]">
               {voucher.min_order_value > 0 && <li>Đơn từ {money(voucher.min_order_value)}</li>}
               {voucher.max_discount_amount > 0 && <li>Giảm tối đa {money(voucher.max_discount_amount)}</li>}
-              {voucher.end_date && <li>Đến {new Date(voucher.end_date).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}</li>}
+              {voucher.end_date && <li>Đến {formatDate(voucher.end_date)}</li>}
             </ul>
           </> : <p className="mt-4 text-[#f6e5d9]" role="status">
             {failed ? 'Chưa tải được voucher.' : voucher === null ? 'Hiện chưa có mã đang áp dụng.' : 'Đang tải ưu đãi…'}

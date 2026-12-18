@@ -120,6 +120,8 @@ export interface BasketItem {
   roomTypeId: number;
   roomId?: number;
   maxOccupancy?: number;
+  childCapacity?: number;
+  childFee?: number;
   roomTypeName: string;
   quantity: number;
   area?: number;
@@ -143,6 +145,8 @@ export interface Basket {
   spare: number; // totalCapacity - adults
   nightlyPrice: number; // Giá trung bình 1 đêm cho cả giỏ
   totalPrice: number; // Tổng giá sau khi trừ voucher (nếu có)
+  roomSubtotal?: number;
+  childSurchargeTotal?: number;
   extraMattressTotal?: number;
   discountAmount?: number;
   tags: ('exact_fit' | 'cheapest' | 'best_value')[];

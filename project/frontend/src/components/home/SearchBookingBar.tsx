@@ -1,16 +1,23 @@
+import { followingDate, onlineStay } from '../../utils/onlineStay';
+import { OvernightOption } from '../room-detail/OvernightOption';
+import { SearchDateField } from './SearchDateField';
+import '../ui/date-input.css';
 import React, { useState, useEffect, useRef } from 'react';
-import { guestOccupancy, suggestedRooms, roomsAfterGuestChange } from '@shared/helpers/clientBooking';
-import { getApartments, ApartmentItem, SearchParams } from '../../services/dataService';
+import { bookingParty, groupChildAges } from '@shared/guest-booking';
+import { getApartments, getRoomBaskets, ApartmentItem, SearchParams } from '../../services/dataService';
+import { ChildGroupFields } from '../room-list/ChildGroupFields';
 import { bangkokDateString, addDaysBangkok } from '../../utils/bangkokDate';
 import { branchNotice } from '../../utils/branchAvailability';
 
 interface SearchBookingBarProps {
+  deferSuggestions?: boolean;
   initialParams?: Partial<SearchParams>;
   onSearch?: (params: SearchParams) => void;
   className?: string;
 }
 
 export const SearchBookingBar: React.FC<SearchBookingBarProps> = ({
+  deferSuggestions = false,
   initialParams,
   onSearch,
   className = '',
@@ -31,29 +38,46 @@ export const SearchBookingBar: React.FC<SearchBookingBarProps> = ({
   );
   const [checkIn, setCheckIn] = useState<string>(initialParams?.checkIn || todayStr);
   const [checkOut, setCheckOut] = useState<string>(
-    initialParams?.checkOut || defaultCheckOutStr
+    (onlineStay(initialParams?.stayType) === 'overnight' ? followingDate(initialParams?.checkIn || todayStr) : initialParams?.checkOut) || defaultCheckOutStr
   );
   const selectedBranch = apartments.find(apartment => apartment.id === branchId);
   const selectedBranchNotice = selectedBranch && branchNotice(selectedBranch, checkIn, checkOut);
   const [adults, setAdults] = useState<number>(initialParams?.adults ?? 2);
   const [children, setChildren] = useState<number>(initialParams?.children ?? 0);
-  const [childrenAges, setChildrenAges] = useState<number[]>(
-    initialParams?.childrenAges || []
-  );
-  const [rooms, setRooms] = useState<number>(initialParams?.rooms ?? 1);
-  const manualRoomsOverride = useRef(false);
-  const previousSuggestion = useRef(suggestedRooms(adults, childrenAges, children));
+  const [stayType, setStayType] = useState(() => onlineStay(initialParams?.stayType));
+  const overnight = stayType === 'overnight';
+  const previousDeparture = useRef(checkOut);
+  const [childGroups, setChildGroups] = useState(() => initialParams?.childGroups || groupChildAges(initialParams?.childrenAges || []));
+  const [manualRooms, setManualRooms] = useState<number | null>(initialParams?.autoRooms === false ? initialParams.rooms ?? 1 : null);
+  const [suggestionsEnabled, setSuggestionsEnabled] = useState(!deferSuggestions);
+  const [suggestion, setSuggestion] = useState<number | null | undefined>(undefined);
+  const rooms = manualRooms ?? suggestion ?? 1;
+  const { children0To6, children7To12 } = childGroups;
+  const datesValid = !!checkIn && !!checkOut && checkIn >= todayStr
+    && checkOut > checkIn && (!overnight || checkOut === followingDate(checkIn));
+  const groupsValid = !!bookingParty(adults, children, childGroups);
+
   useEffect(() => {
-    const next = suggestedRooms(adults, childrenAges, children);
-    setRooms(current => roomsAfterGuestChange(current, previousSuggestion.current, next, manualRoomsOverride.current));
-    previousSuggestion.current = next;
-  }, [adults, children, childrenAges]);
+    setSuggestion(undefined);
+    if (!suggestionsEnabled || !datesValid || !groupsValid || manualRooms !== null) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      getRoomBaskets({
+        apartmentId: branchId || undefined, checkIn, checkOut, stayType, adults, children,
+        childGroups: { children0To6, children7To12 }, rooms: 1, autoRooms: true,
+      }, controller.signal).then(baskets => {
+        if (!controller.signal.aborted) setSuggestion(baskets[0]?.totalRooms ?? null);
+      }).catch(() => {
+        if (!controller.signal.aborted) setSuggestion(null);
+      });
+    }, 250);
+    return () => { window.clearTimeout(timer); controller.abort(); };
+  }, [suggestionsEnabled, branchId, checkIn, checkOut, stayType, adults, children, children0To6, children7To12, datesValid, groupsValid, manualRooms]);
 
   // UI States
   const [showGuestDropdown, setShowGuestDropdown] = useState<boolean>(false);
   const [showBranchDropdown, setShowBranchDropdown] = useState<boolean>(false);
   const [validationError, setValidationError] = useState<string | null>(null);
-  const [ruleNotice, setRuleNotice] = useState<string | null>(null);
 
   const dropdownRef = useRef<HTMLDivElement>(null);
   const branchDropdownRef = useRef<HTMLDivElement>(null);
@@ -78,116 +102,46 @@ export const SearchBookingBar: React.FC<SearchBookingBarProps> = ({
   const diffTime = dOut.getTime() - dIn.getTime();
   const calculatedNights = Math.max(0, Math.ceil(diffTime / (1000 * 60 * 60 * 24)));
 
-  // Sync children ages array when children count changes
   const handleChildrenChange = (newCount: number) => {
-    if (newCount < 0) return;
     setChildren(newCount);
-    setChildrenAges((prev) => {
-      if (newCount > prev.length) {
-        const added = Array(newCount - prev.length).fill(8);
-        return [...prev, ...added];
-      } else {
-        return prev.slice(0, newCount);
-      }
-    });
-  };
-
-  const handleAgeChange = (index: number, age: number) => {
-    const updated = [...childrenAges];
-    updated[index] = Math.max(0, Math.min(14, age));
-    setChildrenAges(updated);
-  };
-
-  // Rule: Số phòng không lớn hơn số người lớn
-  const handleAdultsChange = (newAdults: number) => {
-    if (newAdults < 1) return;
-    setAdults(newAdults);
-  };
-
-  const handleRoomsChange = (newRooms: number) => {
-    if (newRooms < 1) return;
-    manualRoomsOverride.current = true;
-    setRooms(newRooms);
-    setRuleNotice(null);
-  };
-
-  const handleSearchSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+    if (newCount === 0) setChildGroups({ children0To6: 0, children7To12: 0 });
     setValidationError(null);
+  };
 
-    if (branchId === undefined || branchId === null) {
-      setValidationError('Vui lòng chọn chi nhánh homestay.');
+  const validateGuests = () => {
+    if (!groupsValid) {
+      setValidationError('Cần ít nhất 1 khách từ 13 tuổi; tổng hai nhóm tuổi phải bằng số trẻ em đã nhập.');
+      return false;
+    }
+    if (manualRooms !== null && (manualRooms < 1 || manualRooms > adults)) {
+      setValidationError('Mỗi phòng cần ít nhất một khách từ 13 tuổi.');
+      return false;
+    }
+    setValidationError(null);
+    return true;
+  };
+
+  const handleSearchSubmit = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!datesValid) {
+      setValidationError('Vui lòng chọn ngày nhận và trả phòng hợp lệ.');
       return;
     }
-
-    if (checkIn < todayStr) {
-      setValidationError('Ngày nhận phòng không được ở quá khứ. Vui lòng chọn lại ngày.');
-      return;
-    }
-
-    if (checkOut <= checkIn) {
-      setValidationError('Ngày trả phòng phải sau ngày nhận phòng ít nhất 1 đêm.');
-      return;
-    }
-
-    if (adults < 1) {
-      setValidationError('Đoàn cần ít nhất 1 người lớn.');
-      return;
-    }
-
-    if (!guestOccupancy(adults, childrenAges, children).valid) {
-      setValidationError('Mỗi người lớn được kèm tối đa 2 trẻ em dưới 15 tuổi. Vui lòng kiểm tra số lượng và tuổi của trẻ.');
-      return;
-    }
-
-    const maxCapacityPerRoom = 4;
-    // Quy tắc: Trẻ em <= 15 tuổi miễn tính sức chứa, chỉ trẻ > 15 tuổi tính là 1 khách
-    const olderChildrenCount = guestOccupancy(adults, childrenAges, children).chargeableChildren;
-    const countableGuests = guestOccupancy(adults, childrenAges, children).capacityGuests;
-    if (countableGuests > maxCapacityPerRoom * rooms) {
-      setValidationError(
-        `Đoàn cần ${countableGuests} chỗ (${adults} người lớn, ${olderChildrenCount} trẻ tính sức chứa), vượt quá sức chứa tối đa của ${rooms} phòng. Vui lòng tăng số phòng.`
-      );
-      return;
-    }
-
-    if (onSearch) {
-      onSearch({
-        branchId,
-        checkIn,
-        checkOut,
-        adults,
-        children,
-        childrenAges,
-        rooms,
-      });
-    }
+    if (!validateGuests()) return;
+    onSearch?.({ branchId, checkIn, checkOut, stayType, adults, children, childGroups, childrenAges: [], rooms, autoRooms: manualRooms === null, sort: initialParams?.sort });
     setShowGuestDropdown(false);
   };
 
   return (
     <div className={`w-full max-w-5xl mx-auto ${className}`}>
       {/* Alert Banner */}
-      {validationError && (
+      {validationError && !showGuestDropdown && (
         <div className="mb-3 px-4 py-2.5 bg-[#FDF2F2] border border-[#F3CECE] text-[#A83232] text-xs rounded-xl flex items-center justify-between shadow-xs">
           <span className="font-medium">{validationError}</span>
           <button
             type="button"
             onClick={() => setValidationError(null)}
             className="text-[#A83232] hover:opacity-75 font-bold ml-2 text-sm"
-          >
-            ✕
-          </button>
-        </div>
-      )}
-
-      {ruleNotice && (
-        <div className="mb-3 px-4 py-2 bg-[#FDF7EE] border border-[#F6E1C5] text-[#B86A1B] text-xs rounded-xl flex items-center justify-between shadow-xs">
-          <span>{ruleNotice}</span>
-          <button
-            type="button"
-            onClick={() => setRuleNotice(null)}
-            className="text-[#B86A1B] hover:opacity-75 font-bold ml-2"
           >
             ✕
           </button>
@@ -286,60 +240,43 @@ export const SearchBookingBar: React.FC<SearchBookingBarProps> = ({
           )}
         </div>
 
-        {/* CỘT 2: NGÀY ĐẾN */}
-        <div className="w-full lg:w-44 px-4 py-2 rounded-xl hover:bg-[#FAF6F0] transition-colors border-b lg:border-b-0 lg:border-r border-[#EFE8DD]">
-          <label className="block text-[10px] font-bold uppercase tracking-wider text-[#73665C] mb-0.5">
-            Nhận phòng
-          </label>
-          <input
-            type="date"
-            aria-label="Ngày nhận phòng"
-            min={todayStr}
-            value={checkIn}
-            onInvalid={(e) => e.currentTarget.setCustomValidity('Ngày nhận phòng không thể là ngày đã qua. Vui lòng chọn từ hôm nay trở đi.')}
-            onInput={(e) => e.currentTarget.setCustomValidity('')}
-            onChange={(e) => {
-              e.currentTarget.setCustomValidity('');
-              setCheckIn(e.target.value);
-              setValidationError(null);
-            }}
-            className="w-full text-xs sm:text-sm font-semibold text-[#241C18] bg-transparent focus:outline-none cursor-pointer p-0"
-          />
-        </div>
-
-        {/* CỘT 3: NGÀY ĐI */}
-        <div className="w-full lg:w-48 px-4 py-2 rounded-xl hover:bg-[#FAF6F0] transition-colors border-b lg:border-b-0 lg:border-r border-[#EFE8DD]">
-          <div className="flex items-center justify-between mb-0.5">
-            <label className="block text-[10px] font-bold uppercase tracking-wider text-[#73665C]">
-              Trả phòng
-            </label>
-            {calculatedNights > 0 && (
-              <span className="text-[10px] font-bold text-[#C4572E] bg-[#F7EDE8] px-1.5 py-0.2 rounded font-mono">
-                {calculatedNights} đêm
-              </span>
-            )}
+        <div className="min-w-0 w-full lg:w-auto">
+          <div className="grid grid-cols-2">
+            <SearchDateField
+              label="Nhận phòng"
+              min={todayStr}
+              value={checkIn}
+              onChange={date => {
+                setCheckIn(date);
+                if (overnight || (date && checkOut <= date)) setCheckOut(followingDate(date));
+                setValidationError(null);
+              }}
+            />
+            <SearchDateField
+              label="Trả phòng"
+              min={followingDate(checkIn || todayStr)}
+              value={checkOut}
+              align="right"
+              locked={overnight}
+              note={calculatedNights > 0 ? calculatedNights + ' đêm' : undefined}
+              onChange={date => { setCheckOut(date); setValidationError(null); }}
+            />
           </div>
-          <input
-            type="date"
-            aria-label="Ngày trả phòng"
-            min={checkIn || todayStr}
-            value={checkOut}
-            onInvalid={(e) => e.currentTarget.setCustomValidity('Ngày trả phòng cần sau ngày nhận phòng. Vui lòng chọn lại.')}
-            onInput={(e) => e.currentTarget.setCustomValidity('')}
-            onChange={(e) => {
-              e.currentTarget.setCustomValidity('');
-              setCheckOut(e.target.value);
+          <div className="px-4 pb-1.5 pt-1 text-left">
+            <OvernightOption checked={overnight} onChange={checked => {
+              if (checked) previousDeparture.current = checkOut;
+              setStayType(checked ? 'overnight' : 'fullday');
+              setCheckOut(!checked && previousDeparture.current > checkIn ? previousDeparture.current : followingDate(checkIn));
               setValidationError(null);
-            }}
-            className="w-full text-xs sm:text-sm font-semibold text-[#241C18] bg-transparent focus:outline-none cursor-pointer p-0"
-          />
+            }} />
+          </div>
         </div>
 
         {/* CỘT 4: KHÁCH & PHÒNG */}
         <div className="w-full lg:w-64 px-4 py-2 rounded-xl hover:bg-[#FAF6F0] transition-colors relative" ref={dropdownRef}>
           <button
             type="button"
-            onClick={() => { setShowGuestDropdown(!showGuestDropdown); setShowBranchDropdown(false); }}
+            onClick={() => { setSuggestionsEnabled(true); setShowGuestDropdown(!showGuestDropdown); setShowBranchDropdown(false); }}
             className="w-full text-left focus:outline-none cursor-pointer"
           >
             <span className="block text-[10px] font-bold uppercase tracking-wider text-[#73665C] mb-0.5">
@@ -347,7 +284,7 @@ export const SearchBookingBar: React.FC<SearchBookingBarProps> = ({
             </span>
             <div className="flex items-center justify-between">
               <span className="text-xs sm:text-sm font-semibold text-[#241C18] truncate">
-                {adults} lớn{children > 0 ? `, ${children} trẻ` : ''} • {rooms} phòng
+                {adults} lớn{children > 0 ? `, ${children} trẻ` : ''} • {manualRooms !== null || suggestion ? `${rooms} phòng` : 'Tự đề xuất'}
               </span>
               <span className="text-xs text-[#73665C] ml-1">▾</span>
             </div>
@@ -365,12 +302,13 @@ export const SearchBookingBar: React.FC<SearchBookingBarProps> = ({
               <div className="flex items-center justify-between">
                 <div>
                   <span className="font-bold text-[#241C18] text-sm block">Người lớn</span>
-                  <span className="text-[11px] text-[#73665C]">Từ 15 tuổi trở lên (Tối thiểu 1)</span>
+                  <span className="text-[11px] text-[#73665C]">Từ 13 tuổi trở lên (Tối thiểu 1)</span>
                 </div>
                 <div className="flex items-center gap-3">
                   <button
                     type="button"
-                    onClick={() => handleAdultsChange(adults - 1)}
+                    aria-label="Giảm số khách từ 13 tuổi"
+                    onClick={() => setAdults(adults - 1)}
                     disabled={adults <= 1}
                     className="w-8 h-8 rounded-full border border-[#D0C8BC] flex items-center justify-center font-bold text-[#241C18] hover:bg-[#FAF6F0] disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
                   >
@@ -379,7 +317,9 @@ export const SearchBookingBar: React.FC<SearchBookingBarProps> = ({
                   <span className="w-5 text-center font-bold text-sm text-[#241C18]">{adults}</span>
                   <button
                     type="button"
-                    onClick={() => handleAdultsChange(adults + 1)}
+                    aria-label="Tăng số khách từ 13 tuổi"
+                    onClick={() => setAdults(adults + 1)}
+                    disabled={adults >= 30}
                     className="w-8 h-8 rounded-full border border-[#D0C8BC] flex items-center justify-center font-bold text-[#241C18] hover:bg-[#FAF6F0] cursor-pointer"
                   >
                     +
@@ -391,12 +331,12 @@ export const SearchBookingBar: React.FC<SearchBookingBarProps> = ({
               <div className="space-y-3 pt-3 border-t border-[#EBE6DE]">
                 <div className="flex items-center justify-between">
                   <div>
-                    <span className="font-bold text-[#241C18] text-sm block">Trẻ em (dưới 15 tuổi)</span>
-                    <span className="text-[11px] text-[#73665C]">Tối đa 2 trẻ / người lớn</span>
+                    <span className="font-bold text-[#241C18] text-sm block">Trẻ em (0–12 tuổi)</span>
                   </div>
                   <div className="flex items-center gap-3">
                     <button
                       type="button"
+                      aria-label="Giảm số trẻ em"
                       onClick={() => handleChildrenChange(children - 1)}
                       disabled={children <= 0}
                       className="w-8 h-8 rounded-full border border-[#D0C8BC] flex items-center justify-center font-bold text-[#241C18] hover:bg-[#FAF6F0] disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
@@ -406,7 +346,9 @@ export const SearchBookingBar: React.FC<SearchBookingBarProps> = ({
                     <span className="w-5 text-center font-bold text-sm text-[#241C18]">{children}</span>
                     <button
                       type="button"
+                      aria-label="Tăng số trẻ em"
                       onClick={() => handleChildrenChange(children + 1)}
+                      disabled={children >= 30}
                       className="w-8 h-8 rounded-full border border-[#D0C8BC] flex items-center justify-center font-bold text-[#241C18] hover:bg-[#FAF6F0] cursor-pointer"
                     >
                       +
@@ -414,49 +356,11 @@ export const SearchBookingBar: React.FC<SearchBookingBarProps> = ({
                   </div>
                 </div>
 
-                {/* Danh sách ô nhập tuổi cho từng trẻ */}
                 {children > 0 && (
-                  <div className="bg-[#FAF6F0] p-3 rounded-xl border border-[#E8E2D8] space-y-2">
-                    <div className="text-[10px] sm:text-[11px] font-semibold text-[#8C5228] bg-[#FBF3E8] p-2 rounded-lg border border-[#ECD9C6] leading-tight space-y-0.5">
-                      <div>• Mỗi người lớn được miễn phí 1 trẻ dưới 10 tuổi, không tính sức chứa.</div>
-                      <div>• Trẻ còn lại tính sức chứa và 50% phụ thu theo loại phòng.</div>
-                      <div>• Giấy tờ không bắt buộc khi đặt; nếu nhập phải đủ 12 chữ số.</div>
-                    </div>
-                    <div className="grid grid-cols-2 gap-2">
-                      {childrenAges.map((age, idx) => (
-                        <div key={idx} className="bg-white p-2 rounded-lg border border-[#E8E2D8]">
-                          <div className="flex items-center justify-between text-[11px] font-medium text-[#73665C] mb-1">
-                            <span>Trẻ {idx + 1}</span>
-                            {age > 15 ? (
-                              <span className="text-[8px] bg-[#FDF2F2] text-[#A83232] px-1 py-0.2 rounded font-bold" title="Cần CCCD và tính là 1 khách">
-                                &gt;15t • Tính 1 khách
-                              </span>
-                            ) : age >= 10 ? (
-                              <span className="text-[8px] bg-[#EEF4FF] text-[#2452A6] px-1 py-0.2 rounded font-bold" title="Có tính sức chứa">
-                                10–14t • Tính sức chứa
-                              </span>
-                            ) : (
-                              <span className="text-[8px] bg-[#EDF5F1] text-[#2A694E] px-1 py-0.2 rounded font-bold" title="Miễn phí tối đa 1 trẻ / người lớn">
-                                &lt;10t • Theo định mức
-                              </span>
-                            )}
-                          </div>
-                          <div className="flex items-center gap-1">
-                            <input
-                              type="number"
-                              min={0}
-                              max={14}
-                              aria-label={`Tuổi trẻ ${idx + 1} tại ngày nhận phòng`}
-                              value={age}
-                              onChange={(e) => handleAgeChange(idx, Number(e.target.value))}
-                              className="w-full border border-[#D0C8BC] rounded px-2 py-1 text-xs font-bold text-center text-[#241C18]"
-                            />
-                            <span className="text-[10px] text-[#73665C]">tuổi</span>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
+                  <>
+                    <ChildGroupFields total={children} groups={childGroups} onChange={setChildGroups} />
+                    <p className="text-[11px] text-[#73665C]">Cứ 2 khách từ 13 tuổi được miễn phụ thu cho 1 trẻ 0–6 tuổi. Trẻ còn lại tính 50% đơn giá phụ thu của phòng.</p>
+                  </>
                 )}
               </div>
 
@@ -464,21 +368,24 @@ export const SearchBookingBar: React.FC<SearchBookingBarProps> = ({
               <div className="flex items-center justify-between pt-3 border-t border-[#EBE6DE]">
                 <div>
                   <span className="font-bold text-[#241C18] text-sm block">Số phòng</span>
-                  <span className="text-[11px] text-[#73665C]">Gợi ý 2 khách / phòng; có thể chỉnh tay</span>
+                  <span className="text-[11px] text-[#73665C]">{manualRooms === null ? (suggestion ? 'Gợi ý theo tổng giá và phòng trống' : 'Tự đề xuất khi tìm phòng') : 'Đang chọn số phòng thủ công'}</span>
                 </div>
                 <div className="flex items-center gap-3">
                   <button
                     type="button"
-                    onClick={() => handleRoomsChange(rooms - 1)}
+                    aria-label="Giảm số phòng"
+                    onClick={() => setManualRooms(rooms - 1)}
                     disabled={rooms <= 1}
                     className="w-8 h-8 rounded-full border border-[#D0C8BC] flex items-center justify-center font-bold text-[#241C18] hover:bg-[#FAF6F0] disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
                   >
                     –
                   </button>
-                  <span className="w-5 text-center font-bold text-sm text-[#241C18]">{rooms}</span>
+                  <span className="w-5 text-center font-bold text-sm text-[#241C18]">{manualRooms !== null || suggestion ? rooms : "–"}</span>
                   <button
                     type="button"
-                    onClick={() => handleRoomsChange(rooms + 1)}
+                    aria-label="Tăng số phòng"
+                    onClick={() => setManualRooms(rooms + 1)}
+                    disabled={rooms >= adults}
                     className="w-8 h-8 rounded-full border border-[#D0C8BC] flex items-center justify-center font-bold text-[#241C18] hover:bg-[#FAF6F0] cursor-pointer"
                   >
                     +
@@ -486,14 +393,17 @@ export const SearchBookingBar: React.FC<SearchBookingBarProps> = ({
                 </div>
               </div>
 
+              {manualRooms !== null && <button type="button" onClick={() => setManualRooms(null)} className="text-xs font-semibold text-[#9E472A] underline">Dùng đề xuất tự động</button>}
+
+              {validationError && <p role="alert" className="text-xs text-[#A83232]">{validationError}</p>}
               {/* Áp dụng */}
               <div className="pt-3 border-t border-[#EBE6DE] flex items-center justify-between">
                 <span className="text-[11px] text-[#73665C]">
-                  Tổng: <strong>{adults + children} người</strong> • {rooms} phòng
+                  Tổng <strong>{adults + children} người</strong>
                 </span>
                 <button
                   type="button"
-                  onClick={() => setShowGuestDropdown(false)}
+                  onClick={() => { if (validateGuests()) setShowGuestDropdown(false); }}
                   className="bg-[#C4572E] text-white px-4 py-1.5 rounded-lg font-bold text-xs hover:bg-[#b04a24] transition-colors cursor-pointer"
                 >
                   Xác nhận

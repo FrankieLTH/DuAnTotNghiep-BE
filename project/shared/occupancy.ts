@@ -112,12 +112,13 @@ export function getExpectedDocType(age: number | null | undefined): DocumentType
 }
 
 /**
- * Kiểm tra định dạng giấy tờ (12 chữ số cho cả CCCD và Mã định danh).
+ * CCCD tại quầy nhận 9–12 chữ số. Mã định danh trẻ em và đặt trực tuyến giữ 12 chữ số.
  */
 export function validateGuestDocument(
   docNumber: string | null | undefined,
   age?: number | null,
   required = false,
+  counter = false,
 ): {
   valid: boolean;
   error?: string;
@@ -126,13 +127,15 @@ export function validateGuestDocument(
 } {
   const expectedDocType = getExpectedDocType(age);
   const docLabel = expectedDocType === 'MA_DINH_DANH' ? 'Mã định danh' : 'CCCD';
+  const flexible = counter && expectedDocType !== 'MA_DINH_DANH';
+  const digits = flexible ? '9 đến 12' : '12';
   const cleaned = String(docNumber || '').trim();
 
   if (!cleaned) {
     if (required) {
       return {
         valid: false,
-        error: `Thiếu ${docLabel} (12 chữ số).`,
+        error: `Thiếu ${docLabel} (${digits} chữ số).`,
         normalized: null,
         expectedDocType,
       };
@@ -140,10 +143,10 @@ export function validateGuestDocument(
     return { valid: true, normalized: null, expectedDocType };
   }
 
-  if (!ID_NUMBER_REGEX.test(cleaned)) {
+  if (!(flexible ? /^\d{9,12}$/ : ID_NUMBER_REGEX).test(cleaned)) {
     return {
       valid: false,
-      error: `${docLabel} phải gồm đúng 12 chữ số.`,
+      error: `${docLabel} phải gồm ${digits} chữ số.`,
       normalized: cleaned,
       expectedDocType,
     };
@@ -158,12 +161,13 @@ export function validateGuestDocument(
 export function validateGuestDocumentsUnique(
   guests: Array<{ index: number; name?: string; docNumber?: string | null; age?: number | null }>,
   required = false,
+  counter = false,
 ): Array<{ index: number; message: string }> {
   const errors: Array<{ index: number; message: string }> = [];
   const seen = new Map<string, number>();
 
   for (const g of guests) {
-    const res = validateGuestDocument(g.docNumber, g.age, required);
+    const res = validateGuestDocument(g.docNumber, g.age, required, counter);
     const guestTag = g.name ? `${g.name}` : `Khách #${g.index + 1}`;
     if (!res.valid && res.error) {
       errors.push({ index: g.index, message: `${guestTag}: ${res.error}` });
@@ -433,4 +437,15 @@ export function getServiceQuotaForGuests(totalGuests: number, nights = 1): numbe
   const safeGuests = Math.max(1, Math.floor(Number(totalGuests) || 1));
   const safeNights = Math.max(1, Math.floor(Number(nights) || 1));
   return Math.min(99, safeGuests * 2 * safeNights);
+}
+
+
+export function bedCapacity(single: number, double: number) {
+  const places = single + double * 2;
+  if (![single, double].every(n => Number.isSafeInteger(n) && n >= 0) || places < 1 || places > 10000) return null;
+  return {
+    bed_config: [single && `${single} giường đơn`, double && `${double} giường đôi`].filter(Boolean).join(', '),
+    max_occupancy: places,
+    child_capacity: places,
+  };
 }

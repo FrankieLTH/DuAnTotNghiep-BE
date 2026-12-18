@@ -1,10 +1,12 @@
+import { formatDate, formatDateTime } from '../utils/dateDisplay';
+import { DateInput } from './ui/DateInput';
 import React, { useEffect, useState } from 'react';
 import { customerService, customerError, CustomerBooking, CustomerRequest, CustomerRequestType, CustomerRoomOption, CustomerPin, CustomerScope } from '../services/customerService';
 
 export const requestLabels: Record<CustomerRequestType, string> = { cancel: 'Hủy booking', refund: 'Hoàn tiền', extend: 'Gia hạn lưu trú', change_room: 'Đổi loại phòng' };
 export const requestStatusLabels = { pending: 'Chờ tiếp nhận', reviewing: 'Đang xử lý', approved: 'Đã duyệt', resolved: 'Đã phản hồi xong', rejected: 'Không duyệt', processed: 'Đã cộng vào số dư' };
 const money = (n: number) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(n);
-const date = (s: string) => new Date(s).toLocaleString('vi-VN', { timeZone: 'Asia/Bangkok', dateStyle: 'medium', timeStyle: 'short' });
+const date = formatDateTime;
 
 export function CustomerBookingDetail({ booking: b, canManage, onClose, scope = 'account', onContinue, resuming, onBookRoom, onPlanTrip, requestsOnly = false }: {
   booking: CustomerBooking; canManage: boolean; onClose: () => void; scope?: CustomerScope;
@@ -189,13 +191,13 @@ export function CustomerBookingDetail({ booking: b, canManage, onClose, scope = 
       {canManage && requestTypes.length > 0 && <><p className="ca-small">Nhân viên sẽ xác nhận khả năng đáp ứng và chi phí. Yêu cầu hủy/hoàn phải được admin duyệt hoặc từ chối. Nếu được duyệt, 50% tiền đã thanh toán sẽ cộng vào số dư dùng cho đơn sau.</p><div className="ca-request-actions">{requestTypes.map(t => <button key={t} className="ca-button ca-secondary" aria-pressed={type === t} disabled={busy || requests.some(r => r.type === t && ['pending', 'reviewing'].includes(r.status))} onClick={() => { setType(t); setError(''); setNotice(''); }}>{requestLabels[t]}</button>)}</div></>}
       {!canManage && <p className="ca-small">Đăng nhập ở mục tài khoản để cập nhật hồ sơ, xem mã và gửi yêu cầu.</p>}
       {type && <form className="ca-form ca-request-form" onSubmit={send} aria-busy={busy}><h4>{requestLabels[type]}</h4>
-        {type === 'extend' && <><label htmlFor="request-end-date">Ngày trả phòng mới</label><input id="request-end-date" type="date" required value={endDate} onChange={e => setEndDate(e.target.value)} disabled={busy} /></>}
+        {type === 'extend' && <><label htmlFor="request-end-date">Ngày trả phòng mới</label><DateInput id="request-end-date" required value={endDate} onValueChange={dateValue => setEndDate(dateValue)} disabled={busy} /></>}
         {type === 'change_room' && <><label htmlFor="request-room-type">Loại phòng mong muốn</label><select id="request-room-type" required value={roomType} onChange={e => setRoomType(e.target.value)} disabled={busy}><option value="">Chọn loại phòng cùng chi nhánh</option>{options.map(o => <option key={o.id} value={o.id}>{o.name} · {o.max_occupancy} khách/phòng</option>)}</select></>}
         <label htmlFor="request-reason">Lý do và nhu cầu</label><textarea id="request-reason" minLength={5} maxLength={1000} required rows={3} value={reason} onChange={e => setReason(e.target.value)} disabled={busy} />
         <div className="ca-actions"><button className="ca-button" disabled={busy || reason.trim().length < 5}>{busy ? 'Đang gửi…' : 'Gửi yêu cầu'}</button><button className="ca-link" type="button" onClick={() => setType('')} disabled={busy}>Đóng biểu mẫu</button></div>
       </form>}
       {error && <p className="ca-alert" role="alert">{error}</p>}{notice && <p className="ca-notice" role="status">{notice}</p>}
-      {loading ? <p role="status">Đang tải yêu cầu…</p> : loadError ? <p className="ca-alert" role="alert">{loadError} <button className="ca-link" onClick={() => setReload(n => n + 1)}>Thử lại</button></p> : requests.length ? <ol className="ca-request-history">{requests.map(r => <li key={r.id}><div className="ca-row"><strong>{requestLabels[r.type]}</strong><span className="ca-status">{requestStatusLabels[r.status]}</span></div><p>{r.reason}</p>{r.refund_amount !== undefined && <p>Dự kiến hoàn 50%: {money(r.refund_amount)}</p>}{r.type === 'refund' && r.status === 'processed' && <p className="ca-small">Đã cộng 50% tiền hoàn vào số dư tài khoản.</p>}{r.requested_end_date && <p>Ngày trả phòng đề nghị: {r.requested_end_date}</p>}{r.requested_room_type_id && <p>Loại phòng đề nghị: #{r.requested_room_type_id}</p>}<small>{date(r.created_at)}</small>{r.staff_reply && <blockquote>Phản hồi: {r.staff_reply}</blockquote>}</li>)}</ol> : <p className="ca-muted">Chưa có yêu cầu hỗ trợ cho đơn này.</p>}
+      {loading ? <p role="status">Đang tải yêu cầu…</p> : loadError ? <p className="ca-alert" role="alert">{loadError} <button className="ca-link" onClick={() => setReload(n => n + 1)}>Thử lại</button></p> : requests.length ? <ol className="ca-request-history">{requests.map(r => <li key={r.id}><div className="ca-row"><strong>{requestLabels[r.type]}</strong><span className="ca-status">{requestStatusLabels[r.status]}</span></div><p>{r.reason}</p>{r.refund_amount !== undefined && <p>Dự kiến hoàn 50%: {money(r.refund_amount)}</p>}{r.type === 'refund' && r.status === 'processed' && <p className="ca-small">Đã cộng 50% tiền hoàn vào số dư tài khoản.</p>}{r.requested_end_date && <p>Ngày trả phòng đề nghị: {formatDate(r.requested_end_date)}</p>}{r.requested_room_type_id && <p>Loại phòng đề nghị: #{r.requested_room_type_id}</p>}<small>{date(r.created_at)}</small>{r.staff_reply && <blockquote>Phản hồi: {r.staff_reply}</blockquote>}</li>)}</ol> : <p className="ca-muted">Chưa có yêu cầu hỗ trợ cho đơn này.</p>}
     </section>
     </div>
     <p className="ca-small bd-contact">Cần hỗ trợ gấp? <a className="ca-link" href="tel:0908888888">Gọi 0908.888.888</a></p>

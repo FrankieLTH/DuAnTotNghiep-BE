@@ -4,7 +4,6 @@ import { IconPlus, IconX, IconCheck, IconAlertTriangle, IconRefresh } from '../.
 import {
   adminApi,
   RoomTypeItem,
-  RoomGroupItem,
   RoomFeatureItem,
   RoomItem,
   StaffRole,
@@ -27,7 +26,6 @@ interface BatchCreateModalProps {
   effectiveBranchId: number;
   branches: { id: number; name: string }[];
   roomTypes: RoomTypeItem[];
-  roomGroups: RoomGroupItem[];
   roomFeatures: RoomFeatureItem[];
   existingRooms: RoomItem[];
   onSuccess: (newRoomsCount: number) => void;
@@ -37,7 +35,6 @@ interface BatchCreateModalProps {
 interface GroupCardState {
   id: string;
   label: string;
-  roomGroupId: number | null;
   roomTypeId: number;
   roomNumbersText: string;
   featureIds: number[];
@@ -51,7 +48,6 @@ export const BatchCreateModal: React.FC<BatchCreateModalProps> = ({
   effectiveBranchId,
   branches,
   roomTypes,
-  roomGroups,
   roomFeatures,
   existingRooms,
   onSuccess,
@@ -71,7 +67,6 @@ export const BatchCreateModal: React.FC<BatchCreateModalProps> = ({
     {
       id: 'g-1',
       label: 'Nhóm 1',
-      roomGroupId: null,
       roomTypeId: 0,
       roomNumbersText: '',
       featureIds: [],
@@ -137,7 +132,6 @@ export const BatchCreateModal: React.FC<BatchCreateModalProps> = ({
         {
           id: 'g-1',
           label: 'Nhóm 1',
-          roomGroupId: null,
           roomTypeId: avTypes[0]?.id || 0,
           roomNumbersText: '',
           featureIds: [],
@@ -157,7 +151,6 @@ export const BatchCreateModal: React.FC<BatchCreateModalProps> = ({
       {
         id: `g-${Date.now()}`,
         label: `Nhóm ${nextIdx}`,
-        roomGroupId: null,
         roomTypeId: branchRoomTypes[0]?.id || 0,
         roomNumbersText: '',
         featureIds: [],
@@ -253,7 +246,6 @@ export const BatchCreateModal: React.FC<BatchCreateModalProps> = ({
         const parsed = parseRoomNumberInput(g.roomNumbersText, '');
         return {
           label: g.label,
-          roomGroupId: g.roomGroupId || null,
           roomTypeId: g.roomTypeId,
           featureIds: g.featureIds,
           note: g.note,
@@ -401,7 +393,6 @@ export const BatchCreateModal: React.FC<BatchCreateModalProps> = ({
     try {
       const payloadGroups = planRooms.map((r) => ({
         label: r.label || 'Phòng',
-        roomGroupId: r.roomGroupId ? Number(r.roomGroupId) : null,
         roomTypeId: r.roomTypeId,
         featureIds: r.featureIds || [],
         note: '',
@@ -427,13 +418,9 @@ export const BatchCreateModal: React.FC<BatchCreateModalProps> = ({
     }
   };
 
-  // Helper tìm tên loại phòng & nhóm phòng
+  // Helper tìm tên loại phòng
   const getRoomTypeName = (typeId: number) => {
     return roomTypes.find((rt) => rt.id === typeId)?.name || `#${typeId}`;
-  };
-  const getRoomGroupName = (groupId?: number | string | null) => {
-    if (!groupId) return '—';
-    return roomGroups.find((rg) => rg.id === Number(groupId))?.name || `#${groupId}`;
   };
   const getFeatureName = (featId: number) => {
     return roomFeatures.find((f) => f.id === featId)?.name || `#${featId}`;
@@ -661,36 +648,6 @@ export const BatchCreateModal: React.FC<BatchCreateModalProps> = ({
                           ))}
                         </select>
                       </div>
-
-                      {/* Nhóm phòng (Chỉ admin thấy) */}
-                      {currentUserRole === 'admin' && (
-                        <div>
-                          <label className="block text-xs font-medium text-[#44403C] mb-1">
-                            Nhóm phòng vị trí (nội bộ, khách không thấy)
-                          </label>
-                          <select
-                            className="w-full border border-[#E5E0D8] rounded-[6px] px-3 py-1.5 text-xs text-[#1C1917] bg-white focus:outline-none focus:ring-1 focus:ring-[#B4532A]"
-                            value={group.roomGroupId || 0}
-                            onChange={(e) => {
-                              const val = Number(e.target.value);
-                              handleUpdateGroup(
-                                group.id,
-                                'roomGroupId',
-                                val > 0 ? val : null
-                              );
-                            }}
-                          >
-                            <option value={0}>-- Không phân nhóm vị trí --</option>
-                            {roomGroups
-                              .filter((rg) => rg.is_active)
-                              .map((rg) => (
-                                <option key={rg.id} value={rg.id}>
-                                  {rg.name}
-                                </option>
-                              ))}
-                          </select>
-                        </div>
-                      )}
                     </div>
 
                     {/* Ô NHẬP SỐ PHÒNG */}
@@ -899,28 +856,6 @@ export const BatchCreateModal: React.FC<BatchCreateModalProps> = ({
                               className="w-full border border-[#E5E0D8] rounded px-1 py-1 text-xs text-center font-mono bg-white focus:outline-none focus:ring-1 focus:ring-[#B4532A]"
                             />
                           </td>
-                          {currentUserRole === 'admin' && (
-                            <td className="py-1.5 px-2">
-                              <select
-                                value={r.roomGroupId ?? ''}
-                                onChange={(e) =>
-                                  handleUpdatePlanRoom(idx, {
-                                    roomGroupId: e.target.value ? Number(e.target.value) : null,
-                                  })
-                                }
-                                className="w-full border border-[#E5E0D8] rounded px-1.5 py-1 text-xs bg-white focus:outline-none focus:ring-1 focus:ring-[#B4532A]"
-                              >
-                                <option value="">-- Không --</option>
-                                {roomGroups
-                                  .filter((rg) => rg.is_active)
-                                  .map((rg) => (
-                                    <option key={rg.id} value={rg.id}>
-                                      {rg.name}
-                                    </option>
-                                  ))}
-                              </select>
-                            </td>
-                          )}
                           <td className="py-1.5 px-2">
                             <select
                               value={r.roomTypeId}
@@ -973,7 +908,7 @@ export const BatchCreateModal: React.FC<BatchCreateModalProps> = ({
                         </tr>
                         {isFeatOpen && (
                           <tr className="bg-[#FAF9F7]">
-                            <td colSpan={currentUserRole === 'admin' ? 7 : 6} className="px-3 py-2 border-b border-[#E5E0D8]">
+                            <td colSpan={6} className="px-3 py-2 border-b border-[#E5E0D8]">
                               <div className="flex flex-wrap items-center gap-1.5">
                                 <span className="text-[11px] font-semibold text-[#44403C] mr-1">
                                   Đặc điểm phòng {r.roomNumber}:

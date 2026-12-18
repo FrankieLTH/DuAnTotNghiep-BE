@@ -13,6 +13,7 @@ export enum BookingStatus {
 }
 
 export enum BookingType {
+  HOURLY = 'hourly',
   OVERNIGHT = 'overnight',
   DAILY = 'daily',
   EXTENDED = 'extended',
@@ -88,6 +89,8 @@ export enum Permission {
   VIEW_BOOKINGS = 'view_bookings',
   CREATE_MANUAL_BOOKING = 'create_manual_booking',
   EDIT_BOOKING = 'edit_booking',
+  MOVE_ROOM = 'move_room',
+  EDIT_STAY_GUESTS = 'edit_stay_guests',
   EXTEND_HOLD = 'extend_hold',
   CANCEL_PENDING_BOOKING = 'cancel_pending_booking',
   CHECKIN_CHECKOUT = 'checkin_checkout',
@@ -103,13 +106,6 @@ export enum Permission {
 export const ROLE_PERMISSIONS: Record<StaffRole, Permission[]> = {
   [StaffRole.ADMIN]: [
     Permission.VIEW_BOOKINGS,
-    Permission.CREATE_MANUAL_BOOKING,
-    Permission.EDIT_BOOKING,
-    Permission.EXTEND_HOLD,
-    Permission.CANCEL_PENDING_BOOKING,
-    Permission.CHECKIN_CHECKOUT,
-    Permission.RECORD_COUNTER_PAYMENT,
-    Permission.CANCEL_CONFIRMED_BOOKING,
     Permission.VIEW_DOCUMENT_IMAGE,
     Permission.VIEW_FULL_DOCUMENT_NUMBER,
     Permission.MANAGE_BRANCHES,
@@ -120,13 +116,14 @@ export const ROLE_PERMISSIONS: Record<StaffRole, Permission[]> = {
     Permission.VIEW_BOOKINGS,
     Permission.CREATE_MANUAL_BOOKING,
     Permission.EDIT_BOOKING,
+    Permission.MOVE_ROOM,
+    Permission.EDIT_STAY_GUESTS,
     Permission.EXTEND_HOLD,
     Permission.CANCEL_PENDING_BOOKING,
     Permission.CHECKIN_CHECKOUT,
     Permission.RECORD_COUNTER_PAYMENT,
-    Permission.MANAGE_BRANCHES,
-    Permission.MANAGE_ROOMS,
+    Permission.CANCEL_CONFIRMED_BOOKING,
     Permission.MANAGE_CUSTOMERS,
-    // Note: Manager DOES NOT have CANCEL_CONFIRMED_BOOKING, VIEW_DOCUMENT_IMAGE, VIEW_FULL_DOCUMENT_NUMBER
+    // Note: Manager DOES NOT have VIEW_DOCUMENT_IMAGE, VIEW_FULL_DOCUMENT_NUMBER
   ],
 };

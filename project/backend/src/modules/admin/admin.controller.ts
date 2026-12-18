@@ -1,3 +1,7 @@
+import {ForbiddenException} from '@nestjs/common';
+import { FloorTemplateService } from './floor-template.service';
+import { PropertyService } from './property.service';
+import { ClosureService } from './closure.service';
 import { CustomerManagementService } from '../customer/customer-management.service';
 import { ReviewCustomerRequestDto } from '../customer/customer.dto';
 import {
@@ -5,7 +9,7 @@ import {
   Get,
   Post,
   Put,
-  Delete,
+  BadRequestException,
   Body,
   Param,
   Query,
@@ -28,6 +32,7 @@ import { CurrentStaff } from '../../common/decorators/current-staff.decorator';
 import { AdminBookingService } from './admin-booking.service';
 import { RealtimeSyncService } from './realtime-sync.service';
 import { AutoRoomAssignmentService } from './auto-room-assignment.service';
+import { FrontDeskService } from './front-desk.service';
 import { RetentionJobsService } from './retention-jobs.service';
 import { AdminCustomerService, CreateCustomerDto, UpdateCustomerDto } from './admin-customer.service';
 import { AdminLockPinService } from './admin-lock-pin.service';
@@ -36,16 +41,6 @@ import { AuditLogService } from './audit-log.service';
 import { AdminBranchService, CreateBranchDto, UpdateBranchDto } from './admin-branch.service';
 import {
   AdminRoomService,
-  CreateRoomTypeDto,
-  UpdateRoomTypeDto,
-  CreateRoomDto,
-  UpdateRoomDto,
-  BatchCreateRoomsDto,
-  NewBatchCreateRoomsDto,
-  CreateRoomBlockDto,
-  BulkFeatureDto,
-  BulkGroupDto,
-  CreateRoomGroupDto,
   CreateRoomFeatureDto,
 } from './admin-room.service';
 
@@ -53,6 +48,10 @@ import {
 @UseGuards(JwtAuthGuard, PermissionsGuard)
 export class AdminController {
   constructor(
+    private readonly templates:FloorTemplateService,
+    private readonly properties:PropertyService,
+    private readonly frontDesk: FrontDeskService,
+    private readonly closures:ClosureService,
     private readonly customerManagement: CustomerManagementService,
     private readonly bookingService: AdminBookingService,
     private readonly autoAssignService: AutoRoomAssignmentService,
@@ -68,10 +67,13 @@ export class AdminController {
 
   @Get('customer-requests')
   @RequirePermissions(Permission.BOOKINGS_VIEW)
-  customerRequests(@CurrentStaff() staff: StaffContext) { return this.customerManagement.staffRequests(staff); }
+  customerRequests(@CurrentStaff() staff: StaffContext, @Query('apartment_id') branch?:string) {
+    const id=Number(branch);
+    return this.customerManagement.staffRequests(staff.role==='admin' && Number.isSafeInteger(id) && id>0 ? {...staff,apartmentId:id} : staff);
+  }
 
   @Put('customer-requests/:id')
-  @RequirePermissions(Permission.BOOKINGS_VIEW)
+  @RequirePermissions(Permission.OPERATE)
   reviewCustomerRequest(@CurrentStaff() staff: StaffContext, @Param('id', ParseIntPipe) id: number, @Body() body: ReviewCustomerRequestDto) {
     return this.customerManagement.reviewRequest(staff, id, body);
   }
@@ -79,6 +81,18 @@ export class AdminController {
   // ============================================================
   // 1. QUẢN LÝ CHI NHÁNH (BRANCHES / APARTMENT)
   // ============================================================
+  @Get('price-zones')
+  @RequirePermissions(Permission.BRANCHES_MANAGE)
+  prices(){ return this.branchService.prices(); }
+
+  @Put('price-zones')
+  @RequirePermissions(Permission.BRANCHES_MANAGE)
+  async savePrices(@Body() data:{rates:number[];previous:number[]},@CurrentStaff() staff:StaffContext){
+    const rates=await this.branchService.setPrices(data.rates,data.previous,staff.actor);
+    this.realtimeSyncService.emitPostCommit('catalog.changed',0,{});
+    return rates;
+  }
+
   @Get('branches')
   @RequirePermissions(Permission.BRANCHES_VIEW)
   async getBranches(@CurrentStaff() staff: StaffContext) {
@@ -112,6 +126,7 @@ export class AdminController {
     @Body() dto: UpdateBranchDto,
     @CurrentStaff() staff: StaffContext,
   ) {
+    if(dto.operation && dto.operation!=='active') throw new BadRequestException('Hãy xem trước lịch đóng cửa.');
     const branch = await this.branchService.updateBranch(id, dto, staff.actor);
     this.realtimeSyncService.emitPostCommit('catalog.changed', id, { apartment_id: id });
     return branch;
@@ -147,55 +162,136 @@ export class AdminController {
     return this.roomService.getRoomTypeById(id, staff);
   }
 
-  @Post('room-types')
+  @Get('grades')
   @RequirePermissions(Permission.ROOM_TYPES_MANAGE)
-  @UseInterceptors(FilesInterceptor('images', maxRoomImageFiles, { limits: roomImageMultipartLimits }))
-  async createRoomType(
-    @Body() body: CreateRoomTypeDto | { payload: string },
-    @CurrentStaff() staff: StaffContext,
-    @Req() request: Request,
-    @UploadedFiles() files?: IncomingRoomImage[],
-  ) {
-    const dto = parseRoomTypeImagePayload<CreateRoomTypeDto>(body);
-    const uploads = prepareRoomImageUploads(files, process.env.FRONTEND_URL || `${request.protocol}://${request.get('host')}`);
-    return this.roomService.createRoomType(dto, staff.actor, uploads);
+  grades(){ return this.properties.grades(); }
+
+  @Get('amenities')
+  @RequirePermissions(Permission.ROOM_TYPES_MANAGE)
+  listAmenities() {
+    return this.properties.amenities();
   }
 
-  @Put('room-types/:id')
+  @Post('amenities')
   @RequirePermissions(Permission.ROOM_TYPES_MANAGE)
-  @UseInterceptors(FilesInterceptor('images', maxRoomImageFiles, { limits: roomImageMultipartLimits }))
-  async updateRoomType(
-    @Param('id', ParseIntPipe) id: number,
-    @Body() body: UpdateRoomTypeDto | { payload: string },
-    @CurrentStaff() staff: StaffContext,
-    @Req() request: Request,
-    @UploadedFiles() files?: IncomingRoomImage[],
-  ) {
-    const dto = parseRoomTypeImagePayload<UpdateRoomTypeDto>(body);
-    const uploads = prepareRoomImageUploads(files, process.env.FRONTEND_URL || `${request.protocol}://${request.get('host')}`);
-    return this.roomService.updateRoomType(id, dto, staff.actor, uploads);
+  async createAmenity(@Body() body: { name: string; category?: string | null }, @CurrentStaff() staff: StaffContext) {
+    const result = await this.properties.saveAmenity(body, staff.actor);
+    this.realtimeSyncService.emitPostCommit('catalog.changed', result.id, {});
+    return result;
   }
 
-  @Post('room-types/:id/hide')
+  @Put('amenities/:id')
   @RequirePermissions(Permission.ROOM_TYPES_MANAGE)
-  async hideRoomType(
+  async updateAmenity(
     @Param('id', ParseIntPipe) id: number,
+    @Body() body: { name: string; category?: string | null },
     @CurrentStaff() staff: StaffContext,
   ) {
-    return this.roomService.hideRoomType(id, staff.actor);
+    const result = await this.properties.saveAmenity(body, staff.actor, id);
+    this.realtimeSyncService.emitPostCommit('catalog.changed', id, {});
+    return result;
   }
 
-  @Delete('room-types/:id')
+  @Put('amenities/:id/visibility')
   @RequirePermissions(Permission.ROOM_TYPES_MANAGE)
-  async deleteRoomType(
+  async setAmenityVisibility(
     @Param('id', ParseIntPipe) id: number,
+    @Body('is_active') isActive: boolean,
     @CurrentStaff() staff: StaffContext,
   ) {
-    return this.roomService.deleteRoomType(id, staff.actor);
+    const result = await this.properties.setAmenityVisibility(id, isActive, staff.actor);
+    this.realtimeSyncService.emitPostCommit('catalog.changed', id, {});
+    return result;
   }
-  // ============================================================
-  // 3. QUẢN LÝ PHÒNG CỤ THỂ (ROOMS & LOCK ASSIGNMENT)
-  // ============================================================
+
+  @Post('grades')
+  @RequirePermissions(Permission.ROOM_TYPES_MANAGE)
+  @UseInterceptors(FilesInterceptor('images',maxRoomImageFiles,{limits:roomImageMultipartLimits}))
+  async saveGrade(@Body() body:any,@CurrentStaff() staff:StaffContext,@Req() request:Request,@UploadedFiles() files?:IncomingRoomImage[]){
+    const result=await this.properties.grade(parseRoomTypeImagePayload(body),
+      prepareRoomImageUploads(files,process.env.FRONTEND_URL || request.protocol+'://'+request.get('host')),staff.actor);
+    this.realtimeSyncService.emitPostCommit('catalog.changed',result.id,{});
+    return result;
+  }
+
+  @Get('branches/:id/board')
+  @RequirePermissions(Permission.ROOMS_VIEW)
+  board(@Param('id',ParseIntPipe) id:number,@CurrentStaff() staff:StaffContext){
+    return this.properties.board(id,staff);
+  }
+
+  @Put('branches/:id/configuration')
+  @RequirePermissions(Permission.ROOMS_MANAGE)
+  async configure(@Param('id',ParseIntPipe) id:number,@Body() data:any,@CurrentStaff() staff:StaffContext){
+    const result=await this.properties.configure(id,data,staff.actor);
+    this.realtimeSyncService.emitPostCommit('catalog.changed',id,{apartment_id:id});
+    return result;
+  }
+
+  @Get('branches/:id/templates')
+  @RequirePermissions(Permission.ROOMS_MANAGE)
+  listTemplates(@Param('id',ParseIntPipe) id:number) {
+    return this.templates.list(id);
+  }
+
+  @Post('branches/:id/templates')
+  @RequirePermissions(Permission.ROOMS_MANAGE)
+  saveTemplate(@Param('id',ParseIntPipe) id:number,@Body() data:any,@CurrentStaff() staff:StaffContext){
+    return this.templates.save(id,data,staff.actor);
+  }
+
+  @Post('branches/:id/templates/:template/:step')
+  @RequirePermissions(Permission.ROOMS_MANAGE)
+  async useTemplate(@Param('id',ParseIntPipe) id:number,@Param('template',ParseIntPipe) template:number,
+    @Param('step') step:string,@Body() data:any,@CurrentStaff() staff:StaffContext){
+    if(step==='remove') return this.templates.remove(id,template,data.revision,staff.actor);
+    if(!['preview','confirm'].includes(step)) throw new BadRequestException();
+    const result=await this.templates.apply(id,template,data,staff.actor,step==='confirm');
+    if(step==='confirm') this.realtimeSyncService.emitPostCommit('catalog.changed',id,{apartment_id:id});
+    return result;
+  }
+
+  @Get('branches/:id/retirements')
+  @RequirePermissions(Permission.ROOMS_MANAGE)
+  retirements(@Param('id',ParseIntPipe) id:number) {
+    return this.closures.retirementHistory(id);
+  }
+
+  @Put('branches/:id/retirements/:block/restore')
+  @RequirePermissions(Permission.ROOMS_MANAGE)
+  async restore(@Param('id',ParseIntPipe) id:number,@Param('block',ParseIntPipe) block:number,@CurrentStaff() staff:StaffContext){
+    const result=await this.closures.restore(id,block,staff);
+    this.realtimeSyncService.emitPostCommit('catalog.changed',id,{apartment_id:id});
+    return result;
+  }
+
+  @Post('branches/:id/retirements/:step')
+  @RequirePermissions(Permission.ROOMS_MANAGE)
+  async retire(@Param('id',ParseIntPipe) id:number,@Param('step') step:string,@Body() data:any,@CurrentStaff() staff:StaffContext){
+    if(!['preview','confirm'].includes(step)) throw new BadRequestException();
+    const result=await this.closures.schedule(id,{...data,reason:'Ngừng sử dụng phòng'},staff,step==='confirm',true);
+    if(step==='confirm') this.realtimeSyncService.emitPostCommit('catalog.changed',id,{apartment_id:id});
+    return result;
+  }
+
+  @Put('branches/:id/reopen')
+  @RequirePermissions(Permission.OPERATE)
+  async reopenBranch(@Param('id',ParseIntPipe) id:number,@CurrentStaff() staff:StaffContext) {
+    if(staff.apartmentId!==id) throw new ForbiddenException();
+    const result=await this.branchService.updateBranch(id,{operation:'active'},staff.actor);
+    this.realtimeSyncService.emitPostCommit('catalog.changed',id,{apartment_id:id});
+    return result;
+  }
+
+  @Post('branches/:id/closure/:step')
+  @RequirePermissions(Permission.ROOMS_STATUS_UPDATE)
+  async closure(@Param('id',ParseIntPipe) id:number,@Param('step') step:string,@Body() data:any,@CurrentStaff() staff:StaffContext){
+    if(!['preview','confirm'].includes(step)) throw new BadRequestException();
+    const result=await this.closures.schedule(id,data,staff,step==='confirm');
+    if(step==='confirm') this.realtimeSyncService.emitPostCommit('catalog.changed',id,{apartment_id:id});
+    return result;
+  }
+
   @Get('rooms/available-locks')
   @RequirePermissions(Permission.ROOMS_VIEW)
   async getAvailableLocks() {
@@ -218,7 +314,7 @@ export class AdminController {
         status,
         is_hidden: isHidden !== undefined ? isHidden === 'true' : undefined,
       },
-      staff || { role: 'manager', apartmentId: 1, actor: 'staff' },
+      staff,
     );
   }
 
@@ -231,100 +327,14 @@ export class AdminController {
     return this.roomService.getRoomById(id, staff);
   }
 
-  @Post('rooms')
-  @RequirePermissions(Permission.ROOMS_MANAGE)
-  async createRoom(
-    @Body() dto: CreateRoomDto,
-    @CurrentStaff() staff: StaffContext,
-  ) {
-    return this.roomService.createRoom(dto, staff.actor);
-  }
-
-  @Post('rooms/batch')
-  @RequirePermissions(Permission.ROOMS_MANAGE)
-  async batchCreateRooms(
-    @Body() dto: any,
-    @Query('dryRun') dryRun: string,
-    @CurrentStaff() staff: StaffContext,
-  ) {
-    if (dto.groups || dryRun === '1' || dryRun === 'true') {
-      return this.roomService.newBatchCreateRooms(
-        { ...dto, dry_run: dryRun === '1' || dryRun === 'true' || Boolean(dto.dry_run) },
-        staff.actor,
-      );
-    }
-    return this.roomService.batchCreateRooms(dto, staff.actor);
-  }
-
-  @Post('rooms/batch-v2')
-  @RequirePermissions(Permission.ROOMS_MANAGE)
-  async newBatchCreateRooms(
-    @Body() dto: NewBatchCreateRoomsDto,
-    @Query('dryRun') dryRun: string,
-    @CurrentStaff() staff: StaffContext,
-  ) {
-    return this.roomService.newBatchCreateRooms(
-      { ...dto, dry_run: dryRun === '1' || dryRun === 'true' || Boolean(dto.dry_run) },
-      staff.actor,
-    );
-  }
-
-  @Put('rooms/:id')
-  @RequirePermissions(Permission.ROOMS_MANAGE)
-  async updateRoom(
-    @Param('id', ParseIntPipe) id: number,
-    @Body() dto: UpdateRoomDto,
-    @CurrentStaff() staff: StaffContext,
-  ) {
-    return this.roomService.updateRoom(id, dto, staff.actor);
-  }
-
-  @Delete('rooms/:id')
-  @RequirePermissions(Permission.ROOMS_MANAGE)
-  async deleteRoom(
-    @Param('id', ParseIntPipe) id: number,
-    @CurrentStaff() staff: StaffContext,
-  ) {
-    return this.roomService.softDeleteRoom(id, staff.actor);
-  }
-
   @Put('rooms/:id/housekeeping')
-  @RequirePermissions(Permission.ROOMS_STATUS_UPDATE)
+  @RequirePermissions(Permission.ROOMS_HOUSEKEEPING)
   async updateHousekeeping(
     @Param('id', ParseIntPipe) id: number,
     @Body('housekeeping') housekeeping: 'clean' | 'dirty',
     @CurrentStaff() staff: StaffContext,
   ) {
     return this.roomService.updateHousekeeping(id, housekeeping, staff);
-  }
-
-  @Put('rooms/:id/status')
-  @RequirePermissions(Permission.ROOMS_STATUS_UPDATE)
-  async updateRoomStatus(
-    @Param('id', ParseIntPipe) id: number,
-    @Body('status') status: 'available' | 'maintenance',
-    @Body('reason') _reason: string,
-    @CurrentStaff() staff: StaffContext,
-  ) {
-    return this.roomService.updateRoomStatus(id, status, staff.actor, staff);
-  }
-
-  @Post('rooms/:id/hide')
-  @RequirePermissions(Permission.ROOMS_MANAGE)
-  async hideRoom(
-    @Param('id', ParseIntPipe) id: number,
-    @CurrentStaff() staff: StaffContext,
-  ) {
-    return this.roomService.hideRoom(id, staff.actor);
-  }
-
-  @Post('rooms/:id/unhide')
-  @RequirePermissions(Permission.ROOMS_MANAGE)
-  async unhideRoom(
-    @Param('id', ParseIntPipe) id: number,
-    @CurrentStaff() staff: StaffContext,
-  ) {
-    return this.roomService.unhideRoom(id, staff.actor);
   }
 
   @Post('rooms/:id/assign-lock')
@@ -335,41 +345,6 @@ export class AdminController {
     @CurrentStaff() staff: StaffContext,
   ) {
     return this.roomService.assignLock(id, lockId !== undefined ? (lockId === null ? null : Number(lockId)) : null, staff.actor);
-  }
-
-  // Room Groups
-  @Get('room-groups')
-  @RequirePermissions(Permission.ROOMS_VIEW)
-  async getRoomGroups(@Query('onlyActive') onlyActive?: string) {
-    return this.roomService.getRoomGroups(onlyActive === '1' || onlyActive === 'true');
-  }
-
-  @Post('room-groups')
-  @RequirePermissions(Permission.ROOMS_MANAGE)
-  async createRoomGroup(
-    @Body() dto: CreateRoomGroupDto,
-    @CurrentStaff() staff: StaffContext,
-  ) {
-    return this.roomService.createRoomGroup(dto, staff.actor);
-  }
-
-  @Put('room-groups/:id')
-  @RequirePermissions(Permission.ROOMS_MANAGE)
-  async updateRoomGroup(
-    @Param('id', ParseIntPipe) id: number,
-    @Body('name') name: string,
-    @CurrentStaff() staff: StaffContext,
-  ) {
-    return this.roomService.updateRoomGroup(id, name, staff.actor);
-  }
-
-  @Post('room-groups/:id/toggle')
-  @RequirePermissions(Permission.ROOMS_MANAGE)
-  async toggleRoomGroup(
-    @Param('id', ParseIntPipe) id: number,
-    @CurrentStaff() staff: StaffContext,
-  ) {
-    return this.roomService.toggleRoomGroup(id, staff.actor);
   }
 
   // Room Features
@@ -415,45 +390,6 @@ export class AdminController {
     return this.roomService.getRoomBlocks(id);
   }
 
-  @Post('rooms/:id/blocks')
-  @RequirePermissions(Permission.ROOMS_MANAGE)
-  async createRoomBlock(
-    @Param('id', ParseIntPipe) id: number,
-    @Body() dto: CreateRoomBlockDto,
-    @CurrentStaff() staff: StaffContext,
-  ) {
-    return this.roomService.createRoomBlock(id, dto, staff.actor);
-  }
-
-  @Delete('rooms/:id/blocks/:blockId')
-  @RequirePermissions(Permission.ROOMS_MANAGE)
-  async deleteRoomBlock(
-    @Param('id', ParseIntPipe) id: number,
-    @Param('blockId', ParseIntPipe) blockId: number,
-    @CurrentStaff() staff: StaffContext,
-  ) {
-    return this.roomService.deleteRoomBlock(id, blockId, staff.actor);
-  }
-
-  // Bulk Operations
-  @Post('rooms/features/bulk')
-  @RequirePermissions(Permission.ROOMS_MANAGE)
-  async bulkAssignFeatures(
-    @Body() dto: BulkFeatureDto,
-    @CurrentStaff() staff: StaffContext,
-  ) {
-    return this.roomService.bulkAssignFeatures(dto, staff.actor);
-  }
-
-  @Post('rooms/groups/bulk')
-  @RequirePermissions(Permission.ROOMS_MANAGE)
-  async bulkAssignGroup(
-    @Body() dto: BulkGroupDto,
-    @CurrentStaff() staff: StaffContext,
-  ) {
-    return this.roomService.bulkAssignGroup(dto, staff.actor);
-  }
-
   // ============================================================
   // 4. QUẢN LÝ ĐƠN ĐẶT PHÒNG (BOOKINGS MANAGEMENT)
   // ============================================================
@@ -466,7 +402,7 @@ export class AdminController {
   @Get('bookings')
   @RequirePermissions(Permission.BOOKINGS_VIEW)
   async getBookings(
-    @Query('tab') tab?: 'pending_payment' | 'confirmed' | 'expired' | 'cancelled',
+    @Query('tab') tab?: 'maintenance_pending' | 'pending_payment' | 'confirmed' | 'expired' | 'cancelled',
     @Query('sub_status') subStatus?: any,
     @Query('apartment_id') apartmentId?: number,
     @Query('booking_type') bookingType?: any,
@@ -530,8 +466,38 @@ export class AdminController {
     return this.bookingService.getRealtimeAlerts(staffInfo);
   }
 
-  @Post('bookings/calculate-quote')
+  @Post('branches/:id/front-desk/offers')
+  @RequirePermissions(Permission.OPERATE)
+  async frontDeskOffers(@Param('id',ParseIntPipe) id:number,@Body() body:any,@CurrentStaff() staff:StaffContext) {
+    return this.frontDesk.offers(id,body,staff);
+  }
+
+  @Get('branches/:id/front-desk/arrival-warnings')
+  @RequirePermissions(Permission.ROOMS_VIEW)
+  async arrivalWarnings(@Param('id',ParseIntPipe) id:number,@CurrentStaff() staff:StaffContext) {
+    return this.frontDesk.arrivalWarnings(id,staff);
+  }
+
+  @Post('branches/:id/front-desk/hourly')
+  @RequirePermissions(Permission.OPERATE)
+  async startHourly(@Param('id',ParseIntPipe) id:number,@Body() body:any,@CurrentStaff() staff:StaffContext) {
+    return this.frontDesk.startHourly(id,body,staff);
+  }
+
+  @Get('bookings/:id/hourly-checkout')
   @RequirePermissions(Permission.BOOKINGS_VIEW)
+  async quoteHourlyCheckout(@Param('id',ParseIntPipe) id:number,@CurrentStaff() staff:StaffContext) {
+    return this.frontDesk.quoteCheckout(id,staff);
+  }
+
+  @Post('bookings/:id/hourly-checkout')
+  @RequirePermissions(Permission.OPERATE)
+  async finishHourly(@Param('id',ParseIntPipe) id:number,@Body() body:any,@CurrentStaff() staff:StaffContext) {
+    return this.frontDesk.finishHourly(id,body,staff);
+  }
+
+  @Post('bookings/calculate-quote')
+  @RequirePermissions(Permission.OPERATE)
   async calculateQuote(@Body() body: any) {
     return this.bookingService.calculateQuote({
       apartment_id: Number(body.apartment_id),
@@ -545,13 +511,13 @@ export class AdminController {
   }
 
   @Post('bookings/voucher-preview')
-  @RequirePermissions(Permission.BOOKINGS_VIEW)
+  @RequirePermissions(Permission.OPERATE)
   async previewBookingVoucher(@Body() body: { code: string; order_value: number }) {
     return this.bookingService.previewWalkInVoucher(body?.code, Number(body?.order_value || 0));
   }
 
   @Post('bookings/manual-hold')
-  @RequirePermissions(Permission.BOOKINGS_VIEW)
+  @RequirePermissions(Permission.OPERATE)
   async manualHoldBooking(@Body() body: any, @CurrentStaff() staff: StaffContext) {
     const staffInfo = {
       id: staff?.staffId || 1,
@@ -592,7 +558,7 @@ export class AdminController {
   }
 
   @Post('bookings/:id/record-payment')
-  @RequirePermissions(Permission.BOOKINGS_VIEW)
+  @RequirePermissions(Permission.OPERATE)
   async recordCounterPayment(
     @Param('id', ParseIntPipe) id: number,
     @Body() body: any,
@@ -617,7 +583,7 @@ export class AdminController {
   }
 
   @Post('bookings/:id/fill-guests')
-  @RequirePermissions(Permission.BOOKINGS_VIEW)
+  @RequirePermissions(Permission.OPERATE)
   async fillGuestInfo(
     @Param('id', ParseIntPipe) id: number,
     @Body('guests') guests: any[],
@@ -633,7 +599,7 @@ export class AdminController {
   }
 
   @Put('bookings/:id/guests')
-  @RequirePermissions(Permission.BOOKINGS_VIEW)
+  @RequirePermissions(Permission.OPERATE)
   async updateBookingGuests(
     @Param('id', ParseIntPipe) id: number,
     @Body('guests') guests: any[],
@@ -649,7 +615,7 @@ export class AdminController {
   }
 
   @Put('bookings/:id')
-  @RequirePermissions(Permission.BOOKINGS_VIEW)
+  @RequirePermissions(Permission.OPERATE)
   async editBooking(
     @Param('id', ParseIntPipe) id: number,
     @Body() body: any,
@@ -665,7 +631,7 @@ export class AdminController {
   }
 
   @Put('bookings/:id/edit-details')
-  @RequirePermissions(Permission.BOOKINGS_VIEW)
+  @RequirePermissions(Permission.OPERATE)
   async editBookingDetails(
     @Param('id', ParseIntPipe) id: number,
     @Body() body: any,
@@ -680,8 +646,18 @@ export class AdminController {
     return this.bookingService.editBookingDetails(id, body, staffInfo);
   }
 
+  @Post('bookings/:id/maintenance-refund/:step')
+  @RequirePermissions(Permission.OPERATE)
+  async maintenanceRefund(@Param('id', ParseIntPipe) id:number,@Param('step') step:string,
+    @Body() body:any,@CurrentStaff() staff:StaffContext) {
+    if(!['preview','confirm'].includes(step)) throw new BadRequestException();
+    const result=await this.closures.careRefund(id,staff,body,step==='confirm');
+    if(step==='confirm') this.realtimeSyncService.emitPostCommit('booking.updated',id,{});
+    return result;
+  }
+
   @Put('bookings/:id/change-room')
-  @RequirePermissions(Permission.BOOKINGS_VIEW)
+  @RequirePermissions(Permission.OPERATE)
   async changeBookingRoom(
     @Param('id', ParseIntPipe) id: number,
     @Body() body: any,
@@ -697,7 +673,7 @@ export class AdminController {
   }
 
   @Post('bookings/:id/cancel')
-  @RequirePermissions(Permission.BOOKINGS_CANCEL_UNPAID)
+  @RequirePermissions(Permission.OPERATE)
   async cancelBooking(
     @Param('id', ParseIntPipe) id: number,
     @Body('reason') reason: string,
@@ -713,7 +689,7 @@ export class AdminController {
   }
 
   @Post('bookings/:id/cancel-unpaid')
-  @RequirePermissions(Permission.BOOKINGS_CANCEL_UNPAID)
+  @RequirePermissions(Permission.OPERATE)
   async cancelUnpaidBooking(
     @Param('id', ParseIntPipe) id: number,
     @Body('reason') reason: string,
@@ -729,7 +705,7 @@ export class AdminController {
   }
 
   @Post('bookings/:id/extend-hold')
-  @RequirePermissions(Permission.BOOKINGS_EXTEND_HOLD)
+  @RequirePermissions(Permission.OPERATE)
   async extendHoldTime(
     @Param('id', ParseIntPipe) id: number,
     @CurrentStaff() staff: StaffContext,
@@ -744,7 +720,7 @@ export class AdminController {
   }
 
   @Put('bookings/:id/guests/:guestId/birth-cert')
-  @RequirePermissions(Permission.BOOKINGS_VIEW)
+  @RequirePermissions(Permission.OPERATE)
   async toggleGuestBirthCert(
     @Param('id', ParseIntPipe) id: number,
     @Param('guestId', ParseIntPipe) guestId: number,
@@ -761,7 +737,7 @@ export class AdminController {
   }
 
   @Post('bookings/:id/check-in')
-  @RequirePermissions(Permission.BOOKINGS_VIEW)
+  @RequirePermissions(Permission.OPERATE)
   async checkIn(@Param('id', ParseIntPipe) id: number, @CurrentStaff() staff: StaffContext) {
     const staffInfo = {
       id: staff?.staffId || 1,
@@ -773,7 +749,7 @@ export class AdminController {
   }
 
   @Post('bookings/:id/check-out')
-  @RequirePermissions(Permission.BOOKINGS_VIEW)
+  @RequirePermissions(Permission.OPERATE)
   async checkOut(
     @Param('id', ParseIntPipe) id: number,
     @Body() body: { compensation_amount?: number; compensation_reason?: string; payment_method?: 'counter_cash' | 'bank_transfer' | 'wallet' },
@@ -789,7 +765,7 @@ export class AdminController {
   }
 
   @Post('bookings/expire-overdue-holds')
-  @RequirePermissions(Permission.BOOKINGS_VIEW)
+  @RequirePermissions(Permission.BOOKINGS_SUPERVISE)
   async expireOverdueHolds() {
     return this.bookingService.expireOverdueHolds();
   }
@@ -805,7 +781,7 @@ export class AdminController {
     @CurrentStaff() staff?: StaffContext,
   ) {
     const isStaff = !!staff;
-    const staffApartmentId = staff?.role === 'manager' ? staff.apartmentId || undefined : (apartmentId ? Number(apartmentId) : undefined);
+    const staffApartmentId = staff && staff.role !== 'admin' ? staff.apartmentId || undefined : (apartmentId ? Number(apartmentId) : undefined);
     return this.realtimeSyncService.getEventStream({
       apartment_id: staffApartmentId,
       customer_id: customerId ? Number(customerId) : undefined,
@@ -821,7 +797,7 @@ export class AdminController {
     @Query('customer_id') customerId?: number,
     @CurrentStaff() staff?: StaffContext,
   ) {
-    const scopedApartmentId = staff?.role === 'manager'
+    const scopedApartmentId = staff && staff.role !== 'admin'
       ? staff.apartmentId
       : apartmentId ? Number(apartmentId) : undefined;
     return this.realtimeSyncService.pollEvents(
@@ -842,20 +818,35 @@ export class AdminController {
     return this.autoAssignService.assignRoomsOnPaymentSuccess(bookingId, actor);
   }
 
+  @Put('branches/:id/maintenance/end')
+  @RequirePermissions(Permission.OPERATE)
+  async endSelectedMaintenance(@Param('id', ParseIntPipe) id:number, @Body() body:{room_ids:number[]}, @CurrentStaff() staff:StaffContext) {
+    if (staff.role !== 'manager' || staff.apartmentId !== id) throw new ForbiddenException();
+    const result = await this.autoAssignService.endSelected(id, body.room_ids, staff.actor);
+    this.realtimeSyncService.emitPostCommit('catalog.changed', id, {apartment_id:id});
+    return result;
+  }
+
   @Put('rooms/:id/maintenance')
-  @RequirePermissions(Permission.ROOMS_STATUS_UPDATE)
+  @RequirePermissions(Permission.OPERATE)
   async setRoomMaintenance(
     @Param('id', ParseIntPipe) roomId: number,
     @Body() body: { enabled?: boolean; reason?: string },
     @Req() req: any,
   ) {
-    const actor: string = req.staffActor || 'manager_user';
-    return this.autoAssignService.handleRoomMaintenance(
-      roomId,
-      body?.enabled,
-      actor,
-      body?.reason,
-    );
+    if(body.enabled!==false) throw new BadRequestException('Hãy xem trước lịch bảo trì.');
+    const room = await this.roomService.getRoomById(roomId, req.staffContext);
+    const result = await this.autoAssignService.handleRoomMaintenance(roomId,false,req.staffActor,body.reason);
+    this.realtimeSyncService.emitPostCommit('catalog.changed', room.apartment_id, { apartment_id: room.apartment_id });
+    return result;
+  }
+
+  @Put('rooms/:id/blocks/:blockId/end')
+  @RequirePermissions(Permission.OPERATE)
+  async finishBlock(@Param('id',ParseIntPipe) id:number,@Param('blockId',ParseIntPipe) blockId:number,@CurrentStaff() staff:StaffContext){
+    const result = await this.closures.finishBlock(id,blockId,staff);
+    this.realtimeSyncService.emitPostCommit('catalog.changed', result.apartment_id, { apartment_id: result.apartment_id });
+    return result;
   }
 
   @Get('rooms/emergency-alerts')
@@ -880,7 +871,7 @@ export class AdminController {
   }
 
   @Post('verification/review')
-  @RequirePermissions(Permission.VERIFICATION_REVIEW)
+  @RequirePermissions(Permission.OPERATE)
   async reviewGuestDocument(
     @Body()
     body: {
@@ -933,17 +924,10 @@ export class AdminController {
   }
 
   @Post('retention/run-photo-cleanup')
-  @RequirePermissions(Permission.RETENTION_VIEW_JOBS)
+  @RequirePermissions(Permission.RETENTION_CONFIGURE)
   async runPhotoCleanupJob(@Req() req: any) {
     const actor: string = req.staffActor || 'manual_trigger';
     return this.retentionService.runPhotoCleanupJob(actor);
-  }
-
-  @Post('retention/run-anonymization')
-  @RequirePermissions(Permission.RETENTION_VIEW_JOBS)
-  async runAnonymizationJob(@Req() req: any) {
-    const actor: string = req.staffActor || 'manual_trigger';
-    return this.retentionService.runAnonymizationJob(actor);
   }
 
   @Get('retention/config')
@@ -1034,15 +1018,16 @@ export class AdminController {
     return this.customerService.toggleBlockCustomer(id, block, reason, actor);
   }
 
+  @Post('customers/merge/preview')
+  @RequirePermissions(Permission.CUSTOMERS_MANAGE)
+  previewMerge(@Body() data:any, @CurrentStaff() staff:StaffContext) {
+    return this.customerService.mergeDuplicateAccounts(data,staff,false);
+  }
+
   @Post('customers/merge')
   @RequirePermissions(Permission.CUSTOMERS_MANAGE)
-  async mergeDuplicateAccounts(
-    @Body('master_id') masterId: number,
-    @Body('duplicate_id') duplicateId: number,
-    @Req() req: any,
-  ) {
-    const actor: string = req.staffActor || 'staff';
-    return this.customerService.mergeDuplicateAccounts(Number(masterId), Number(duplicateId), actor);
+  mergeDuplicateAccounts(@Body() data:any, @CurrentStaff() staff:StaffContext) {
+    return this.customerService.mergeDuplicateAccounts(data,staff,true);
   }
 
   @Post('customers/:id/resend-invite')
@@ -1097,13 +1082,6 @@ export class AdminController {
   @RequirePermissions(Permission.CATALOG_VIEW)
   async getCatalogRoomTypes() {
     return this.catalogStaffService.getRoomTypes();
-  }
-
-  @Post('catalog/room-types')
-  @RequirePermissions(Permission.CATALOG_MANAGE)
-  async saveRoomType(@Body() body: any, @Req() req: any) {
-    const actor: string = req.staffActor || 'admin_user';
-    return this.catalogStaffService.saveRoomType(body, actor);
   }
 
   @Get('catalog/prices')
@@ -1185,7 +1163,7 @@ export class AdminController {
     @Query('include_hidden') includeHidden?: string,
     @CurrentStaff() staff?: StaffContext,
   ) {
-    const scopedApt = staff?.role === 'manager' ? (staff.apartmentId || 1) : (apartmentId ? Number(apartmentId) : undefined);
+    const scopedApt = staff && staff.role !== 'admin' ? (staff.apartmentId || 1) : (apartmentId ? Number(apartmentId) : undefined);
     return this.catalogStaffService.getReviews({
       apartment_id: scopedApt,
       rating: rating ? Number(rating) : undefined,

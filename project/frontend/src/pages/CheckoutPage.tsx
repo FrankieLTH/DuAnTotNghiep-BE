@@ -1,3 +1,5 @@
+import { formatDate } from '../utils/dateDisplay';
+import { DateInput } from '../components/ui/DateInput';
 import { paymentService, type PaymentState } from '../services/paymentService';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Button } from '../components/ui/Button';
@@ -13,12 +15,16 @@ import { customerService, customerError, type CustomerProfile, type CustomerScop
 import { getCustomerToken } from '../services/customerSession';
 import { EXTRA_BED_PRICE_PER_NIGHT } from '@shared/constants';
 import { validateGuestDocument, validateGuestDocumentsUnique } from '@shared/index';
+import { BOOKING_ADULT_AGE, groupChildAges, guestAgeOnDate } from '@shared/guest-booking';
+import { STAY_TYPE_FACTORS } from '@shared/stay-window';
 
 interface CheckoutPageProps {
-  bookingData?: BookingDraft | any;
+  bookingData: BookingDraft;
   onGoBack: () => void;
   onCompleteBooking: () => void;
   onDraftChange?: (draft: BookingDraft) => void;
+  routeStep?: NonNullable<BookingDraft['resume_stage']>;
+  onStepChange?: (step: NonNullable<BookingDraft['resume_stage']>) => void;
 }
 
 // Hàm tạo ngẫu nhiên 6 số mật khẩu Smart Lock cho từng booking
@@ -38,119 +44,10 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   onGoBack,
   onCompleteBooking,
   onDraftChange,
+  routeStep,
+  onStepChange,
 }) => {
-  const todayStr = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Bangkok' });
-  const checkoutDateObj = new Date(Date.now() + 2 * 86400000);
-  const checkoutStr = checkoutDateObj.toLocaleDateString('sv-SE', { timeZone: 'Asia/Bangkok' });
-
-  const fallbackDraft: BookingDraft = {
-    id: 'draft_default',
-    booking_code: 'BK-202611-8942',
-    apartment_id: 1,
-    apartment_name: 'Đồi Bông Gòn - CN1: Hải Đăng',
-    apartment_address: 'Đường Hải Đăng, phường Vũng Tàu, TP. Hồ Chí Minh',
-    room_type_id: 1,
-    room_type_name: 'Studio Cozy Standard',
-    room_type_image:
-      'https://images.unsplash.com/photo-1590490360182-c33d57733427?auto=format&fit=crop&w=800&q=80',
-    num_rooms: 1,
-    check_in_date: todayStr,
-    check_out_date: checkoutStr,
-    nights: 2,
-    num_adults: 2,
-    num_children: 0,
-    children_ages: [],
-    price_breakdown: [
-      {
-        date: todayStr,
-        dayOfWeek: 'Ngày nhận phòng',
-        basePrice: 550000,
-        extraFeePercent: 0,
-        extraFeeAmount: 0,
-        finalPricePerRoom: 550000,
-      },
-      {
-        date: checkoutStr,
-        dayOfWeek: 'Ngày trả phòng',
-        basePrice: 550000,
-        extraFeePercent: 0,
-        extraFeeAmount: 0,
-        finalPricePerRoom: 550000,
-      },
-    ],
-    room_subtotal: 1100000,
-    extra_fee_total: 0,
-    service_total: 0,
-    discount_amount: 0,
-    total_price: 1100000,
-    hold_expires_at: Date.now() + 30 * 60 * 1000,
-    status: 'pending_info',
-    booker: {
-      full_name: '',
-      email: '',
-      phone: '',
-      is_staying: true,
-      email_verified: false,
-      consent_data_protection: false,
-    },
-    guests: [
-      {
-        id: 'slot-1',
-        slot_index: 1,
-        guest_type: 'adult',
-        is_booker: true,
-        is_foreigner: false,
-        full_name: '',
-        date_of_birth: '',
-        id_type: 'cccd',
-        id_number: '',
-        slot_status: 'empty',
-        retry_count: 0,
-      },
-      {
-        id: 'slot-2',
-        slot_index: 2,
-        guest_type: 'adult',
-        is_booker: false,
-        is_foreigner: false,
-        full_name: '',
-        date_of_birth: '',
-        id_type: 'cccd',
-        id_number: '',
-        slot_status: 'empty',
-        retry_count: 0,
-      },
-    ],
-  };
-
-  const initialDraft = (() => {
-    const raw = bookingData || fallbackDraft;
-    if (!raw.check_in_date || raw.check_in_date < todayStr || !raw.check_out_date || raw.check_out_date <= raw.check_in_date) {
-      return {
-        ...raw,
-        check_in_date: todayStr,
-        check_out_date: checkoutStr,
-        nights: 2,
-      };
-    }
-    return raw;
-  })();
-
-  const [draft, setDraft] = useState<BookingDraft>(initialDraft);
-
-  // Helper tính tuổi tại thời điểm check-in
-  const calculateAgeAtCheckIn = (dobString: string, checkInString?: string): number => {
-    if (!dobString) return 0;
-    const dob = new Date(dobString);
-    if (isNaN(dob.getTime())) return 0;
-    const ref = checkInString ? new Date(checkInString) : new Date();
-    let age = ref.getFullYear() - dob.getFullYear();
-    const m = ref.getMonth() - dob.getMonth();
-    if (m < 0 || (m === 0 && ref.getDate() < dob.getDate())) {
-      age--;
-    }
-    return age;
-  };
+  const [draft, setDraft] = useState(bookingData);
 
   // Hàm sinh slot đồng bộ đảm bảo đủ số lượng adults & children
   const buildInitialSlots = (currentDraft: BookingDraft): BookingGuestSlot[] => {
@@ -188,7 +85,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
     const childSlots = initialSlots.filter((s) => s.guest_type === 'child');
     if (childSlots.length < requiredChildren) {
       for (let c = childSlots.length + 1; c <= requiredChildren; c++) {
-        const childAge = currentDraft.children_ages?.[c - 1] ?? 5;
+        const childAge = currentDraft.children_ages?.[c - 1];
         initialSlots.push({
           id: `slot-child-${c}`,
           slot_index: requiredAdults + c,
@@ -211,7 +108,12 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
 
   // Giai đoạn hiện tại (không dùng số bước 3, 4, 5... trên giao diện)
   type Stage = 'booker' | 'guests' | 'payment' | 'confirmed';
-  const [currentStage, setCurrentStage] = useState<Stage>(bookingData?.resume_stage || 'booker');
+  const [localStage, setLocalStage] = useState<Stage>(bookingData?.resume_stage || 'booker');
+  const currentStage: Stage = routeStep ?? localStage;
+  function setCurrentStage(stage: NonNullable<BookingDraft['resume_stage']>) {
+    if (onStepChange) onStepChange(stage);
+    else setLocalStage(stage);
+  }
 
   // Thông tin người đặt
   const [bookerName, setBookerName] = useState(draft.booker.full_name || '');
@@ -506,11 +408,31 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
 
     setSavingBooker(true);
     try {
-      const selected = draft.booking_rooms?.length ? draft.booking_rooms.map(r => ({ room_type_id: r.room_type_id, quantity: r.count, room_ids:r.room_ids, extra_beds: r.extra_beds ?? (r.has_extra_bed ? 1 : 0) })) : [{ room_type_id: draft.room_type_id, quantity: draft.num_rooms || 1 }];
+      const selected = draft.booking_rooms?.length ? draft.booking_rooms.map(r => ({
+        room_type_id: r.room_type_id, quantity: r.count, room_ids: r.room_ids,
+        feature_ids: !r.room_ids && r.features?.length ? r.features.map(f => f.id) : undefined,
+        extra_beds: r.extra_beds ?? (r.has_extra_bed ? 1 : 0),
+      })) : [{ room_type_id: draft.room_type_id, quantity: draft.num_rooms || 1 }];
       const saved = draft.server_booking_id
         ? await customerService.updateBooker(draft.server_booking_id, { full_name: bookerName, phone: bookerPhone.replace(/[\s.-]/g, ''), is_staying: isStaying }, bookingScope)
-        : await customerService.startDraft({ email: bookerEmail, full_name: bookerName, phone: bookerPhone.replace(/[\s.-]/g, ''), is_staying: isStaying, selected_rooms: selected, stay_type: draft.stay_type || 'fullday', adults: draft.num_adults, children: draft.num_children, child_ages: draft.children_ages, check_in_date: draft.check_in_date, check_out_date: draft.check_out_date }, bookingScope);
-      const next: BookingDraft = { ...draft, server_booking_id: saved.booking_id, booking_code: saved.booking_code, total_price: saved.total_price, room_subtotal: saved.total_price, hold_expires_at: Date.parse(saved.hold_expires_at), customer_scope: bookingScope, resume_stage: 'guests', booker: { full_name: bookerName, email: bookerEmail, phone: bookerPhone, is_staying: isStaying, email_verified: true, consent_data_protection: consentDataProtection }, guests: slots };
+        : await customerService.startDraft({
+          email: bookerEmail, full_name: bookerName, phone: bookerPhone.replace(/[\s.-]/g, ''), is_staying: isStaying,
+          selected_rooms: selected, stay_type: draft.stay_type || 'fullday',
+          adults: draft.num_adults, children: draft.num_children, child_ages: draft.children_ages,
+          children_0_6: draft.child_groups?.children0To6, children_7_12: draft.child_groups?.children7To12,
+          expected_total: draft.child_groups ? draft.total_price : undefined,
+          check_in_date: draft.check_in_date, check_out_date: draft.check_out_date,
+        }, bookingScope);
+      const breakdown = saved.pricing_breakdown;
+      const next: BookingDraft = {
+        ...draft, server_booking_id: saved.booking_id, booking_code: saved.booking_code, total_price: saved.total_price,
+        room_subtotal: breakdown?.room_subtotal ?? draft.room_subtotal,
+        child_surcharge_total: breakdown?.child_surcharge_total ?? draft.child_surcharge_total,
+        extra_bed_fee: breakdown?.extra_bed_total ?? draft.extra_bed_fee,
+        extra_fee_total: breakdown ? breakdown.extra_bed_total + breakdown.child_surcharge_total : draft.extra_fee_total,
+        hold_expires_at: Date.parse(saved.hold_expires_at), customer_scope: bookingScope, resume_stage: 'guests',
+        booker: { full_name: bookerName, email: bookerEmail, phone: bookerPhone, is_staying: isStaying, email_verified: true, consent_data_protection: consentDataProtection }, guests: slots,
+      };
       setDraft(next); onDraftChange?.(next);
       setCurrentStage('guests'); window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (error) { setBookerError(customerError(error)); }
@@ -529,52 +451,16 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
 
         // Nếu cập nhật ngày sinh, tự động tính lại tuổi theo ngày check-in
         if (field === 'date_of_birth') {
-          const ageAtCheckIn = calculateAgeAtCheckIn(val, draft.check_in_date);
+          const ageAtCheckIn = guestAgeOnDate(val, draft.check_in_date) ?? -1;
 
-          // Quy tắc mới cho trẻ em:
-          // - Dưới 10 tuổi: không cần CCCD, không tính là 1 khách
-          // - 10 đến 15 tuổi: cần CCCD, không tính là 1 khách
-          // - Trên 15 tuổi: cần CCCD, tính là 1 khách
-          if (s.guest_type === 'child') {
-            if (ageAtCheckIn < 10 && ageAtCheckIn >= 0) {
-              return {
-                ...s,
-                date_of_birth: val,
-                age: ageAtCheckIn,
-                error_message: undefined,
-              };
-            } else if (ageAtCheckIn >= 10 && ageAtCheckIn <= 15) {
-              return {
-                ...s,
-                date_of_birth: val,
-                age: ageAtCheckIn,
-                error_message: `Bé ${ageAtCheckIn} tuổi (10-15 tuổi): Bắt buộc tải ảnh mặt trước CCCD/Hộ chiếu; được miễn tính 1 khách vào sức chứa.`,
-              };
-            } else if (ageAtCheckIn > 15) {
-              return {
-                ...s,
-                date_of_birth: val,
-                age: ageAtCheckIn,
-                error_message: `Khách ${ageAtCheckIn} tuổi (trên 15 tuổi): Bắt buộc tải CCCD/Hộ chiếu và tính là 1 khách vào sức chứa phòng.`,
-              };
-            }
-          }
-
-          // Quy tắc: Slot "người lớn" mà ngày sinh < 10 tuổi -> cảnh báo
-          if (s.guest_type === 'adult' && ageAtCheckIn < 10 && ageAtCheckIn >= 0 && val) {
-            return {
-              ...s,
-              date_of_birth: val,
-              age: ageAtCheckIn,
-              error_message: `Ngày sinh cho thấy khách ${ageAtCheckIn} tuổi (dưới 10 tuổi). Trẻ em dưới 10 tuổi được miễn CCCD và miễn tính sức chứa.`,
-            };
-          }
-
+          const groupMismatch = draft.child_groups && val && ageAtCheckIn >= 0
+            && (s.guest_type === 'adult') !== (ageAtCheckIn >= BOOKING_ADULT_AGE);
           return {
             ...s,
             date_of_birth: val,
-            age: ageAtCheckIn >= 0 ? ageAtCheckIn : s.age,
-            error_message: undefined,
+            age: val && ageAtCheckIn >= 0 ? ageAtCheckIn : undefined,
+            slot_status: 'empty',
+            error_message: groupMismatch ? 'Ngày sinh không khớp nhóm tuổi đã chọn khi đặt phòng.' : undefined,
           };
         }
 
@@ -602,7 +488,15 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
       return;
     }
 
+    if (guestAgeOnDate(slot.date_of_birth, draft.check_in_date) === null) {
+      setGuestsError('Vui lòng nhập ngày sinh hợp lệ.');
+      return;
+    }
     const age = slot.age ?? (slot.guest_type === 'child' ? 8 : 25);
+    if (draft.child_groups && (slot.guest_type === 'adult') !== (age >= BOOKING_ADULT_AGE)) {
+      setGuestsError('Ngày sinh không khớp nhóm tuổi đã chọn khi đặt phòng.');
+      return;
+    }
     const requiresDoc = slot.guest_type === 'adult' || age >= 10;
     const docTrimmed = (slot.id_number || '').trim();
     if (requiresDoc && !docTrimmed) {
@@ -641,7 +535,17 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
       return false;
     }
 
-    // Kiểm tra bắt buộc 12 số với người lớn & trẻ >= 10t; trẻ < 10t được để trống; chống trùng lặp
+    if (draft.child_groups && slots.every(slot => !!slot.date_of_birth)) {
+      const ages = slots.map(slot => guestAgeOnDate(slot.date_of_birth, draft.check_in_date) ?? -1);
+      const groups = groupChildAges(ages);
+      if (ages.some((age, index) => age < 0 || (age >= BOOKING_ADULT_AGE) !== (slots[index].guest_type === 'adult'))
+        || groups.children0To6 !== draft.child_groups.children0To6 || groups.children7To12 !== draft.child_groups.children7To12) {
+        setGuestsError('Số trẻ 0–6 tuổi và 7–12 tuổi theo ngày sinh phải khớp với đơn đặt phòng.');
+        return false;
+      }
+    }
+
+    // Kiểm tra giấy tờ theo tuổi và chống trùng lặp.
     for (let idx = 0; idx < slots.length; idx++) {
       const s = slots[idx];
       const age = s.age ?? (s.guest_type === 'child' ? 8 : 25);
@@ -1085,8 +989,8 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                     <p className="text-xs text-[#736B63] mt-1 font-medium">
                       Đoàn của bạn:{' '}
                       <span className="text-[#1A1615] font-bold">
-                        {draft.num_adults} người lớn (≥ 15 tuổi)
-                        {draft.num_children > 0 ? `, ${draft.num_children} trẻ em (< 15 tuổi)` : ''}
+                        {draft.num_adults} khách từ {draft.child_groups ? 13 : 15} tuổi
+                        {draft.num_children > 0 ? `, ${draft.num_children} trẻ em` : ''}
                       </span>{' '}
                       ({slots.length} thành viên)
                     </p>
@@ -1214,13 +1118,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                             </span>
                             <span className="font-serif font-bold text-sm text-[#1A1615]">
                               Thành viên {index + 1}:{' '}
-                              {slot.guest_type === 'adult'
-                                ? 'Người lớn'
-                                : slot.age !== undefined && slot.age > 15
-                                ? `Trẻ em (${slot.age} tuổi) • Cần CCCD • Tính 1 khách`
-                                : slot.age !== undefined && slot.age >= 10
-                                ? `Trẻ em (${slot.age} tuổi) • Cần CCCD • Miễn sức chứa`
-                                : `Trẻ em (Dưới 10 tuổi${slot.age !== undefined ? ` - ${slot.age} tuổi` : ''}) • Miễn CCCD & sức chứa`}
+                              {slot.guest_type === 'adult' ? 'Người lớn' : slot.age === undefined ? 'Trẻ em' : `Trẻ em (${slot.age} tuổi)`}
                               {slot.is_booker && (
                                 <span className="ml-2 text-[10px] bg-[#F7EDE8] text-[#9E472A] font-semibold px-2 py-0.5 rounded">
                                   Người đại diện
@@ -1269,24 +1167,24 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                               </span>
                             </div>
                             <span className="text-xs font-semibold text-[#2A694E] bg-[#EDF5F1] px-2.5 py-1 rounded-md shrink-0 whitespace-nowrap">
-                              ✓ Miễn CCCD &amp; Sức chứa
+                              Có thể để trống số giấy tờ
                             </span>
                           </div>
                         )}
 
-                        {/* Hướng dẫn riêng cho trẻ em từ 10 đến 15 tuổi */}
-                        {slot.guest_type === 'child' && slot.age !== undefined && slot.age >= 10 && slot.age <= 15 && (
+                        {/* Hướng dẫn giấy tờ cho trẻ em từ 10 tuổi */}
+                        {slot.guest_type === 'child' && slot.age !== undefined && slot.age >= 10 && slot.age < BOOKING_ADULT_AGE && (
                           <div className="mb-4 p-3 bg-[#EEF4FF] rounded-xl border border-[#D2E1FC] flex items-center justify-between gap-3 text-xs text-[#2452A6]">
                             <div>
                               <strong className="block mb-0.5">
-                                Trẻ em từ 10 đến 15 tuổi (theo ngày nhận phòng)
+                                Trẻ em từ 10 đến 12 tuổi (theo ngày nhận phòng)
                               </strong>
                               <span>
-                                Bắt buộc nhập số CCCD/Hộ chiếu của bé; được <strong>miễn tính 1 khách</strong> vào sức chứa phòng.
+                                Vui lòng nhập số giấy tờ hoặc chọn khai báo tại lễ tân.
                               </span>
                             </div>
                             <span className="text-[11px] font-semibold bg-white text-[#2452A6] border border-[#B6D0F8] px-2.5 py-1 rounded-md shrink-0 whitespace-nowrap">
-                              Cần CCCD • Miễn sức chứa
+                              Cần giấy tờ
                             </span>
                           </div>
                         )}
@@ -1317,12 +1215,9 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                             <label className="font-bold text-[#1A1615] block mb-1">
                               Ngày sinh <span className="text-red-500">*</span>
                             </label>
-                            <input
-                              type="date"
+                            <DateInput
                               value={slot.date_of_birth}
-                              onChange={(e) =>
-                                handleUpdateSlotField(slot.id, 'date_of_birth', e.target.value)
-                              }
+                              onValueChange={dateValue => handleUpdateSlotField(slot.id, 'date_of_birth', dateValue)}
                               className="w-full bg-[#F8F6F0] border border-[#D0C8BC] rounded-lg px-3 py-2 font-medium text-[#1A1615]"
                             />
                             {slot.guest_type === 'child' && (
@@ -1629,7 +1524,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                 {/* HỘP HIỂN THỊ MÃ PIN SMART LOCK MỞ CỬA TTLOCK */}
                 <div className="bg-[#241812] text-white p-6 sm:p-8 rounded-2xl shadow-inner space-y-3 max-w-lg mx-auto">
                   <span className="text-xs font-bold text-[#F4BE9B] uppercase tracking-widest block">
-                    MÃ PIN SMART LOCK MỞ CỬA CỦA BẠN (CÓ HIỆU LỰC TỪ 14:00)
+                    MÃ PIN SMART LOCK MỞ CỬA CỦA BẠN (CÓ HIỆU LỰC TỪ {STAY_TYPE_FACTORS[draft.stay_type || 'fullday'].checkIn})
                   </span>
                   <div className="flex items-center justify-center gap-2 sm:gap-3 text-3xl sm:text-4xl font-mono font-bold text-[#F4BE9B] tracking-widest my-3">
                     {bookingPin.split('').map((digit: string, i: number) => (
@@ -1643,7 +1538,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
 
                 <div className="bg-[#FAF8F5] p-4 rounded-xl border border-[#E8DFD1] text-xs text-[#5C534B] text-left space-y-1.5 max-w-lg mx-auto">
                   <p>📩 Mã PIN và hướng dẫn nhận phòng đã được gửi tự động qua email <strong>{bookerEmail || 'của bạn'}</strong>.</p>
-                  <p>🕒 Nhận phòng: <strong>14:00 ngày {draft.check_in_date.split('-').reverse().join('/')}</strong> | Trả phòng: <strong>12:00 ngày {draft.check_out_date.split('-').reverse().join('/')}</strong></p>
+                  <p>🕒 Nhận phòng <strong>{STAY_TYPE_FACTORS[draft.stay_type || 'fullday'].checkIn} ngày {formatDate(draft.check_in_date)}</strong> | Trả phòng <strong>{STAY_TYPE_FACTORS[draft.stay_type || 'fullday'].checkOut} ngày {formatDate(draft.check_out_date)}</strong></p>
                   <p>📞 Hotline quản gia 24/7 giải đáp trực tiếp: <strong>0908.888.888</strong></p>
                 </div>
 
@@ -1692,7 +1587,8 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                       <div>
                         <h4 className="text-xs font-bold text-[#1A1615] font-serif leading-tight">
                           {br.room_type_name}
-                        </h4>
+                         </h4>
+                         {!!br.features?.length && <p className="my-1 text-xs text-[#795341]">{br.features.map(f => f.name).join(' · ')}</p>}
                         <span className="text-[11px] text-[#736B63] block">
                           {br.count} phòng • Sức chứa {br.max_occupancy} khách{br.has_extra_bed ? ' · Có nệm phụ' : ''}
                         </span>
@@ -1721,25 +1617,25 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
               <div className="grid grid-cols-2 gap-2 bg-[#F8F6F0] p-3 rounded-xl text-xs">
                 <div>
                   <span className="text-[10px] text-[#736B63] block">Nhận phòng</span>
-                  <strong className="text-[#1A1615] block">{draft.check_in_date}</strong>
-                  <span className="text-[10px] text-[#9E472A]">Từ 14:00</span>
+                  <strong className="text-[#1A1615] block">{formatDate(draft.check_in_date)}</strong>
+                  <span className="text-[10px] text-[#9E472A]">Từ {STAY_TYPE_FACTORS[draft.stay_type || 'fullday'].checkIn}</span>
                 </div>
                 <div>
                   <span className="text-[10px] text-[#736B63] block">Trả phòng</span>
-                  <strong className="text-[#1A1615] block">{draft.check_out_date}</strong>
-                  <span className="text-[10px] text-[#736B63]">Trước 12:00</span>
+                  <strong className="text-[#1A1615] block">{formatDate(draft.check_out_date)}</strong>
+                  <span className="text-[10px] text-[#736B63]">{STAY_TYPE_FACTORS[draft.stay_type || 'fullday'].checkOut}</span>
                 </div>
               </div>
 
               {/* Chi tiết từng đêm theo form chuẩn */}
               {(() => {
                 const nightsCount = Math.max(1, draft.nights || 1);
-                const nightlyRoomPrice = Math.round((draft.room_subtotal || draft.total_price) / nightsCount);
+                const nightlyRoomPrice = Math.round((draft.room_subtotal ?? draft.total_price) / nightsCount);
                 const dayNames = ['Chủ Nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
                 const nightsList = Array.from({ length: nightsCount }, (_, idx) => {
                   const d = new Date(new Date(draft.check_in_date).getTime() + idx * 86400000);
-                  const dayName = isNaN(d.getTime()) ? `Đêm ${idx + 1}` : dayNames[d.getDay()];
-                  const dateFormatted = isNaN(d.getTime()) ? '' : `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
+                  const dayName = isNaN(d.getTime()) ? `Đêm ${idx + 1}` : dayNames[d.getUTCDay()];
+                  const dateFormatted = isNaN(d.getTime()) ? '' : formatDate(d.toISOString().slice(0, 10));
                   return {
                     label: `Đêm ${idx + 1} · ${dayName} ${dateFormatted}`.trim(),
                     price: nightlyRoomPrice
@@ -1767,6 +1663,13 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                       <span>Tiền phòng ({nightsCount} đêm)</span>
                       <span>{roomTotalAllNights.toLocaleString('vi-VN')}đ</span>
                     </div>
+
+                    {!!draft.child_surcharge_total && <div className="flex justify-between">
+                      <span>Phụ thu trẻ em</span><span>{draft.child_surcharge_total.toLocaleString('vi-VN')}đ</span>
+                    </div>}
+                    {!!draft.extra_bed_fee && <div className="flex justify-between">
+                      <span>Nệm phụ</span><span>{draft.extra_bed_fee.toLocaleString('vi-VN')}đ</span>
+                    </div>}
 
                     {/* Voucher nếu có */}
                     {draft.discount_amount > 0 && (

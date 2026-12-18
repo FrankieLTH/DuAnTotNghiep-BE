@@ -1,3 +1,8 @@
+import { FloorTemplateService } from './floor-template.service';
+import { PropertyService } from './property.service';
+import { FrontDeskService } from './front-desk.service';
+import { ClosureService } from './closure.service';
+import { CustomerMailService } from '../customer/customer-mail.service';
 import { CustomerManagementService } from '../customer/customer-management.service';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
@@ -14,7 +19,6 @@ import {
   RoomType,
   RoomImage,
   Service,
-  RoomGroup,
   RoomFeature,
   RoomBlock,
 } from '../../entities/room.entity';
@@ -49,13 +53,13 @@ import { LocksModule } from '../locks/locks.module';
       Staff,
       Lock,
       LockPin,
-      RoomGroup,
       RoomFeature,
       RoomBlock,
     ]),
     LocksModule,
   ],
   providers: [
+    FloorTemplateService, PropertyService, ClosureService, CustomerMailService, FrontDeskService,
     CustomerManagementService,
     AdminService,
     AdminRoomCandidatesService,

@@ -1,0 +1,19 @@
+.branch-gallery { touch-action: pan-y pinch-zoom; user-select: none; }
+.branch-tile { inset: 7% 0 auto; height: 86%; transform: scale(.97); transition: height .3s ease, top .3s ease, transform .3s ease; }
+.branch-gallery:not(:has(.branch-slide:hover)) .branch-tile[data-center=true],
+.branch-slide:hover .branch-tile { top: 0; height: 100%; transform: scale(1); }
+.catalog-control {
+  display: inline-grid;
+  place-items: center;
+  min-width: 44px;
+  height: 44px;
+  border: 1px solid #cbbdab;
+  border-radius: 50%;
+  cursor: pointer;
+  transition: background-color .2s, color .2s;
+}
+.catalog-control[aria-current=page], .catalog-control:enabled:hover { color: white; background: #29372f; }
+.catalog-control:disabled { opacity: .45; cursor: default; }
+@media (prefers-reduced-motion: reduce) {
+  .branch-tile, .catalog-control { transition: none; }
+}

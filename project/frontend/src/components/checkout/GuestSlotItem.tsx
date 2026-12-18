@@ -1,3 +1,5 @@
+import { DateInput } from '../ui/DateInput';
+import { formatDate } from '../../utils/dateDisplay';
 import React, { useState } from 'react';
 import { validateDocumentImage } from '../../utils/imageValidation';
 
@@ -94,7 +96,7 @@ export const GuestSlotItem: React.FC<GuestSlotProps> = ({
   const handleChildDobChange = (dob: string) => {
     const age = calculateAge(dob);
     if (age >= 10) {
-      alert(`Trẻ sinh ngày ${dob} (${age} tuổi tính đến ngày check-in) thuộc diện từ 10 tuổi trở lên. Hệ thống tự động chuyển thành slot người lớn và yêu cầu tải ảnh CCCD/Hộ chiếu.`);
+      alert(`Trẻ sinh ngày ${formatDate(dob)} (${age} tuổi tính đến ngày check-in) thuộc diện từ 10 tuổi trở lên. Hệ thống tự động chuyển thành slot người lớn và yêu cầu tải ảnh CCCD/Hộ chiếu.`);
       onUpdateSlot(slot.id, {
         date_of_birth: dob,
         guest_type: 'adult',
@@ -152,10 +154,9 @@ export const GuestSlotItem: React.FC<GuestSlotProps> = ({
             </div>
             <div>
               <label className="text-[11px] font-bold text-[#73665C] block mb-1">Ngày sinh của bé</label>
-              <input
-                type="date"
+              <DateInput
                 value={slot.date_of_birth}
-                onChange={(e) => handleChildDobChange(e.target.value)}
+                onValueChange={dateValue => handleChildDobChange(dateValue)}
                 className="w-full bg-[#FAF6F0] border border-[#E8E2D8] rounded-xl px-3 py-2 text-xs text-[#241C18] outline-none focus:border-[#C4572E]"
               />
             </div>
@@ -225,10 +226,9 @@ export const GuestSlotItem: React.FC<GuestSlotProps> = ({
               </div>
               <div>
                 <label className="text-[11px] font-bold text-[#73665C] block mb-1">Ngày sinh</label>
-                <input
-                  type="date"
+                <DateInput
                   value={slot.date_of_birth}
-                  onChange={(e) => onUpdateSlot(slot.id, { date_of_birth: e.target.value })}
+                  onValueChange={dateValue => onUpdateSlot(slot.id, { date_of_birth: dateValue })}
                   className="w-full bg-[#FAF6F0] border border-[#E8E2D8] rounded-xl px-3 py-2 text-xs text-[#241C18]"
                 />
               </div>

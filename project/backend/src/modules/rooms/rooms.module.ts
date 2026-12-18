@@ -6,11 +6,11 @@ import { RoomsController } from './rooms.controller';
 import { AvailabilityService } from './availability.service';
 import { RecommendationService } from './recommendation.service';
 import { BasketService } from './basket.service';
-import { Apartment, RoomType, Room, Amenity, RoomImage, Service, StayTypeConfig, RoomGroup, RoomFeature, RoomBlock } from '../../entities/room.entity';
+import { Apartment, RoomType, Room, Amenity, RoomImage, Service, StayTypeConfig, RoomFeature, RoomBlock } from '../../entities/room.entity';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([Apartment, RoomType, Room, Amenity, RoomImage, Service, StayTypeConfig, RoomGroup, RoomFeature, RoomBlock]),
+    TypeOrmModule.forFeature([Apartment, RoomType, Room, Amenity, RoomImage, Service, StayTypeConfig, RoomFeature, RoomBlock]),
   ],
   providers: [RoomInventoryService,RoomsService, AvailabilityService, RecommendationService, BasketService],
   controllers: [RoomsController],

@@ -1,3 +1,4 @@
+import { formatDate } from '../utils/dateDisplay';
 import api from './api';
 import {
   matchesDateFilter,
@@ -254,13 +255,6 @@ export interface RoomTypeItem {
   amenities?: Array<{ id: number; name: string }>;
 }
 
-export interface RoomGroupItem {
-  id: number;
-  name: string;
-  is_active: boolean;
-  created_at?: string;
-}
-
 export interface RoomFeatureItem {
   id: number;
   name: string;
@@ -283,8 +277,6 @@ export interface RoomItem {
   room_id: number;
   room_number: string;
   floor: number;
-  room_group_id?: number | null;
-  room_group_name?: string | null;
   note?: string | null;
   housekeeping: 'clean' | 'dirty';
   deleted_at?: string | null;
@@ -456,15 +448,6 @@ const defaultAdminRoomTypes: RoomTypeItem[] = [
   },
 ];
 
-export const defaultRoomGroups: RoomGroupItem[] = [
-  { id: 1, name: 'Phòng góc', is_active: true },
-  { id: 2, name: 'Hành lang', is_active: true },
-  { id: 3, name: 'Giữa dãy', is_active: true },
-  { id: 4, name: 'Cuối dãy', is_active: true },
-  { id: 5, name: 'Gần cầu thang', is_active: true },
-  { id: 6, name: 'Gần thang máy', is_active: true },
-];
-
 export const defaultRoomFeatures: RoomFeatureItem[] = [
   { id: 1, name: 'View biển trực diện', category: 'view', is_active: true },
   { id: 2, name: 'View biển một phần', category: 'view', is_active: true },
@@ -503,8 +486,6 @@ const defaultAdminRooms: RoomItem[] = [
     room_id: 1,
     room_number: 'P101',
     floor: 1,
-    room_group_id: 1,
-    room_group_name: 'Phòng góc',
     note: 'Gần sảnh chính',
     housekeeping: 'clean',
     deleted_at: null,
@@ -527,8 +508,6 @@ const defaultAdminRooms: RoomItem[] = [
     room_id: 2,
     room_number: 'P102',
     floor: 1,
-    room_group_id: 3,
-    room_group_name: 'Giữa dãy',
     note: 'Đang bảo trì điều hòa',
     housekeeping: 'clean',
     deleted_at: null,
@@ -550,8 +529,6 @@ const defaultAdminRooms: RoomItem[] = [
     room_id: 3,
     room_number: 'P201',
     floor: 2,
-    room_group_id: 1,
-    room_group_name: 'Phòng góc',
     note: null,
     housekeeping: 'clean',
     deleted_at: null,
@@ -612,8 +589,6 @@ export const saveSimRoomTypes = (d: RoomTypeItem[]) => setSimData('room_types', 
 export const getSimRooms = (): RoomItem[] => getSimData('rooms', defaultAdminRooms);
 export const saveSimRooms = (d: RoomItem[]) => setSimData('rooms', d);
 
-export const getSimRoomGroups = (): RoomGroupItem[] => getSimData('room_groups', defaultRoomGroups);
-export const saveSimRoomGroups = (d: RoomGroupItem[]) => setSimData('room_groups', d);
 
 export const getSimRoomFeatures = (): RoomFeatureItem[] => getSimData('room_features', defaultRoomFeatures);
 export const saveSimRoomFeatures = (d: RoomFeatureItem[]) => setSimData('room_features', d);
@@ -967,8 +942,8 @@ export const adminApi = {
         const bEnd = new Date(b.booked_end_time.slice(0, 10)).getTime();
         // Overlap: start < bEnd && end > bStart
         if (start < bEnd && end > bStart) {
-          const sStr = new Date(b.booked_start_time).toLocaleDateString('vi-VN');
-          const eStr = new Date(b.booked_end_time).toLocaleDateString('vi-VN');
+          const sStr = formatDate(b.booked_start_time);
+          const eStr = formatDate(b.booked_end_time);
           const clientName = b.customer_name || b.guest_name || 'khách khác';
           return {
             hasConflict: true,
@@ -1163,7 +1138,6 @@ export const adminApi = {
       }
     } catch {}
     let list = getSimRooms().filter(r => !r.deleted_at);
-    const groups = getSimRoomGroups();
     const blocks = getSimRoomBlocks();
     const bookings = getSimBookings();
     const now = new Date();
@@ -1171,11 +1145,9 @@ export const adminApi = {
     list = list.map(r => {
       const activeBlocks = blocks.filter(b => b.room_id === r.room_id && new Date(b.from_at) <= now && (!b.to_at || new Date(b.to_at) >= now));
       const hasCheckedIn = bookings.some(bk => bk.booking_status === 'checked_in' && bk.rooms && bk.rooms.some(rm => rm.room_id === r.room_id));
-      const grp = groups.find(g => g.id === r.room_group_id);
 
       return {
         ...r,
-        room_group_name: grp ? grp.name : (r.room_group_name || null),
         display_status: computeRoomDisplayStatus({ housekeeping: r.housekeeping }, activeBlocks, hasCheckedIn),
       };
     });
@@ -1216,7 +1188,6 @@ export const adminApi = {
         room_id: newId,
         room_number: data.room_number,
         floor: Number((data as any).floor) || 1,
-        room_group_id: (data as any).room_group_id || null,
         note: (data as any).note || null,
         housekeeping: (data as any).housekeeping || 'clean',
         deleted_at: null,
@@ -1269,7 +1240,6 @@ export const adminApi = {
             room_id: currentMaxId,
             room_number: num,
             floor: Number((item as any).floor) || 1,
-            room_group_id: (item as any).room_group_id || null,
             note: (item as any).note || null,
             housekeeping: (item as any).housekeeping || 'clean',
             deleted_at: null,
@@ -1475,63 +1445,6 @@ export const adminApi = {
     }
   },
 
-  // Room Groups
-  getRoomGroups: async (role: StaffRole, onlyActive = false) => {
-    try {
-      const res = await api.get(`/admin/room-groups?onlyActive=${onlyActive ? '1' : '0'}`, getHeaders(role));
-      return res.data as RoomGroupItem[];
-    } catch {
-      let list = getSimRoomGroups();
-      if (onlyActive) list = list.filter(g => g.is_active);
-      return list;
-    }
-  },
-
-  createRoomGroup: async (data: { name: string }, role: StaffRole) => {
-    try {
-      const res = await api.post('/admin/room-groups', data, getHeaders(role));
-      return res.data;
-    } catch {
-      const list = getSimRoomGroups();
-      const newId = list.length > 0 ? Math.max(...list.map(g => g.id)) + 1 : 1;
-      const item: RoomGroupItem = { id: newId, name: data.name.trim(), is_active: true };
-      list.push(item);
-      saveSimRoomGroups(list);
-      return { success: true, id: newId, message: 'Tạo nhóm phòng thành công!' };
-    }
-  },
-
-  updateRoomGroup: async (id: number, name: string, role: StaffRole) => {
-    try {
-      const res = await api.put(`/admin/room-groups/${id}`, { name }, getHeaders(role));
-      return res.data;
-    } catch {
-      const list = getSimRoomGroups();
-      const idx = list.findIndex(g => g.id === id);
-      if (idx !== -1) {
-        list[idx].name = name.trim();
-        saveSimRoomGroups(list);
-      }
-      return { success: true, message: 'Cập nhật nhóm phòng thành công!' };
-    }
-  },
-
-  toggleRoomGroup: async (id: number, role: StaffRole) => {
-    try {
-      const res = await api.post(`/admin/room-groups/${id}/toggle`, {}, getHeaders(role));
-      return res.data;
-    } catch {
-      const list = getSimRoomGroups();
-      const idx = list.findIndex(g => g.id === id);
-      if (idx !== -1) {
-        list[idx].is_active = !list[idx].is_active;
-        saveSimRoomGroups(list);
-        return { success: true, is_active: list[idx].is_active, message: 'Đổi trạng thái nhóm thành công!' };
-      }
-      return { success: false, message: 'Không tìm thấy nhóm phòng' };
-    }
-  },
-
   // Room Features
   getRoomFeatures: async (role: StaffRole, onlyActive = false) => {
     try {
@@ -1683,25 +1596,6 @@ export const adminApi = {
     }
   },
 
-  bulkAssignGroup: async (data: { room_ids: number[]; room_group_id: number | null }, role: StaffRole) => {
-    try {
-      const res = await api.post('/admin/rooms/groups/bulk', data, getHeaders(role));
-      return res.data;
-    } catch {
-      const rooms = getSimRooms();
-      const groups = getSimRoomGroups();
-      const grp = groups.find(g => g.id === data.room_group_id);
-      rooms.forEach(r => {
-        if (data.room_ids.includes(r.room_id)) {
-          r.room_group_id = data.room_group_id;
-          r.room_group_name = grp ? grp.name : null;
-        }
-      });
-      saveSimRooms(rooms);
-      return { success: true, count: data.room_ids.length, message: 'Gán nhóm phòng hàng loạt thành công!' };
-    }
-  },
-
   // New Batch Create Rooms
   newBatchCreateRooms: async (
     data: {
@@ -1710,7 +1604,6 @@ export const adminApi = {
       common_feature_ids?: number[];
       groups: Array<{
         label: string;
-        roomGroupId?: number | null;
         roomTypeId: number;
         featureIds?: number[];
         note?: string;
@@ -1727,7 +1620,6 @@ export const adminApi = {
     } catch {
       const batchGroups = data.groups.map(g => ({
         label: g.label || 'Nhóm',
-        roomGroupId: g.roomGroupId || null,
         roomTypeId: g.roomTypeId,
         featureIds: g.featureIds || [],
         note: g.note || '',
@@ -1787,7 +1679,6 @@ export const adminApi = {
           room_id: currentMaxId,
           room_number: item.roomNumber,
           floor: item.floor ?? 0,
-          room_group_id: item.roomGroupId ? Number(item.roomGroupId) : null,
           note: item.note || null,
           housekeeping: 'clean',
           deleted_at: null,
@@ -2827,8 +2718,6 @@ const mockAdminRooms: RoomItem[] = [
     room_id: 1,
     room_number: 'P101',
     floor: 1,
-    room_group_id: 1,
-    room_group_name: 'Phòng góc',
     note: null,
     housekeeping: 'clean',
     deleted_at: null,
@@ -2850,8 +2739,6 @@ const mockAdminRooms: RoomItem[] = [
     room_id: 2,
     room_number: 'P102',
     floor: 1,
-    room_group_id: null,
-    room_group_name: null,
     note: null,
     housekeeping: 'clean',
     deleted_at: null,
@@ -2872,8 +2759,6 @@ const mockAdminRooms: RoomItem[] = [
     room_id: 3,
     room_number: 'P201',
     floor: 2,
-    room_group_id: null,
-    room_group_name: null,
     note: null,
     housekeeping: 'clean',
     deleted_at: null,

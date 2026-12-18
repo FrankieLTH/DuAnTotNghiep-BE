@@ -1,3 +1,4 @@
+import { DateInput } from '../../ui/DateInput';
 import React, { useEffect, useState } from 'react';
 import { parseVoucherNumber } from './voucher-number';
 import {
@@ -363,24 +364,18 @@ export const VouchersScreen: React.FC<VouchersScreenProps> = ({
               disabled={currentUser.role === 'manager'} onChange={event => setSelectedVoucher({ ...selectedVoucher, usageLimit: event.target.value })} />
 
             <div className="grid grid-cols-2 gap-3">
-              <Input
-                label="Hiệu lực từ ngày"
-                type="date"
+              <div><label htmlFor="voucher-start" className="block text-xs font-medium text-[#44403C] mb-1.5">Ngày bắt đầu</label><DateInput
+                id="voucher-start" className="w-full h-9 px-3 text-sm bg-white text-[#1C1917] border border-[#DDD7CE] rounded-[6px]"
                 disabled={currentUser.role === 'manager'}
                 value={selectedVoucher.validFrom}
-                onChange={(e) =>
-                  setSelectedVoucher({ ...selectedVoucher, validFrom: e.target.value })
-                }
-              />
-              <Input
-                label="Hiệu lực đến ngày"
-                type="date"
+                onValueChange={dateValue => setSelectedVoucher({ ...selectedVoucher, validFrom: dateValue })}
+              /></div>
+              <div><label htmlFor="voucher-end" className="block text-xs font-medium text-[#44403C] mb-1.5">Ngày kết thúc</label><DateInput
+                id="voucher-end" className="w-full h-9 px-3 text-sm bg-white text-[#1C1917] border border-[#DDD7CE] rounded-[6px]"
                 disabled={currentUser.role === 'manager'}
                 value={selectedVoucher.validTo}
-                onChange={(e) =>
-                  setSelectedVoucher({ ...selectedVoucher, validTo: e.target.value })
-                }
-              />
+                onValueChange={dateValue => setSelectedVoucher({ ...selectedVoucher, validTo: dateValue })}
+              /></div>
             </div>
           </div>
         )}

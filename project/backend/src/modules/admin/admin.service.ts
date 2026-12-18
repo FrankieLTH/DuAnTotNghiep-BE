@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { EntityManager, Repository } from 'typeorm';
 import dayjs, { Dayjs } from 'dayjs';
 import { Booking, Payment, Refund, Lock, LockPin } from '../../entities/booking.entity';
 import { Room, Apartment } from '../../entities/room.entity';
@@ -88,8 +88,8 @@ export class AdminService {
     if (startAt) txParams.push(startAt.toDate());
     if (apartmentId) txParams.push(apartmentId);
 
-    const transactions: Array<{ amount: unknown; type: string; created_at: Date | string; apartment_id: number }> = await manager.query(
-      `SELECT t.amount, t.type, t.created_at, b.apartment_id
+    const transactions: Array<{ payment_method:string; amount: unknown; type: string; created_at: Date | string; apartment_id: number }> = await manager.query(
+      `SELECT t.amount,t.payment_method, t.type, t.created_at, b.apartment_id
          FROM transaction t
          JOIN bookings b ON b.id = t.booking_id
         WHERE t.created_at <= ?${startAt ? ' AND t.created_at >= ?' : ''}${branchFilter}
@@ -177,13 +177,13 @@ export class AdminService {
          LEFT JOIN apartments a ON a.id = b.apartment_id
          LEFT JOIN customer c ON c.customer_id = b.customer_id
         WHERE DATE(b.booked_end_time) = ?
-          AND b.booking_status IN ('confirmed', 'checked_in')${checkoutBranchFilter}
+          AND b.booking_status='checked_in'${checkoutBranchFilter}
         ORDER BY b.booked_end_time ASC
         LIMIT 20`,
       checkoutParams,
     );
 
-    const apartments = await this.apartmentRepository.find({ order: { id: 'ASC' } });
+    const apartments = await this.apartmentRepository.find({where:apartmentId ? {id:apartmentId} : {}, order: { id: 'ASC' } });
     const branches = apartments.map((item) => ({ id: item.id, name: item.name }));
 
     const txRows = transactions || [];
@@ -294,6 +294,12 @@ export class AdminService {
 
     return {
       period,
+      report: {
+        ...await stayReport(manager,startAt,now,apartmentId),
+        received: selectedTransactions.filter(t=>t.type==='payment').reduce((n,t)=>n+Number(t.amount),0),
+        returned: selectedTransactions.filter(t=>t.type==='refund').reduce((n,t)=>n+Number(t.amount),0),
+        external: selectedTransactions.filter(t=>!String(t.payment_method).includes('wallet')).reduce((n,t)=>n+(t.type==='payment'?1:-1)*Number(t.amount),0),
+      },
       apartment_id: apartmentId || null,
       revenue,
       booking_count: selectedBookings.length,
@@ -348,4 +354,87 @@ export class AdminService {
       status: lp.status,
     }));
   }
+}
+
+// Business days are local dates. Use half-open intervals so adjacent stays do not share a night.
+async function stayReport(db:EntityManager, start:Dayjs|null, now:Dayjs, branch?:number|null) {
+  const from=start?.format('YYYY-MM-DD') ?? '1000-01-01';
+  const [operations]=await db.query(`SELECT
+    SUM(r.status='occupied') occupied,
+    SUM(r.housekeeping='dirty') dirty,
+    SUM(r.status='maintenance' OR EXISTS(SELECT 1 FROM room_blocks rb WHERE rb.room_id=r.room_id AND rb.from_at<=NOW() AND (rb.to_at IS NULL OR rb.to_at>NOW()))) maintenance
+    FROM rooms r WHERE r.deleted_at IS NULL AND r.is_hidden=0 AND (? IS NULL OR r.apartment_id=?)`,[branch??null,branch??null]);
+  const inventory=await db.query(`SELECT r.room_id,r.created_at,r.deleted_at,rb.from_at,rb.to_at,
+      a.closure_start,a.closure_end
+    FROM rooms r JOIN apartments a ON a.id=r.apartment_id
+    LEFT JOIN room_blocks rb ON rb.room_id=r.room_id AND (rb.to_at IS NULL OR rb.to_at>?) AND rb.from_at<NOW()
+    WHERE r.is_hidden=0 AND r.room_type_id IS NOT NULL AND (r.deleted_at IS NULL OR r.deleted_at>?)
+      AND (? IS NULL OR r.apartment_id=?) ORDER BY r.room_id,rb.from_at`,[from,from,branch??null,branch??null]);
+  const capacity=new Map<number,{first:number;last:number;blocks:number[][]}>();
+  const day=(date:any)=>dayjs(date).startOf('day').diff(now.startOf('day'),'day');
+  const low=start?day(start):-Infinity;
+  for(const r of inventory){
+    if(!capacity.has(r.room_id)) capacity.set(r.room_id,{first:Math.max(low,day(r.created_at)),last:r.deleted_at?Math.min(0,day(r.deleted_at)):0,blocks:[]});
+    const c=capacity.get(r.room_id);
+    if(r.from_at) c.blocks.push([day(r.from_at),r.to_at?day(r.to_at):0]);
+    if(r.closure_start) c.blocks.push([day(r.closure_start),r.closure_end?day(r.closure_end)+1:0]);
+  }
+  let available=0;
+  for(const c of capacity.values()){
+    let cursor=c.first;
+    for(const [a,z] of c.blocks.sort((x,y)=>x[0]-y[0])){
+      available+=Math.max(0,Math.min(a,c.last)-cursor);
+      cursor=Math.max(cursor,z);
+    }
+    available+=Math.max(0,c.last-cursor);
+  }
+  const rows=await db.query(`SELECT b.id,b.booking_status status,b.booking_type kind,b.total_price price,b.created_at,b.apartment_id,
+      COALESCE(b.check_in_actual,b.booked_start_time) arrival,COALESCE(b.check_out_actual,IF(b.booking_status='checked_out',b.booked_end_time,NOW())) departure,
+      b.booked_end_time, b.booked_start_time,
+      COALESCE(JSON_EXTRACT(b.checkout_data,'$.checkout_settlement.compensation_amount'),0) extra,
+      GREATEST(1,(SELECT COUNT(*) FROM booking_rooms br WHERE br.bookings_id=b.id)) units,
+      COALESCE((SELECT SUM(IF(t.type='payment',t.amount,-t.amount)) FROM \`transaction\` t WHERE t.booking_id=b.id),
+        (SELECT SUM(p.amount) FROM payments p WHERE p.booking_id=b.id AND p.payment_status='paid'),0) paid
+    FROM bookings b WHERE (? IS NULL OR b.apartment_id=?) AND (b.created_at>=? OR b.booking_status IN ('confirmed','checked_in','pending_payment') OR
+      (b.booking_status='checked_out' AND COALESCE(b.check_out_actual,b.booked_end_time)>=?))`,[branch??null,branch??null,from,from]);
+  let nights=0, lodging=0, hours=0, shortStay=0, advances=0, debt=0, booked=0, extras=0, cancellations=0, orders=0, overdue=0, arrivals=0, departures=0,stays=0;
+  const grades=new Map<string,number>();
+  for(const r of rows){
+    if(day(r.created_at)>=low){
+      orders++; booked+=Number(r.price);
+      if(r.status==='cancelled') cancellations++;
+    }
+    if(['confirmed','pending_payment'].includes(r.status)) advances+=Math.max(0,Number(r.paid));
+    if(r.status==='confirmed' && day(r.booked_start_time)===0) arrivals++;
+    if(r.status==='checked_in'){
+      if(dayjs(r.booked_end_time).isBefore(now)) overdue++;
+      if(day(r.booked_end_time)===0) departures++;
+    }
+    if(!['checked_in','checked_out'].includes(r.status)) continue;
+    const first=day(r.arrival), last=day(r.departure);
+    const finished=r.status==='checked_out' && last>=low;
+    if(finished){
+      debt+=Math.max(0,r.price-r.paid);
+      extras+=Number(r.extra);
+    }
+    const value=Math.max(0,r.price-r.extra);
+    if(r.kind==='hourly'||r.kind==='daily'||last===first && finished){
+      if(finished) {
+        hours+=r.units*Math.max(0,dayjs(r.departure).diff(dayjs(r.arrival),'minute'))/60;
+        shortStay+=value;
+      }
+      continue;
+    }
+    const used=Math.max(0,Math.min(last,0)-Math.max(low,first));
+    if(!used) continue;
+    stays++;
+    nights+=used*r.units;
+    lodging+=value*used/Math.max(1,finished?last-first:Math.max(last,day(r.booked_end_time))-first);
+  }
+  const byGrade=await db.query(`SELECT COALESCE(t.name,'Chưa gán') grade,SUM(br.unit_price) gross
+    FROM bookings b JOIN booking_rooms br ON br.bookings_id=b.id LEFT JOIN room_types t ON t.id=br.room_types_id
+    WHERE b.booking_status='checked_out' AND b.check_out_actual>=? AND (? IS NULL OR b.apartment_id=?) GROUP BY t.name`,[from,branch??null,branch??null]);
+  for(const g of byGrade) grades.set(g.grade,Number(g.gross));
+  return {operations,overdue,arrivals,departures,nights,available,lodging:Math.round(lodging),hours:+hours.toFixed(1),shortStay,
+    advances,debt,booked,extras,cancellations,orders,stays,grades:[...grades]};
 }

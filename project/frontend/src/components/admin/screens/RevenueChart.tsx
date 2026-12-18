@@ -1,6 +1,7 @@
 import { useId, useState } from 'react';
 import { IconCheck } from '../AdminIcons';
 import { formatMoney } from '../AdminUI';
+import { formatDateValue } from '../../../utils/dateDisplay';
 
 export const REVENUE_BRANCH_COLORS = ['#B4532A', '#BD770A', '#0F766E', '#2563EB'];
 const axisMoney = new Intl.NumberFormat('vi-VN', { notation: 'compact', maximumFractionDigits: 2 });
@@ -48,12 +49,12 @@ export function RevenueChart({ points, branches, selectedBranchId, loading, erro
   const emptyMessage = loading ? 'Đang tải dữ liệu biểu đồ…'
     : error ? 'Không tải được dữ liệu biểu đồ.'
       : scopedBranches.length > 0 && visibleBranches.length === 0 ? 'Chọn ít nhất một chi nhánh để xem biểu đồ.'
-        : 'Không có doanh thu thuần trong kỳ và chi nhánh đang xem.';
+        : 'Không có thu ròng trong kỳ và chi nhánh đang xem.';
 
   return (
     <section aria-labelledby={headingId} className="min-w-0 rounded-[6px] border border-[#E5E0D8] bg-white p-4 sm:p-5">
       <div className="border-b border-[#E5E0D8] pb-3">
-        <h2 id={headingId} className="text-base font-semibold text-[#1C1917]">Biểu đồ doanh thu</h2>
+        <h2 id={headingId} className="text-base font-semibold text-[#1C1917]">Biểu đồ thu trừ hoàn gồm ví</h2>
         {scopedBranches.length > 0 && (
           <div role="group" aria-label="Chi nhánh hiển thị trên biểu đồ" className="mt-3 flex flex-wrap gap-2">
             {scopedBranches.map((branch) => {
@@ -95,7 +96,7 @@ export function RevenueChart({ points, branches, selectedBranchId, loading, erro
           <>
             <p className="mb-3 text-xs font-semibold text-[#57534E]">VNĐ</p>
             <div className="grid grid-cols-[max-content_minmax(0,1fr)]">
-              <div role="group" aria-label="Trục doanh thu (VNĐ)" className="relative h-60 min-w-[3.75rem] pr-3 text-right text-xs tabular-nums text-[#57534E]">
+              <div role="group" aria-label="Trục thu trừ hoàn gồm ví (VNĐ)" className="relative h-60 min-w-[3.75rem] pr-3 text-right text-xs tabular-nums text-[#57534E]">
                 {ticks.map((tick) => (
                   <span key={tick} className="invisible block whitespace-nowrap">{axisMoney.format(tick)}</span>
                 ))}
@@ -106,7 +107,7 @@ export function RevenueChart({ points, branches, selectedBranchId, loading, erro
                 ))}
               </div>
 
-              <div tabIndex={0} aria-label="Các cột doanh thu theo kỳ" role="region" className="overflow-x-auto border-l border-[#A8A29E] focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[#B4532A]">
+              <div tabIndex={0} aria-label="Các cột thu trừ hoàn gồm ví theo kỳ" role="region" className="overflow-x-auto border-l border-[#A8A29E] focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[#B4532A]">
                 <div className="relative flex" style={{ minWidth: Math.max(100, points.length * 64) }}>
                   <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-60">
                     {ticks.map((tick) => (
@@ -120,7 +121,8 @@ export function RevenueChart({ points, branches, selectedBranchId, loading, erro
                       <div className="flex h-60 w-full justify-center gap-1">
                         {visibleBranches.map((branch) => {
                           const value = Number(point.by_branch[branch.id] || 0);
-                          const label = `${point.label} · ${branch.name}: ${formatMoney(value)}`;
+                          const dateLabel = point.key.length === 10 ? formatDateValue(point.key) : point.label;
+                          const label = `${dateLabel} · ${branch.name}: ${formatMoney(value)}`;
                           return (
                             <div key={branch.id} className="relative h-full w-full max-w-7">
                               {value !== 0 && (
@@ -140,7 +142,9 @@ export function RevenueChart({ points, branches, selectedBranchId, loading, erro
                           );
                         })}
                       </div>
-                      <span className="py-2 text-center text-xs font-medium tabular-nums text-[#57534E]">{point.label}</span>
+                      <span className="py-2 text-center text-xs font-medium tabular-nums text-[#57534E]">
+                        {point.key.length === 10 ? formatDateValue(point.key) : point.label}
+                      </span>
                     </div>
                   ))}
                 </div>

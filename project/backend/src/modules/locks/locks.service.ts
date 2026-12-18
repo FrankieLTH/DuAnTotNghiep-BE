@@ -1,3 +1,4 @@
+import { markCheckoutRoomsDirty } from '../rooms/checkout-housekeeping';
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -117,24 +118,23 @@ export class LocksService {
       throw new NotFoundException('Không tìm thấy đơn đặt phòng');
     }
 
-    booking.check_out_actual = new Date();
-    booking.booking_status = 'checked_out' as any;
-    await this.bookingRepository.save(booking);
-
-    // Vô hiệu mã PIN ngay lập tức
-    await this.lockPinRepository.update({ booking_id: bookingId }, { status: 'revoked' });
-
-    // Phòng cần dọn dẹp sau khi khách trả.
-    await this.updateBookingRooms(booking, 'maintenance');
+    await this.bookingRepository.manager.transaction(async manager => {
+      const result = await manager.update(Booking, { id: bookingId, booking_status: 'checked_in' as any },
+        { check_out_actual: new Date(), booking_status: 'checked_out' as any });
+      if (!result.affected) throw new BadRequestException('Đơn không ở trạng thái đang lưu trú.');
+      await manager.update(LockPin, { booking_id: bookingId }, { status: 'revoked' });
+      await markCheckoutRoomsDirty(manager, bookingId);
+    });
 
     return {
       message: 'Check-out thành công. Mã PIN đã được vô hiệu hóa.',
       booking_id: booking.id,
-      room_status: 'maintenance',
+      room_status: 'available',
+      housekeeping: 'dirty',
     };
   }
 
-  private async updateBookingRooms(booking: Booking, status: 'occupied' | 'maintenance') {
+  private async updateBookingRooms(booking: Booking, status: 'occupied') {
     const roomIds = [...(booking.booking_rooms || []).map(line => line.room_id), booking.room_id].filter(Boolean) as number[];
     if (!roomIds.length) return;
     await this.roomRepository.update(roomIds, { status });

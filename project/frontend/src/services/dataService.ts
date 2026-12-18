@@ -1,4 +1,5 @@
 import api from './api';
+import type { ChildGroups } from '@shared/guest-booking';
 import {
   SearchCriteria,
   AvailableRoomType,
@@ -78,21 +79,28 @@ export interface RoomItem {
 }
 
 export interface RoomTypeOption {
+   featureGroups?: { features: RoomTypeOption['features']; roomIds: number[] }[];
   variantKey: string;
   roomTypeId: number;
+  parentId?: number;
   maxOccupancy?: number;
+  childCapacity?: number;
+  childSurcharge?: number;
+  childFee?: number;
   name: string;
   variantLabel: string;
   roomIds: number[];
   availableCount: number;
   features: {id:number;name:string;extra_price_per_night:number}[];
   featurePricePerNight: number;
+  area?: number;
+  bedConfig?: string;
   basePricePerNight: number;
   nights: number;
   totalPrice: number;
 }
 
-export interface RoomVariant {roomTypeId:number;roomId?:number;name:string;variantLabel:string;basePrice:number;maxOccupancy:number;amenities?:{id:number;name:string;category:string}[]}
+export interface RoomVariant {roomTypeId:number;roomId?:number;name:string;variantLabel:string;basePrice:number;maxOccupancy:number;childCapacity?:number;childSurcharge?:number;amenities?:{id:number;name:string;category:string}[]}
 export interface VariantCalendar {roomTypeId:number;month:string;nights:number;days:{date:string;availableCount:number;status:'past'|'available'|'sold_out'}[];suggestedDates:string[]}
 export async function getRoomVariants(roomTypeId:number):Promise<RoomVariant[]> {
   const {data}=await api.get(`/room-types/${roomTypeId}/variants`);
@@ -106,6 +114,17 @@ export async function getVariantCalendar(roomTypeId:number,month:string,nights:n
 export async function getRoomTypeOptions(roomTypeId:number, checkIn:string, checkOut:string, adults:number, opts?:{stayType?:string;children?:number;rooms?:number}):Promise<RoomTypeOption[]> {
   const {data}=await api.get(`/room-types/${roomTypeId}/options`,{params:{check_in:checkIn,check_out:checkOut,adults,stay_type:opts?.stayType,children:opts?.children,rooms:opts?.rooms},timeout:15000});
   if(!Array.isArray(data))throw new Error('Không tải được phương án phòng.');
+  return data;
+}
+
+export async function getBasketRoomOptions(
+  apartmentId: number, dates: Pick<SearchParams, 'checkIn' | 'checkOut'>, stayType: string, signal?: AbortSignal,
+): Promise<RoomTypeOption[]> {
+  const { data } = await api.get('/rooms/basket-options', {
+    params: { apartment_id: apartmentId, check_in: dates.checkIn, check_out: dates.checkOut, stay_type: stayType },
+    signal,
+  });
+  if (!Array.isArray(data)) throw new Error('Dữ liệu loại phòng không hợp lệ.');
   return data;
 }
 
@@ -589,11 +608,15 @@ export interface SearchParams {
   adults: number;
   children: number;
   childrenAges: number[];
+  childGroups?: ChildGroups;
   rooms: number;
   promoCode?: string;
   stayType?: 'overnight' | 'daytime' | 'fullday';
   autoRooms?: boolean;
+  sort?: 'default' | 'price_asc' | 'price_desc';
 }
+
+export type BasketStayDates = Pick<SearchParams, 'checkIn' | 'checkOut'>;
 
 export interface NightPriceDetail {
   date: string;
@@ -690,6 +713,8 @@ export interface BookingDraft {
   num_adults: number;
   num_children: number;
   children_ages: number[];
+  child_groups?: ChildGroups;
+  child_surcharge_total?: number;
   price_breakdown: NightPriceDetail[];
   room_subtotal: number;
   extra_fee_total: number;
@@ -1027,8 +1052,16 @@ export async function getRoomRecommendations(criteria: SearchCriteria): Promise<
  * Lấy danh sách Giỏ phòng (Room Baskets)
  * Gọi API backend /rooms/baskets, nếu lỗi thì fallback sang Simulator Store
  */
-export async function getRoomBaskets(criteria: SearchCriteria): Promise<Basket[]> {
-  const { data } = await api.get('/rooms/baskets', { params: { apartment_id: criteria.apartmentId || undefined, check_in: criteria.checkIn, check_out: criteria.checkOut, stay_type: criteria.stayType, adults: criteria.adults, children: criteria.children, rooms: criteria.rooms, auto_rooms: criteria.autoRooms || undefined, sort: criteria.sort }, timeout: 15000 });
+export async function getRoomBaskets(criteria: SearchCriteria, signal?: AbortSignal): Promise<Basket[]> {
+  const { data } = await api.get('/rooms/baskets', {
+    params: {
+      apartment_id: criteria.apartmentId || undefined, check_in: criteria.checkIn, check_out: criteria.checkOut,
+      stay_type: criteria.stayType, adults: criteria.adults, children: criteria.children,
+      children_0_6: criteria.childGroups?.children0To6, children_7_12: criteria.childGroups?.children7To12,
+      rooms: criteria.autoRooms ? undefined : criteria.rooms, auto_rooms: criteria.autoRooms ?? true, sort: criteria.sort,
+    },
+    timeout: 15000, signal,
+  });
   if (!Array.isArray(data)) throw new Error('Dữ liệu giỏ phòng không hợp lệ.');
   return data;
 }

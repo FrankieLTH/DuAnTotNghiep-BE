@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { AdminLayout, AdminUser, AdminScreenKey } from '../components/admin/AdminLayout';
+import { ArrivalReminder } from '../components/admin/screens/rooms/ArrivalReminder';
 import { Toast } from '../components/admin/AdminUI';
 import { LoginScreen } from '../components/admin/screens/LoginScreen';
 import { DashboardScreen } from '../components/admin/screens/DashboardScreen';
@@ -22,7 +23,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onGoHome }) => {
     try {
       if (!sessionStorage.getItem('homestay_admin_token')) return null;
       const stored = sessionStorage.getItem('homestay_admin_session');
-      if (stored) return JSON.parse(stored);
+      if (stored) {const u=JSON.parse(stored);if(['manager','admin'].includes(u.role))return u;sessionStorage.removeItem('homestay_admin_token');sessionStorage.removeItem('homestay_admin_session');}
     } catch (e) {
       // ignore
     }
@@ -30,7 +31,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onGoHome }) => {
   });
 
   // Navigation and active branch
-  const [activeScreen, setActiveScreen] = useState<AdminScreenKey>('dashboard');
+  const [activeScreen, setActiveScreen] = useState<AdminScreenKey>(() => currentUser?.role === 'manager' ? 'rooms' : 'dashboard');
   const [selectedBranchId, setSelectedBranchId] = useState<number>(0); // 0 = all branches
   const [roomTab, setRoomTab] = useState<'rooms' | 'types'>('rooms');
   const [searchTargetBooking, setSearchTargetBooking] = useState<string>('');
@@ -57,7 +58,8 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onGoHome }) => {
       // ignore
     }
     // Set default branch for Quản lý
-    if (user.role === 'manager' && user.branchId) {
+    if (user.role === 'manager') setActiveScreen('rooms');
+    if (user.role !== 'admin' && user.branchId) {
       setSelectedBranchId(user.branchId);
     } else {
       setSelectedBranchId(0);
@@ -93,15 +95,15 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onGoHome }) => {
         };
       case 'bookings':
         return {
-          title: 'Quản lý booking',
-          subtitle: 'Theo dõi đơn đặt phòng, tự động gán phòng, giữ chỗ 30 phút và sức chứa khách',
-          isViewOnly: false,
+          title: currentUser?.role === 'admin' ? 'Giám sát booking' : 'Quản lý booking',
+          subtitle: currentUser?.role === 'admin' ? 'Tra cứu và đối chiếu đơn đặt phòng theo chi nhánh' : 'Đặt tại quầy và xử lý đơn tại chi nhánh',
+          isViewOnly: currentUser?.role === 'admin',
         };
       case 'rooms':
         return {
-          title: 'Quản lý phòng',
-          subtitle: 'Danh mục loại phòng, phòng cụ thể, biểu phí và tình trạng vận hành',
-          isViewOnly: currentUser?.role === 'manager',
+          title: currentUser?.role === 'admin' ? 'Thiết lập phòng' : 'Sơ đồ vận hành',
+          subtitle: currentUser?.role !== 'admin' ? 'Vận hành phòng tại chi nhánh được giao' : 'Hạng phòng toàn hệ thống và thiết lập phòng theo chi nhánh',
+          isViewOnly: false,
         };
       case 'branches':
         return {
@@ -151,6 +153,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onGoHome }) => {
 
   // 2. Render Main Admin Layout
   const screenMeta = getScreenMeta(activeScreen);
+  const reminderBranch = currentUser.role==='manager' ? currentUser.branchId : undefined;
 
   return (
     <>
@@ -198,6 +201,8 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onGoHome }) => {
             currentUser={currentUser}
             selectedBranchId={selectedBranchId}
             initialTab={roomTab}
+            onBranchChange={setSelectedBranchId}
+            onBooking={code=>{setSearchTargetBooking(code);setActiveScreen('bookings')}}
             onShowToast={showToast}
           />
         )}
@@ -243,6 +248,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onGoHome }) => {
           />
         )}
       </AdminLayout>
+      {reminderBranch ? <ArrivalReminder key={reminderBranch} branch={reminderBranch} onBooking={handleQuickSearch}/> : null}
 
       {/* Toast Notification */}
       {toast && (

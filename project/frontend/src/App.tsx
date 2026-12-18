@@ -22,7 +22,7 @@ import { AIChatWidget } from './components/home/AIChatWidget';
 import { RoomListPage } from './pages/RoomListPage';
 import { SearchResultPage } from './pages/SearchResultPage';
 import { RoomDetailPage } from './pages/RoomDetailPage';
-import { CheckoutPage } from './pages/CheckoutPage';
+import { CheckoutRoute } from './pages/CheckoutRoute';
 import { CustomerAccountPage } from './pages/CustomerAccountPage';
 import { SupportPage } from './pages/SupportPage';
 import { LocationsPage } from './pages/LocationsPage';
@@ -32,131 +32,109 @@ import { AdminPage } from './pages/AdminPage';
 import { SearchParams, BookingDraft, getCachedRoom } from './services/dataService';
 import type { Basket } from '@shared/index';
 
-export type ViewState =
-  | 'home'
-  | 'room-list'
-  | 'search-results'
-  | 'room-detail'
-  | 'booking-detail'
-  | 'checkout'
-  | 'my-account'
-  | 'support'
-  | 'locations'
-  | 'vouchers'
-  | 'admin';
+import { bookingUrl, pages, readBookingRoute, saveCheckoutSession, type BookingHistory, type CheckoutStep } from './services/bookingNavigation';
+import { followingDate, onlineStay } from './utils/onlineStay';
+
+export type { ViewState } from './services/bookingNavigation';
 
 function App() {
-  // Khởi tạo view từ URL: Nếu URL là /admin thì vào thẳng trang admin
-  const getInitialView = (): ViewState => {
-    if (typeof window !== 'undefined') {
-      const pathname = window.location.pathname.toLowerCase();
-      if (/^\/tra-cuu\/don\/\d+\/?$/.test(pathname)) return 'booking-detail';
-      if (['/tra-cuu', '/account', '/booking-lookup'].includes(pathname)) return 'my-account';
-      if (/^\/ho-tro\/?$/.test(pathname)) return 'support';
-      if (pathname === '/admin' || pathname.startsWith('/admin')) {
-        return 'admin';
-      }
-    }
-    return 'home';
-  };
-
-  const [currentView, setCurrentView] = useState<ViewState>(getInitialView);
-  const [showHomeOpening, setShowHomeOpening] = useState(() => getInitialView() === 'home');
-  const [bookingId, setBookingId] = useState(() => Number(window.location.pathname.match(/\/tra-cuu\/don\/(\d+)/)?.[1] || 0));
-  const [bookingScope, setBookingScope] = useState<CustomerScope>(() => {
-    const id = window.location.pathname.match(/\/tra-cuu\/don\/(\d+)/)?.[1] || '';
-    return (window.history.state?.customerScope || (id ? sessionStorage.getItem(`payment_scope_${id}`) : null) || (getCustomerToken('lookup') ? 'lookup' : (getCustomerToken('account') ? 'account' : 'lookup'))) as CustomerScope;
-  });
-  const [selectedRoomId, setSelectedRoomId] = useState<number>(1);
-  const [selectedBasket, setSelectedBasket] = useState<Basket | null>(null);
-  const [selectedRoomPreview, setSelectedRoomPreview] = useState<any>(null);
-  const [previousView, setPreviousView] = useState<ViewState | null>(null);
-  const [checkoutSourceView, setCheckoutSourceView] = useState<'room-detail' | 'search-results' | 'room-list'>('room-list');
-  const [searchParams, setSearchParams] = useState<SearchParams | undefined>(undefined);
-  const [bookingData, setBookingData] = useState<BookingDraft | any>(null);
+  const [route, setRoute] = useState(readBookingRoute);
+  const { view: currentView, filters: searchParams, bookingId, roomId: selectedRoomId } = route;
+  const [showHomeOpening, setShowHomeOpening] = useState(() => route.view === 'home');
+  const bookingScope = (route.state.customerScope || (bookingId ? sessionStorage.getItem('payment_scope_' + bookingId) : null)
+    || (getCustomerToken('lookup') ? 'lookup' : getCustomerToken('account') ? 'account' : 'lookup')) as CustomerScope;
+  const [checkoutSeed, setCheckoutSeed] = useState<{ id: string; draft: BookingDraft }>();
   // [VIVI-LOCKED:START] State điều phối AI Vivi (docs/VIVI-PLAN.md)
   const [viviEnabled, setViviEnabled] = useState(false);
   const [tripRequest, setTripRequest] = useState<{ request: number; id: number; scope: CustomerScope }>();
   // [VIVI-LOCKED:END]
 
-  // Lắng nghe thay đổi popstate trên trình duyệt (Back/Forward)
   useEffect(() => {
-    const handlePopState = () => {
-      const pathname = window.location.pathname.toLowerCase();
-      const match = pathname.match(/^\/tra-cuu\/don\/(\d+)\/?$/);
-      if (match) {
-        const id = match[1];
-        setBookingId(Number(id));
-        setBookingScope((window.history.state?.customerScope || sessionStorage.getItem(`payment_scope_${id}`) || (getCustomerToken('lookup') ? 'lookup' : (getCustomerToken('account') ? 'account' : 'lookup'))) as CustomerScope);
-        setCurrentView('booking-detail');
-      } else if (['/tra-cuu', '/account', '/booking-lookup'].includes(pathname)) {
-        setCurrentView('my-account');
-      } else if (/^\/ho-tro\/?$/.test(pathname)) {
-        setCurrentView('support');
-      } else if (pathname === '/admin' || pathname.startsWith('/admin')) {
-        setCurrentView('admin');
-      } else {
-        setCurrentView('home');
-      }
-    };
-    window.addEventListener('popstate', handlePopState);
-    return () => window.removeEventListener('popstate', handlePopState);
+    const restore = () => setRoute(readBookingRoute());
+    window.addEventListener('popstate', restore);
+    return () => window.removeEventListener('popstate', restore);
   }, []);
 
-  const handleNavigate = (view: string) => {
-    const nextView = view as ViewState;
-    setCurrentView(nextView);
+  function navigate(url: string, state: BookingHistory = {}, replace = false) {
+    const current = window.location.pathname + window.location.search;
+    if (replace || current === url) window.history.replaceState(state, '', url);
+    else window.history.pushState(state, '', url);
+    setRoute(readBookingRoute());
+    if (!replace) window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
 
-    if (typeof window !== 'undefined') {
-      const pagePaths: Partial<Record<ViewState, string>> = { admin: '/admin', 'my-account': '/tra-cuu', support: '/ho-tro' };
-      const targetUrl = pagePaths[nextView] ?? '/';
-      if (window.location.pathname !== targetUrl) {
-        window.history.pushState(nextView === 'my-account' && currentView === 'booking-detail' ? { customerScope: bookingScope } : null, '', targetUrl);
-      }
-    }
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+  function goBack(fallback: string) {
+    if (route.state.returnTo) window.history.go(-1 - (route.state.returnDepth ?? 0));
+    else navigate(fallback, {}, true);
+  }
+
+  const handleNavigate = (view: string) => {
+    if (!Object.prototype.hasOwnProperty.call(pages, view)) return;
+    const nextView = view as keyof typeof pages;
+    const keepFilters = nextView === 'search-results';
+    navigate(bookingUrl(pages[nextView], keepFilters ? searchParams : undefined),
+      nextView === 'my-account' && currentView === 'booking-detail' ? { customerScope: bookingScope } : {});
   };
 
   const handleResumeCheckout = async (id: number, scope: CustomerScope) => {
-    setBookingId(id); setBookingScope(scope); setCurrentView('booking-detail');
-    window.history.pushState({ customerScope: scope }, '', `/tra-cuu/don/${id}`);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    navigate('/tra-cuu/don/' + id, { customerScope: scope });
   };
 
   const handleAccountCreated = () => {
-    setBookingScope('account');
-    setCurrentView('my-account');
-    window.history.pushState({ customerScope: 'account', accountSection: 'profile', accountWelcome: true }, '', '/tra-cuu');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    navigate('/tra-cuu', { customerScope: 'account', accountSection: 'profile', accountWelcome: true });
   };
 
-  const handleSelectRoom = (roomId: number, sourceBasket?: Basket) => {
-    setSelectedRoomId(roomId);
-    setSelectedRoomPreview(getCachedRoom(roomId));
-    setSelectedBasket(sourceBasket || null);
-    setPreviousView(currentView);
-    setCurrentView('room-detail');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+  const handleSelectRoom = (roomId: number, sourceBasket?: Basket, selectedSearch?: SearchParams) => {
+    const filters = selectedSearch ?? searchParams;
+    navigate(bookingUrl('/phong/' + roomId, filters), {
+      returnTo: window.location.pathname + window.location.search,
+      basket: sourceBasket, basketSearch: sourceBasket ? filters : undefined,
+    });
   };
 
-  const handleSearch = (params: SearchParams) => {
-    setSearchParams(params);
-    setCurrentView('search-results');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+  const handleSearch = (params: SearchParams, replace = false) => {
+    const url = bookingUrl(pages['search-results'], params);
+    sessionStorage.setItem('lastRoomSearch', url);
+    navigate(url, replace ? route.state : {}, replace);
+  };
+
+  const changeSort = (sort: NonNullable<SearchParams['sort']>, filters: SearchParams) => {
+    handleSearch({ ...filters, sort }, true);
+  };
+
+  const persistRoomFilters = (filters: SearchParams, variant: string) => {
+    const path = '/phong/' + selectedRoomId;
+    if (window.location.pathname !== path) return;
+    const url = bookingUrl(path, filters, variant ? { hang: variant } : {});
+    // The detail form owns its live values. Update the URL without remounting the form.
+    if (url !== window.location.pathname + window.location.search) {
+      window.history.replaceState(window.history.state, '', url);
+    }
   };
 
   const handleSelectRoomType = (draft: BookingDraft) => {
-    setBookingData(draft);
-    setCheckoutSourceView('search-results');
-    setCurrentView('checkout');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    const id = crypto.randomUUID();
+    saveCheckoutSession(id, draft);
+    setCheckoutSeed({ id, draft });
+    navigate(bookingUrl('/thanh-toan/' + id, readBookingRoute().filters), {
+      returnTo: window.location.pathname + window.location.search,
+    });
   };
 
-  const handleProceedToCheckoutFromDetail = (data: any) => {
-    setBookingData(data);
-    setCheckoutSourceView('room-detail');
-    setCurrentView('checkout');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+  const changeCheckoutStep = (step: CheckoutStep) => {
+    if (!route.checkoutId || step === route.step) return;
+    const steps: CheckoutStep[] = ['booker', 'guests', 'payment'];
+    const goingBack = steps.indexOf(step) < steps.indexOf(route.step);
+    const depth = route.state.returnDepth ?? 0;
+    if (goingBack && depth > 0) {
+      window.history.back();
+      return;
+    }
+    const key = step === 'guests' ? 'khach' : step === 'payment' ? 'tra-tien' : '';
+    navigate(bookingUrl('/thanh-toan/' + route.checkoutId, searchParams, key ? { buoc: key } : {}), {
+      ...route.state,
+      returnDepth: route.state.returnTo && !goingBack ? depth + 1 : depth,
+    }, goingBack);
   };
 
   const handleRebook = (booking: CustomerBooking) => {
@@ -194,11 +172,13 @@ function App() {
       checkOut,
       adults: booking.adults || 2,
       children: booking.children || 0,
-      childrenAges: Array.from({ length: booking.children || 0 }, () => 8),
+      childrenAges: [],
+      childGroups: booking.child_groups,
       rooms: Math.max(1, booking.rooms?.length || 1),
-      stayType: (booking.stay_type as SearchParams['stayType']) || 'fullday',
+      stayType: onlineStay(booking.stay_type),
     };
-    setSearchParams(nextParams);
+    if (nextParams.stayType === 'overnight' || nextParams.checkOut <= nextParams.checkIn)
+      nextParams.checkOut = followingDate(nextParams.checkIn);
 
     const uniqueRoomTypeIds = Array.from(
       new Set(
@@ -209,22 +189,12 @@ function App() {
     );
 
     if (uniqueRoomTypeIds.length === 1) {
-      if (typeof window !== 'undefined' && window.location.pathname !== '/') {
-        window.history.pushState(null, '', '/');
-      }
-      handleSelectRoom(uniqueRoomTypeIds[0]);
-      return;
+      handleSelectRoom(uniqueRoomTypeIds[0], undefined, nextParams);
+    } else if (uniqueRoomTypeIds.length > 1 || booking.apartment_id) {
+      handleSearch(nextParams);
+    } else {
+      navigate(bookingUrl(pages['room-list'], nextParams));
     }
-    if (uniqueRoomTypeIds.length > 1 || booking.apartment_id) {
-      setPreviousView('my-account');
-      setCurrentView('search-results');
-      if (typeof window !== 'undefined' && window.location.pathname !== '/') {
-        window.history.pushState(null, '', '/');
-      }
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-      return;
-    }
-    handleNavigate('room-list');
   };
 
   // NẾU LÀ CỔNG ADMIN (/admin): Hiển thị giao diện Admin Simulator riêng biệt
@@ -271,13 +241,16 @@ function App() {
         )}
 
         {currentView === 'room-list' && (
-          <div className="pt-36 md:pt-20">
+          <div className="pt-40 md:pt-20">
             <RoomListPage
               searchParams={searchParams}
               onGoHome={() => handleNavigate('home')}
-              onSelectRoomType={handleSelectRoomType}
               onSelectRoomDetail={handleSelectRoom}
-              onUpdateSearchParams={(newParams) => setSearchParams(newParams)}
+              onViewVouchers={() => handleNavigate('vouchers')}
+              onResumeSearch={() => {
+                const url = sessionStorage.getItem('lastRoomSearch');
+                if (url?.startsWith(pages['search-results'] + '?')) navigate(url);
+              }}
               onSearch={handleSearch}
             />
           </div>
@@ -292,6 +265,7 @@ function App() {
               onSelectRoomType={handleSelectRoomType}
               onSelectRoomDetail={handleSelectRoom}
               onSearchAgain={handleSearch}
+              onSort={changeSort}
             />
           </div>
         )}
@@ -299,44 +273,32 @@ function App() {
         {currentView === 'room-detail' && (
           <div className="pt-36 md:pt-20">
             <RoomDetailPage
+              key={selectedRoomId}
               roomId={selectedRoomId}
-              previewRoom={selectedRoomPreview}
+              previewRoom={getCachedRoom(selectedRoomId)}
+              initialVariant={route.variant}
+              onFiltersChange={persistRoomFilters}
               searchParams={searchParams}
-              sourceBasket={selectedBasket}
-              onGoBack={() => handleNavigate(previousView || (searchParams ? 'search-results' : 'room-list'))}
+              sourceBasket={route.state.basket}
+              basketSearch={route.state.basketSearch}
+              onGoBack={() => goBack(bookingUrl(searchParams ? pages['search-results'] : pages['room-list'], searchParams))}
               onSearchAlternatives={handleSearch}
-              onProceedToCheckout={handleProceedToCheckoutFromDetail}
+              onRelatedRoom={(id, filters) => handleSelectRoom(id, undefined, filters)}
+               onProceedToCheckout={handleSelectRoomType}
             />
           </div>
         )}
 
-        {currentView === 'checkout' && (
+        {currentView === 'checkout' && route.checkoutId && (
           <div className="pt-36 md:pt-20">
-            <CheckoutPage
-              bookingData={bookingData}
-              onDraftChange={setBookingData}
-              onGoBack={() => {
-                if (bookingData?.check_in_date && bookingData?.check_out_date) {
-                  setSearchParams({
-                    branchId: bookingData.apartment_id || searchParams?.branchId || 1,
-                    checkIn: bookingData.check_in_date,
-                    checkOut: bookingData.check_out_date,
-                    adults: bookingData.num_adults || 1,
-                    children: bookingData.num_children || 0,
-                    childrenAges: bookingData.children_ages || [],
-                    rooms: bookingData.num_rooms || 1,
-                    stayType: bookingData.stay_type || searchParams?.stayType || 'fullday',
-                  });
-                }
-                if (checkoutSourceView === 'room-detail' && selectedRoomId) {
-                  handleNavigate('room-detail');
-                } else if (checkoutSourceView === 'search-results' || searchParams) {
-                  handleNavigate('search-results');
-                } else {
-                  handleNavigate('room-list');
-                }
-              }}
-              onCompleteBooking={() => handleNavigate('my-account')}
+            <CheckoutRoute
+              key={route.checkoutId}
+              id={route.checkoutId}
+              step={route.step}
+              seed={checkoutSeed?.id === route.checkoutId ? checkoutSeed?.draft : undefined}
+              onStep={changeCheckoutStep}
+              onBack={() => goBack(bookingUrl(pages['search-results'], searchParams))}
+              onComplete={() => handleNavigate('my-account')}
             />
           </div>
         )}

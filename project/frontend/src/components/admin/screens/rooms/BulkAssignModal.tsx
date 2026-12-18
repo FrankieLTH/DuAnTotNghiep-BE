@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import { Modal, Button, Badge } from '../../AdminUI';
 import {
   adminApi,
-  RoomGroupItem,
   RoomFeatureItem,
   StaffRole,
 } from '../../../../services/adminService';
@@ -10,9 +9,7 @@ import {
 interface BulkAssignModalProps {
   isOpen: boolean;
   onClose: () => void;
-  type: 'group' | 'features';
   selectedRoomIds: number[];
-  roomGroups: RoomGroupItem[];
   roomFeatures: RoomFeatureItem[];
   currentUserRole: StaffRole;
   onSuccess: () => void;
@@ -22,15 +19,12 @@ interface BulkAssignModalProps {
 export const BulkAssignModal: React.FC<BulkAssignModalProps> = ({
   isOpen,
   onClose,
-  type,
   selectedRoomIds,
-  roomGroups,
   roomFeatures,
   currentUserRole,
   onSuccess,
   onShowToast,
 }) => {
-  const [selectedGroupId, setSelectedGroupId] = useState<number | null>(null);
   const [addFeatureIds, setAddFeatureIds] = useState<number[]>([]);
   const [removeFeatureIds, setRemoveFeatureIds] = useState<number[]>([]);
   const [submitting, setSubmitting] = useState(false);
@@ -39,14 +33,7 @@ export const BulkAssignModal: React.FC<BulkAssignModalProps> = ({
     if (selectedRoomIds.length === 0) return;
     setSubmitting(true);
     try {
-      if (type === 'group') {
-        await adminApi.bulkAssignGroup(
-          { room_ids: selectedRoomIds, room_group_id: selectedGroupId },
-          currentUserRole
-        );
-        onShowToast(`Đã gán nhóm phòng cho ${selectedRoomIds.length} phòng!`, 'success');
-      } else {
-        await adminApi.bulkAssignFeatures(
+      await adminApi.bulkAssignFeatures(
           {
             room_ids: selectedRoomIds,
             add_feature_ids: addFeatureIds,
@@ -55,7 +42,6 @@ export const BulkAssignModal: React.FC<BulkAssignModalProps> = ({
           currentUserRole
         );
         onShowToast(`Đã cập nhật đặc điểm cho ${selectedRoomIds.length} phòng!`, 'success');
-      }
       onSuccess();
       onClose();
     } catch (err: any) {
@@ -85,11 +71,7 @@ export const BulkAssignModal: React.FC<BulkAssignModalProps> = ({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title={
-        type === 'group'
-          ? `Gán Nhóm phòng cho ${selectedRoomIds.length} phòng`
-          : `Gán / Gỡ Đặc điểm cho ${selectedRoomIds.length} phòng`
-      }
+      title={'Gán / Gỡ Đặc điểm cho ' + selectedRoomIds.length + ' phòng'}
       maxWidth="md"
       footer={
         <div className="flex justify-end gap-2 w-full">
@@ -107,34 +89,6 @@ export const BulkAssignModal: React.FC<BulkAssignModalProps> = ({
           Thao tác sẽ được áp dụng cho <strong>{selectedRoomIds.length}</strong> phòng đang được chọn.
         </div>
 
-        {/* TH1: GÁN NHÓM PHÒNG */}
-        {type === 'group' && (
-          <div className="space-y-2">
-            <label className="block text-xs font-medium text-[#44403C]">
-              Chọn Nhóm phòng vị trí:
-            </label>
-            <select
-              value={selectedGroupId || 0}
-              onChange={(e) => {
-                const val = Number(e.target.value);
-                setSelectedGroupId(val > 0 ? val : null);
-              }}
-              className="w-full border border-[#E5E0D8] rounded-[6px] px-3 py-2 text-xs text-[#1C1917] bg-white focus:outline-none focus:ring-1 focus:ring-[#B4532A]"
-            >
-              <option value={0}>-- Gỡ khỏi mọi nhóm vị trí (Không phân nhóm) --</option>
-              {roomGroups
-                .filter((g) => g.is_active)
-                .map((g) => (
-                  <option key={g.id} value={g.id}>
-                    {g.name}
-                  </option>
-                ))}
-            </select>
-          </div>
-        )}
-
-        {/* TH2: GÁN / GỠ ĐẶC ĐIỂM */}
-        {type === 'features' && (
           <div className="space-y-3">
             <div>
               <span className="font-semibold text-[#166534] block mb-1">
@@ -192,7 +146,6 @@ export const BulkAssignModal: React.FC<BulkAssignModalProps> = ({
               </div>
             </div>
           </div>
-        )}
       </div>
     </Modal>
   );

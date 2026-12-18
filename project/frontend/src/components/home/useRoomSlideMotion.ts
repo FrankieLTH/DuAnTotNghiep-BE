@@ -17,7 +17,7 @@ export function useRoomSlideMotion(index: number, count: number, setIndex: (inde
 
   useEffect(() => {
     const viewport = track.current?.parentElement;
-    if (!viewport || count < 2 || hovered || focused) return;
+    if (!autoPlayMs || !viewport || count < 2 || hovered || focused) return;
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     let timer: number | undefined;
     const observer = new IntersectionObserver(([entry]) => {
@@ -79,7 +79,9 @@ export function useRoomSlideMotion(index: number, count: number, setIndex: (inde
     if (count < 2 || motion || !event.isPrimary || event.button !== 0) return;
     gesture.current = { id: event.pointerId, x: event.clientX, y: event.clientY, width: event.currentTarget.clientWidth,
       startedAt: performance.now(), horizontal: false };
-    event.currentTarget.setPointerCapture(event.pointerId);
+    // Preserve button clicks on taps. Capture the viewport once a swipe starts.
+    const button = (event.target as Element).closest('button');
+    (button ?? event.currentTarget).setPointerCapture(event.pointerId);
   }
 
   function onPointerMove(event: PointerEvent<HTMLDivElement>) {
@@ -91,6 +93,7 @@ export function useRoomSlideMotion(index: number, count: number, setIndex: (inde
       if (Math.abs(y) > 10 && Math.abs(y) > Math.abs(x)) { gesture.current = null; return; }
       if (Math.abs(x) < 8) return;
       current.horizontal = true;
+      event.currentTarget.setPointerCapture(event.pointerId);
     }
     track.current.style.transform = offset(Math.max(-current.width, Math.min(current.width, x)));
   }
@@ -121,6 +124,6 @@ export function useRoomSlideMotion(index: number, count: number, setIndex: (inde
     onPointerDown, onPointerMove,
     onPointerUp: (event: PointerEvent<HTMLDivElement>) => settle(event, false),
     onPointerCancel: (event: PointerEvent<HTMLDivElement>) => settle(event, true),
-    onLostPointerCapture: (event: PointerEvent<HTMLDivElement>) => settle(event, true),
+    onLostPointerCapture: (event: PointerEvent<HTMLDivElement>) => event.target === event.currentTarget && settle(event, true),
   } };
 }

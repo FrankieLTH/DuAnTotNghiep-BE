@@ -68,6 +68,7 @@ export function BookingDetailPage({ id, scope, onBack, onBookRoom, onAccountCrea
         if (!active) return;
         setBooking(detail);
         if (paidNow) {
+          sessionStorage.removeItem('lastRoomSearch');
           try {
             const { customer } = await customerService.me(currentScope);
             if (active && customer && !customer.has_account && !sessionStorage.getItem(`account_prompt_${id}`)) {

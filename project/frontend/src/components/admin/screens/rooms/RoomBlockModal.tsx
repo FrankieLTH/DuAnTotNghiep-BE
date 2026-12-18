@@ -1,3 +1,5 @@
+import { formatDate, formatDateTime } from '../../../../utils/dateDisplay';
+import { DateInput } from '../../../ui/DateInput';
 import React, { useState, useEffect } from 'react';
 import { Modal, Button, Input, Badge } from '../../AdminUI';
 import { IconAlertTriangle, IconCheck, IconX, IconClock } from '../../AdminIcons';
@@ -214,10 +216,10 @@ export const RoomBlockModal: React.FC<RoomBlockModalProps> = ({
                   <div className="space-y-0.5">
                     <div className="font-semibold text-[#B4532A] flex items-center gap-1.5">
                       <IconClock className="w-3.5 h-3.5" />
-                      <span>{new Date(b.from_at).toLocaleString('vi-VN')}</span>
+                      <span>{formatDateTime(b.from_at)}</span>
                       <span>→</span>
                       <span>
-                        {b.to_at ? new Date(b.to_at).toLocaleString('vi-VN') : 'Chưa rõ ngày kết thúc'}
+                        {b.to_at ? formatDateTime(b.to_at) : 'Chưa rõ ngày kết thúc'}
                       </span>
                     </div>
                     <div className="text-[#44403C]">Lý do: {b.reason}</div>
@@ -250,10 +252,10 @@ export const RoomBlockModal: React.FC<RoomBlockModalProps> = ({
               <label className="block text-xs font-medium text-[#44403C] mb-1">
                 Từ ngày giờ *
               </label>
-              <input
-                type="datetime-local"
+              <DateInput
+                withTime
                 value={fromAt}
-                onChange={(e) => setFromAt(e.target.value)}
+                onValueChange={dateValue => setFromAt(dateValue)}
                 className="w-full border border-[#E5E0D8] rounded-[6px] px-3 py-1.5 text-xs text-[#1C1917] bg-white focus:outline-none focus:ring-1 focus:ring-[#B4532A]"
               />
             </div>
@@ -261,10 +263,10 @@ export const RoomBlockModal: React.FC<RoomBlockModalProps> = ({
               <label className="block text-xs font-medium text-[#44403C] mb-1">
                 Đến ngày giờ <span className="text-[#78716C] font-normal">(bỏ trống = chưa rõ ngày)</span>
               </label>
-              <input
-                type="datetime-local"
+              <DateInput
+                withTime
                 value={toAt}
-                onChange={(e) => setToAt(e.target.value)}
+                onValueChange={dateValue => setToAt(dateValue)}
                 className="w-full border border-[#E5E0D8] rounded-[6px] px-3 py-1.5 text-xs text-[#1C1917] bg-white focus:outline-none focus:ring-1 focus:ring-[#B4532A]"
               />
             </div>
@@ -301,8 +303,8 @@ export const RoomBlockModal: React.FC<RoomBlockModalProps> = ({
                   >
                     <span className="font-mono font-bold text-[#1C1917]">{cb.booking_code}</span>
                     <span className="text-[#78716C]">
-                      {new Date(cb.booked_start_time).toLocaleDateString('vi-VN')} →{' '}
-                      {new Date(cb.booked_end_time).toLocaleDateString('vi-VN')}
+                      {formatDate(cb.booked_start_time)} →{' '}
+                      {formatDate(cb.booked_end_time)}
                     </span>
                     <Badge variant="warning" size="sm">
                       {cb.booking_status}

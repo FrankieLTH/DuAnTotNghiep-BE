@@ -1,3 +1,11 @@
+import { counterCheckout } from '@shared/front-desk';
+import { MaintenanceRefund } from './rooms/MaintenanceRefund';
+import { formatDate } from '../../../utils/dateDisplay';
+import { addDaysBangkok, bangkokDateString } from '../../../utils/bangkokDate';
+import { DateInput } from '../../ui/DateInput';
+import api from '../../../services/api';
+import { CounterBooking, HourlyCheckout, type CounterDraft } from './rooms/FrontDesk';
+import { MoveRoom } from './rooms/MoveRoom';
 import { CustomerRequestsPanel } from '../CustomerRequestsPanel';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
@@ -38,7 +46,7 @@ import {
 // ============================================================
 // TYPES
 // ============================================================
-type BookingTab = 'all' | 'confirmed' | 'checked_in' | 'checked_out' | 'cancelled';
+type BookingTab = 'maintenance_pending' | 'all' | 'confirmed' | 'checked_in' | 'checked_out' | 'cancelled';
 type StayType = 'overnight' | 'daily' | 'extended';
 
 interface BookingsScreenProps {
@@ -59,6 +67,7 @@ const STAY_TYPE_CONFIG: Record<StayType, { label: string; desc: string; checkIn:
 
 const TAB_CONFIG: Record<BookingTab, { label: string; statusFilter?: string }> = {
   all:             { label: 'Tất cả' },
+  maintenance_pending: { label: 'Chờ xử lý' },
   confirmed:       { label: 'Thành công', statusFilter: 'confirmed' },
   checked_in:      { label: 'Đang lưu trú', statusFilter: 'checked_in' },
   checked_out:     { label: 'Hoàn tất', statusFilter: 'checked_out' },
@@ -79,6 +88,7 @@ function getBookingStatusBadge(status: string) {
 }
 
 function getStayTypeLabel(type: string) {
+  if (type==='hourly') return 'Theo giờ';
   return STAY_TYPE_CONFIG[type as StayType]?.label || type;
 }
 
@@ -89,15 +99,10 @@ function calcNights(start: string, end: string): number {
 }
 
 function addDays(dateStr: string, days: number): string {
-  const d = new Date(`${dateStr.slice(0, 10)}T00:00:00`);
-  d.setDate(d.getDate() + days);
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  return addDaysBangkok(days, new Date(dateStr.slice(0, 10) + 'T00:00:00+07:00'));
 }
 
-function todayVN(): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
-}
+const todayVN = bangkokDateString;
 
 function formatCountdown(holdExpiresAt: string | undefined): { text: string; urgent: boolean } {
   if (!holdExpiresAt) return { text: '—', urgent: false };
@@ -118,11 +123,13 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
   initialBookingCode,
 }) => {
   // ---- Tabs ----
+  const operate=currentUser.role==='manager';
   const [activeTab, setActiveTab] = useState<BookingTab>('all');
 
   // ---- Filters ----
   const [filterBookingType, setFilterBookingType] = useState('all');
   const [searchQuery, setSearchQuery] = useState(initialBookingCode || '');
+  useEffect(()=>{if(initialBookingCode)setSearchQuery(initialBookingCode);},[initialBookingCode]);
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 10;
 
@@ -200,19 +207,23 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
   const [editCandidatesByType, setEditCandidatesByType] = useState<Record<number, RoomCandidateApiItem[]>>({});
 
   // ---- Wizard Modal tạo booking 3 bước ----
+  const [hourlyCheckout,setHourlyCheckout]=useState<number>();
+  const [careRefund,setCareRefund]=useState<{id:number;code:string}>();
+  const [move,setMove]=useState<{bookingId:number;line:any}>();
   const [showWizard, setShowWizard] = useState(false);
   const [wizardStep, setWizardStep] = useState(1);
   const [wizardLoading, setWizardLoading] = useState(false);
 
   // Wizard Step 1
-  const [wBranchId, setWBranchId] = useState(currentUser.role === 'manager' ? currentUser.branchId || 1 : 1);
+  const [wBranchId, setWBranchId] = useState(currentUser.role !== 'admin' ? currentUser.branchId || 1 : 1);
   const [wRoomTypeId, setWRoomTypeId] = useState(0);
   const [wRoomSelections, setWRoomSelections] = useState<Array<{ room_type_id: number; num_rooms: number }>>([
     { room_type_id: 0, num_rooms: 1 },
   ]);
   const [wStayType, setWStayType] = useState<StayType>('extended');
-  const [wCheckIn, setWCheckIn] = useState(new Date().toISOString().slice(0, 10));
-  const [wCheckOut, setWCheckOut] = useState(new Date(Date.now() + 86400000).toISOString().slice(0, 10));
+  const [wCheckIn, setWCheckIn] = useState(todayVN);
+  const [wCheckoutTime,setWCheckoutTime]=useState('');
+  const [wCheckOut, setWCheckOut] = useState(() => addDaysBangkok(1));
   const [wNumRooms, setWNumRooms] = useState(1);
   const [wAdults, setWAdults] = useState(1);
   const [wChildren, setWChildren] = useState(0);
@@ -245,6 +256,7 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
   }>>([]);
 
   // Wizard Step 3
+  const [wAvailableIds,setWAvailableIds]=useState<number[]>([]);
   const [wSelectedRoomIds, setWSelectedRoomIds] = useState<(number | null)[]>([null]);
   const [wCollectedAmount, setWCollectedAmount] = useState('');
   const [wStep3Error, setWStep3Error] = useState('');
@@ -313,6 +325,7 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
       const res = await adminService.getBookings(
         {
           tab: activeTab,
+          apartment_id: selectedBranchId || undefined,
           booking_type: filterBookingType !== 'all' ? filterBookingType : undefined,
           search: searchQuery.trim() || undefined,
           dateView: dateView !== 'all' ? dateView : undefined,
@@ -338,6 +351,7 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
     }
   }, [
     activeTab,
+    selectedBranchId,
     filterBookingType,
     searchQuery,
     currentPage,
@@ -370,6 +384,7 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
   };
 
   const openCheckoutModal = async (b: any) => {
+    if (b.booking_type==='hourly') {setHourlyCheckout(b.id);return;}
     setInspectionNote('');
     setInspectionSurcharge('');
     setCheckoutPaymentMethod('counter_cash');
@@ -495,7 +510,7 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
       if (new Date(checkOutDate) <= new Date(oldCheckOut)) {
         return {
           hasConflict: true,
-          message: `Khách đang lưu trú: Ngày check-out mới phải sau ngày check-out hiện tại (${new Date(oldCheckOut).toLocaleDateString('vi-VN')})!`,
+          message: `Khách đang lưu trú: Ngày check-out mới phải sau ngày check-out hiện tại (${formatDate(oldCheckOut)})!`,
         };
       }
     }
@@ -803,17 +818,18 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
   // ============================================================
   // WIZARD LOGIC
   // ============================================================
-  const openWizard = () => {
+  const openWizard = (draft?:CounterDraft) => {
     setWizardStep(1);
-    setWBranchId(currentUser.role === 'manager' ? currentUser.branchId || 1 : 1);
-    setWRoomTypeId(0);
-    setWRoomSelections([{ room_type_id: 0, num_rooms: 1 }]);
-    setWStayType('extended');
-    setWCheckIn(new Date().toISOString().slice(0, 10));
-    setWCheckOut(new Date(Date.now() + 86400000).toISOString().slice(0, 10));
+    setWBranchId(draft?.branch ?? (currentUser.role !== 'admin' ? currentUser.branchId || 1 : selectedBranchId || 1));
+    setWRoomTypeId(draft?.room.room_type_id ?? 0);
+    setWRoomSelections([{ room_type_id: draft?.room.room_type_id ?? 0, num_rooms: 1 }]);
+    setWStayType(draft?.kind ?? 'extended');
+    setWCheckIn(draft?.from ?? todayVN());
+    setWCheckoutTime(draft?.checkoutTime ?? '');
+    setWCheckOut(draft?.to ?? addDaysBangkok(1));
     setWNumRooms(1);
-    setWAdults(1);
-    setWChildren(0);
+    setWAdults(draft?.adults ?? 1);
+    setWChildren(draft?.children ?? 0);
     setWQuote(null);
     setWStep1Error('');
     setWVoucherCode('');
@@ -827,12 +843,14 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
     setWGuestDob('');
     setWStep2Error('');
     setWCompanions([]);
-    setWSelectedRoomIds([null]);
+    setWSelectedRoomIds([draft?.room.room_id ?? null]);
     setWCollectedAmount('');
     setWStep3Error('');
     setWCreatedBooking(null);
     setShowWizard(true);
   };
+
+  const [showCounter,setShowCounter] = useState(false);
 
   // Auto-resize companion array when guest count changes
   useEffect(() => {
@@ -860,14 +878,27 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
     [roomTypesList, wBranchId]
   );
 
-  // Available rooms for step 3 (by room type or primary room type)
-  const availableRooms = useMemo(() => {
-    return realRooms.filter(r => r.room_type_id === wRoomTypeId && r.status === 'available' && !r.is_hidden);
-  }, [realRooms, wRoomTypeId]);
-
-  const getAvailableRoomsByType = useCallback((roomTypeId: number) => {
-    return realRooms.filter(r => r.room_type_id === roomTypeId && r.status === 'available' && !r.is_hidden);
-  }, [realRooms]);
+  const counterEnd = wCheckOut+'T'+wCheckoutTime;
+  const counterStart = wCheckIn+'T'+STAY_TYPE_CONFIG[wStayType].checkIn;
+  const checkoutIssue = () => {
+    const end = counterCheckout(counterEnd);
+    if(!end) return 'Vui lòng nhập đủ ngày và giờ check-out.';
+    if(+end<=Date.now() || counterEnd<=counterStart) return 'Giờ trả phòng phải sau giờ nhận phòng và thời điểm hiện tại.';
+    return '';
+  };
+  useEffect(()=>{
+    setWAvailableIds([]);
+    if(!showWizard||!wBranchId||!wCheckIn||checkoutIssue())return;
+    let live=true;
+    api.post('/admin/branches/'+wBranchId+'/front-desk/offers',
+      {kind:wStayType,from:wCheckIn,to:wStayType==='daily'?wCheckIn:wCheckOut,check_out:counterEnd,adults:1,children:0})
+      .then(({data})=>{if(live)setWAvailableIds(data.map((r:any)=>r.room_id));})
+      .catch(()=>{if(live)setWAvailableIds([]);});
+    return ()=>{live=false;};
+  },[showWizard,wBranchId,wStayType,wCheckIn,wCheckOut,counterEnd]);
+  const getAvailableRoomsByType = useCallback((roomTypeId: number) =>
+    realRooms.filter(r => r.room_type_id===roomTypeId && wAvailableIds.includes(r.room_id)),[realRooms,wAvailableIds]);
+  const availableRooms = useMemo(()=>getAvailableRoomsByType(wRoomTypeId),[getAvailableRoomsByType,wRoomTypeId]);
 
   // Danh sách các slot phòng phẳng theo thứ tự wRoomSelections
   const wRoomSlots = useMemo(() => {
@@ -908,7 +939,8 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
     const validSelections = wRoomSelections.filter(s => s.room_type_id > 0);
     if (validSelections.length === 0) return null;
     const cfg = STAY_TYPE_CONFIG[wStayType];
-    const nights = calcNights(wCheckIn, wCheckOut);
+    if (!counterCheckout(counterEnd) || counterEnd<=counterStart) return null;
+    const nights = calcNights(counterStart+':00+07:00', counterEnd+':00+07:00');
     let total = 0;
     let totalRooms = 0;
     let totalMaxOccupancy = 0;
@@ -940,7 +972,7 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
       room_type_name: breakdown.map(b => `${b.num_rooms}× ${b.room_type_name}`).join(', '),
       breakdown,
     };
-  }, [wRoomSelections, roomTypesList, wStayType, wCheckIn, wCheckOut]);
+  }, [wRoomSelections, roomTypesList, wStayType, counterStart, counterEnd]);
 
   useEffect(() => {
     if (wRoomSelections.some(s => s.room_type_id > 0) && wCheckIn && wCheckOut) {
@@ -953,14 +985,10 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
   // Auto-fill checkout date based on stay type & check-in
   useEffect(() => {
     if (!wCheckIn) return;
-    const cfg = STAY_TYPE_CONFIG[wStayType];
-    const checkInDate = new Date(wCheckIn);
     if (wStayType === 'daily') {
       setWCheckOut(wCheckIn); // same day
     } else {
-      const nextDay = new Date(checkInDate);
-      nextDay.setDate(nextDay.getDate() + 1);
-      setWCheckOut(nextDay.toISOString().slice(0, 10));
+      setWCheckOut(old => old > wCheckIn ? old : addDays(wCheckIn, 1));
     }
   }, [wStayType, wCheckIn]);
 
@@ -980,7 +1008,9 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
     }
     if (!wCheckIn) return 'Vui lòng chọn ngày check-in.';
     if (!wCheckOut) return 'Vui lòng chọn ngày check-out.';
-    if (new Date(wCheckIn) < new Date(new Date().toISOString().slice(0, 10))) return 'Ngày check-in không được là ngày trong quá khứ.';
+    const issue=checkoutIssue();
+    if(issue)return issue;
+    if (wCheckIn < todayVN()) return 'Ngày check-in không được là ngày trong quá khứ.';
     if (wStayType !== 'daily' && new Date(wCheckOut) <= new Date(wCheckIn)) return 'Ngày check-out phải sau ngày check-in.';
     if (wAdults < 1) return 'Số người lớn tối thiểu là 1.';
 
@@ -1013,11 +1043,12 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
     if (!/^(0|\+84)(3|5|7|8|9)[0-9]{8}$/.test(wGuestPhone.replace(/[\s.-]/g, ''))) return 'Số điện thoại không hợp lệ.';
     if (wGuestEmail && !/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(wGuestEmail.trim())) return 'Email không hợp lệ.';
     if (!wGuestCCCD.trim()) return 'Vui lòng nhập số CCCD / Hộ chiếu.';
-    if (!/^\d{9,12}$/.test(wGuestCCCD.replace(/\s/g, ''))) return 'Số CCCD phải có 9 hoặc 12 chữ số.';
+    if (!/^\d{9,12}$/.test(wGuestCCCD.replace(/\s/g, ''))) return 'Số CCCD phải có 9 đến 12 chữ số.';
     for (let i = 0; i < wCompanions.length; i++) {
       const comp = wCompanions[i];
       if (!comp.name.trim()) return `Vui lòng nhập họ tên người đi cùng #${i + 1}.`;
       if (comp.type === 'adult') {
+        if (comp.cccd && !/^\d{9,12}$/.test(comp.cccd)) return 'CCCD người đi cùng phải có 9 đến 12 chữ số.';
         if (!comp.cccd || !comp.cccd.trim()) return `Vui lòng nhập số CCCD người đi cùng #${i + 1} (Người lớn).`;
       } else {
         if (!comp.date_of_birth || !comp.date_of_birth.trim()) return `Vui lòng chọn ngày sinh cho người đi cùng #${i + 1} (Trẻ em).`;
@@ -1091,7 +1122,7 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
       setWStep2Error('');
       setWizardStep(3);
     } else if (wizardStep === 3) {
-      const err = validateStep3();
+      const err = checkoutIssue() || validateStep3();
       if (err) { setWStep3Error(err); return; }
       setWStep3Error('');
       await handleWizardSubmit();
@@ -1110,7 +1141,7 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
         room_selections: wRoomSelections.filter(s => s.room_type_id > 0),
         booking_type: wStayType,
         check_in: wCheckIn,
-        check_out: wCheckOut,
+        check_out: counterEnd,
         adults: wAdults,
         children: wChildren,
         num_rooms: wNumRooms,
@@ -1154,20 +1185,24 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
   // ============================================================
 
   const renderTabBadge = (tab: BookingTab) => {
-    const count = tab === 'all'
+    const count = tab === 'maintenance_pending' ? totalCount : tab === 'all'
       ? bookings.length
       : tab === 'cancelled'
         ? bookings.filter(b => ['cancelled', 'expired'].includes(b.booking_status)).length
         : bookings.filter(b => b.booking_status === TAB_CONFIG[tab].statusFilter).length;
     if (activeTab !== tab) return null;
-    return <span className="ml-1.5 bg-white/20 text-white text-[10px] px-1.5 py-0.5 rounded-full">{count}</span>;
+    return <span className="ml-1.5 bg-orange-100 text-orange-900 text-[10px] px-1.5 py-0.5 rounded-full">{count}</span>;
   };
 
   const renderBookingRow = (b: any) => {
     const countdown = formatCountdown(b.hold_expires_at);
-    const rooms = b.rooms || [];
+    const rooms = b.booking_rooms || b.rooms || [];
+    const cases: {room_id:number;room_number:string;reason:string;start_date:string;end_date:string|null}[]=b.maintenance_cases||[];
+    const pending=cases.length>0;
     const hasConcreteRoom = rooms.some((r: any) => r.room_id);
-    const totalPaid = b.paid_amount || b.total_amount || rooms.reduce((acc: number, r: any) => acc + (r.base_price || 0), 0);
+    const hourlyUnsettled = b.booking_type==='hourly' && b.booking_status==='checked_in';
+    const totalPaid = b.booking_type==='hourly' ? Number(b.total_price||0) :
+      b.paid_amount || b.total_amount || rooms.reduce((acc: number, r: any) => acc + (r.base_price || 0), 0);
 
     return (
       <TableRow key={b.id}>
@@ -1200,13 +1235,13 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
 
         {/* Ngày */}
         <td className="py-2.5 px-3.5 text-xs text-[#44403C]">
-          <div>{new Date(b.booked_start_time).toLocaleDateString('vi-VN')}</div>
-          <div className="text-[11px] text-[#78716C]">→ {new Date(b.booked_end_time).toLocaleDateString('vi-VN')}</div>
+          <div>{formatDate(b.booked_start_time)}</div>
+          <div className="text-[11px] text-[#78716C]">{(hourlyUnsettled ? 'Dự kiến trả ' : '→ ')+formatDateTime(b.check_out_actual||b.booked_end_time)}</div>
         </td>
 
         {/* Tiền */}
         <td className="py-2.5 px-3.5 text-right">
-          <div className="font-mono text-xs font-bold text-[#1C1917]">{formatMoney(totalPaid)}</div>
+          <div className="font-mono text-xs font-bold text-[#1C1917]">{hourlyUnsettled ? 'Tính khi trả phòng' : formatMoney(totalPaid)}</div>
           {b.refund_amount && (
             <div className="text-[10px] text-[#B4532A]">Hoàn: {formatMoney(b.refund_amount)}</div>
           )}
@@ -1214,7 +1249,12 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
 
         {/* Trạng thái */}
         <td className="py-2.5 px-3.5">
-          {getBookingStatusBadge(b.booking_status)}
+           {pending ? <div className="text-xs text-amber-900">
+            <b className="inline-block rounded-md bg-amber-100 px-2 py-1">Chờ xử lý</b>
+            <p>Đã báo CSKH · Bảo trì</p>
+            {cases.map(c=><p key={c.room_id}>Phòng {c.room_number} · {c.start_date} – {c.end_date || 'Đến khi mở lại'} · {c.reason}</p>)}
+            {b.booking_status==='checked_in'&&<b>Khách đang lưu trú</b>}
+          </div> : getBookingStatusBadge(b.booking_status)}{b.booking_status === 'checked_in' && Date.parse(b.booked_end_time) < Date.now() && <p className="text-xs font-semibold text-red-700">Quá giờ · Xác minh khách đã rời phòng trước khi trả</p>}
           {b.booking_status === 'pending_payment' && (
             <div className={`text-[10px] mt-0.5 font-mono ${countdown.urgent ? 'text-[#DC2626] font-bold animate-pulse' : 'text-[#78716C]'}`}>
               ⏱ {countdown.text}
@@ -1225,6 +1265,14 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
         {/* Thao tác */}
         <td className="py-2.5 px-3.5">
           <div className="flex flex-wrap items-center gap-1">
+            {operate && pending && <>
+              {['confirmed','checked_in'].includes(b.booking_status) && cases.map(c=>{
+                const line=rooms.find((r:any)=>r.room_id===c.room_id);
+                return line && <Button key={c.room_id} variant="secondary" size="sm" onClick={()=>setMove({bookingId:b.id,line})}>Đổi phòng {c.room_number}</Button>
+              })}
+              {b.booking_status!=='checked_in' && (
+                <Button variant="outline" size="sm" onClick={()=>setCareRefund({id:b.id,code:b.booking_code})}>Xử lý hoàn tiền</Button>)}
+            </>}
             {/* Xem chi tiết */}
             <Button
               variant="outline" size="sm"
@@ -1234,8 +1282,11 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
                 try {
                   const detail = await adminService.getBookingDetail(b.id, currentUser.role);
                   if (detail) target = detail;
-                } catch {}
-                setSelectedBooking(target);
+                } catch {
+                  onShowToast('Không tải được chi tiết đơn. Vui lòng thử lại.', 'error');
+                  return;
+                }
+                setSelectedBooking({...target,maintenance_cases:cases});
                 const expectedCount = Math.max(1, Number(target.adults || 1) + Number(target.children || 0));
                 const rawGuests = Array.isArray(target.guests) ? target.guests : [];
                 const mapped = rawGuests.map((g: any) => ({
@@ -1255,11 +1306,11 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
                 setShowDetailDrawer(true);
               }}
             >
-              Chi tiết
+              {operate ? 'Chi tiết' : 'Xem'}
             </Button>
 
             {/* Tab: Chưa thanh toán — Hủy */}
-            {b.booking_status === 'pending_payment' && (
+            {b.booking_status === 'pending_payment' && operate && (
               <>
                 <Button
                   variant="danger" size="sm"
@@ -1272,7 +1323,7 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
             )}
 
             {/* Sửa đơn cho các đơn chưa hoàn tất; vô hiệu hóa khi đã hoàn tất (checked_out) */}
-            {['pending_payment', 'confirmed', 'checked_in', 'checked_out'].includes(b.booking_status) && (
+            {operate && b.booking_type!=='hourly' && ['pending_payment', 'confirmed', 'checked_in', 'checked_out'].includes(b.booking_status) && (
               <Button
                 variant="outline" size="sm"
                 icon={<IconEdit className="w-3.5 h-3.5" />}
@@ -1285,7 +1336,7 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
             )}
 
             {/* Tab: Đang lưu trú — Check-out (Quyết toán & Đền bù) */}
-            {b.booking_status === 'checked_in' && (
+            {operate && b.booking_status === 'checked_in' && (
               <Button
                 variant="secondary" size="sm"
                 icon={<IconCheck className="w-3.5 h-3.5" />}
@@ -1317,7 +1368,7 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
             setWBranchId(Number(e.target.value));
             setWRoomSelections([{ room_type_id: 0, num_rooms: 1 }]);
           }}
-          disabled={currentUser.role === 'manager'}>
+          disabled={currentUser.role !== 'admin'}>
           {branchesList.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
         </select>
       </div>
@@ -1393,7 +1444,7 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
           {(Object.entries(STAY_TYPE_CONFIG) as [StayType, typeof STAY_TYPE_CONFIG[StayType]][]).map(([key, cfg]) => (
             <button
               key={key}
-              onClick={() => setWStayType(key)}
+              onClick={() => {if(key!==wStayType)setWCheckoutTime('');setWStayType(key);}}
               className={`p-2.5 rounded-[6px] border text-left transition-all ${
                 wStayType === key
                   ? 'border-[#B4532A] bg-[#FDF7EE] text-[#B4532A]'
@@ -1401,7 +1452,7 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
               }`}
             >
               <div className="font-semibold text-xs">{cfg.label}</div>
-              <div className="text-[10px] mt-0.5 opacity-75">{cfg.desc}</div>
+              <div className="text-[10px] mt-0.5 opacity-75">Nhận từ {cfg.checkIn}</div>
               <div className="text-[10px] mt-0.5 font-mono font-bold">{cfg.multiplier === 1 ? '100%' : '70%'} giá</div>
             </button>
           ))}
@@ -1412,18 +1463,22 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
       <div className="grid grid-cols-2 gap-3">
         <div>
           <label className="block text-xs font-medium text-[#44403C] mb-1">Ngày check-in *</label>
-          <input type="date" className="w-full border border-[#E5E0D8] rounded-[6px] px-3 py-2 text-xs bg-white focus:outline-none focus:ring-1 focus:ring-[#B4532A]"
-            value={wCheckIn} min={new Date().toISOString().slice(0, 10)}
-            onChange={e => setWCheckIn(e.target.value)} />
+          <DateInput className="w-full border border-[#E5E0D8] rounded-[6px] px-3 py-2 text-xs bg-white focus:outline-none focus:ring-1 focus:ring-[#B4532A]"
+            value={wCheckIn} min={todayVN()}
+            onValueChange={dateValue => setWCheckIn(dateValue)} />
           <div className="text-[10px] text-[#78716C] mt-0.5">Check-in: {STAY_TYPE_CONFIG[wStayType].checkIn}</div>
         </div>
         <div>
           <label className="block text-xs font-medium text-[#44403C] mb-1">Ngày check-out *</label>
-          <input type="date" className="w-full border border-[#E5E0D8] rounded-[6px] px-3 py-2 text-xs bg-white focus:outline-none focus:ring-1 focus:ring-[#B4532A]"
+          <DateInput className="w-full border border-[#E5E0D8] rounded-[6px] px-3 py-2 text-xs bg-white focus:outline-none focus:ring-1 focus:ring-[#B4532A]"
             value={wCheckOut} min={wCheckIn}
-            onChange={e => setWCheckOut(e.target.value)}
+            onValueChange={dateValue => setWCheckOut(dateValue)}
             readOnly={wStayType === 'daily'} />
-          <div className="text-[10px] text-[#78716C] mt-0.5">Check-out: {STAY_TYPE_CONFIG[wStayType].checkOut}</div>
+          <label className="mt-2 block text-xs font-medium text-[#44403C]">Giờ check-out * (giờ Việt Nam)
+            <input type="time" required value={wCheckoutTime} onChange={e=>{setWCheckoutTime(e.target.value);setWStep1Error('');}}
+              className="mt-1 w-full rounded-md border border-[#E5E0D8] bg-white px-3 py-2"/>
+          </label>
+          {wCheckoutTime && checkoutIssue() && <p className="text-xs text-red-700">{checkoutIssue()}</p>}
         </div>
       </div>
 
@@ -1500,16 +1555,15 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
           <input className="w-full border border-[#E5E0D8] rounded-[6px] px-3 py-2 text-xs bg-white focus:outline-none focus:ring-1 focus:ring-[#B4532A] font-mono tracking-widest"
             value={wGuestCCCD} onChange={e => setWGuestCCCD(e.target.value.replace(/\D/g, ''))}
             placeholder="079xxxxxxxxx" maxLength={12} />
-          <div className="text-[10px] text-[#78716C] mt-0.5">9 hoặc 12 chữ số</div>
+          <div className="text-[10px] text-[#78716C] mt-0.5">9 đến 12 chữ số</div>
         </div>
         <div>
           <label className="block text-xs font-medium text-[#44403C] mb-1">Ngày sinh</label>
-          <input
-            type="date"
-            max={new Date().toISOString().slice(0, 10)}
+          <DateInput
+            max={todayVN()}
             className="w-full border border-[#E5E0D8] rounded-[6px] px-3 py-2 text-xs bg-white focus:outline-none focus:ring-1 focus:ring-[#B4532A]"
             value={wGuestDob}
-            onChange={e => setWGuestDob(e.target.value)}
+            onValueChange={dateValue => setWGuestDob(dateValue)}
           />
           <div className="text-[10px] text-[#78716C] mt-0.5">Lưu sẵn cho bước Check-in</div>
         </div>
@@ -1546,12 +1600,11 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
                   </div>
                   <div>
                     <label className="block text-xs text-[#44403C] mb-0.5">Ngày sinh bé *</label>
-                    <input
-                      type="date"
-                      max={new Date().toISOString().slice(0, 10)}
+                    <DateInput
+                      max={todayVN()}
                       className="w-full border border-[#E5E0D8] rounded-[6px] px-3 py-1.5 text-xs bg-white focus:outline-none focus:ring-1 focus:ring-[#B4532A]"
                       value={comp.date_of_birth || ''}
-                      onChange={e => setWCompanions(prev => prev.map((c, i) => i === idx ? { ...c, date_of_birth: e.target.value } : c))}
+                      onValueChange={dateValue => setWCompanions(prev => prev.map((c, i) => i === idx ? { ...c, date_of_birth: dateValue } : c))}
                     />
                   </div>
                 </div>
@@ -1622,10 +1675,10 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
       {/* Tóm tắt */}
       <div className="bg-[#F4F2EE] rounded-[6px] p-3 text-xs space-y-1">
         <div><span className="text-[#78716C]">Loại phòng:</span> <span className="font-medium">{wQuote?.room_type_name || selectedRoomType?.name}</span></div>
-        <div><span className="text-[#78716C]">Lưu trú:</span> <span className="font-medium">{STAY_TYPE_CONFIG[wStayType].label} ({STAY_TYPE_CONFIG[wStayType].desc})</span></div>
-        <div><span className="text-[#78716C]">Ngày:</span> <span className="font-medium">{new Date(wCheckIn).toLocaleDateString('vi-VN')} → {new Date(wCheckOut).toLocaleDateString('vi-VN')}</span></div>
+        <div><span className="text-[#78716C]">Lưu trú:</span> <span className="font-medium">{STAY_TYPE_CONFIG[wStayType].label}</span></div>
+        <div><span className="text-[#78716C]">Ngày:</span> <span className="font-medium">{formatDate(wCheckIn)} {STAY_TYPE_CONFIG[wStayType].checkIn} → {formatDate(wCheckOut)} {wCheckoutTime}</span></div>
         <div><span className="text-[#78716C]">Số phòng:</span> <span className="font-medium">{wNumRooms}</span> | <span className="text-[#78716C]">Người lớn:</span> <span className="font-medium">{wAdults}</span> | <span className="text-[#78716C]">Trẻ em:</span> <span className="font-medium">{wChildren}</span></div>
-        <div><span className="text-[#78716C]">Khách:</span> <span className="font-medium">{wGuestName}</span> — <span className="font-mono">{wGuestCCCD}</span>{wGuestDob ? ` (${new Date(wGuestDob).toLocaleDateString('vi-VN')})` : ''}</div>
+        <div><span className="text-[#78716C]">Khách:</span> <span className="font-medium">{wGuestName}</span> — <span className="font-mono">{wGuestCCCD}</span>{wGuestDob ? ` (${formatDate(wGuestDob)})` : ''}</div>
       </div>
 
       {/* Chọn phòng cụ thể theo từng loại phòng */}
@@ -1772,20 +1825,29 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
   // ============================================================
   return (
     <div className="space-y-5">
-      <CustomerRequestsPanel currentUser={currentUser} selectedBranchId={selectedBranchId} />
+      {<CustomerRequestsPanel currentUser={currentUser} selectedBranchId={selectedBranchId} />}
       {/* ===== HEADER & TOP ACTIONS ===== */}
       <div className="flex items-center justify-between gap-3">
         <div>
-          <h2 className="text-sm font-bold text-[#1C1917]">Quản lý Booking</h2>
-          <p className="text-xs text-[#78716C]">Theo dõi và xử lý tất cả đơn đặt phòng</p>
+          <h2 className="text-sm font-bold text-[#1C1917]">{operate?'Quản lý booking':'Giám sát booking'}</h2>
+          <p className="text-xs text-[#78716C]">{operate ? 'Theo dõi và xử lý đơn tại chi nhánh' : 'Chỉ xem thông tin đặt phòng'}</p>
         </div>
-        <Button
+        {operate && showCounter && currentUser.branchId && (
+          <CounterBooking branch={currentUser.branchId} close={()=>setShowCounter(false)}
+            continueBooking={draft=>{setShowCounter(false);openWizard(draft);}}
+            booked={code=>{
+              setShowCounter(false);setActiveTab('all');setDateView('all');setCurrentPage(1);
+              setFilterBookingType('all');setSearchQuery(code);
+              onShowToast('Đã giao phòng · '+code,'success');
+            }} />
+        )}
+        {operate && <Button
           variant="primary" size="sm"
           icon={<IconPlus className="w-4 h-4" />}
-          onClick={openWizard}
+          onClick={()=>setShowCounter(true)}
         >
           Tạo đơn tại quầy
-        </Button>
+        </Button>}
       </div>
 
       {/* ===== 6 TABS ===== */}
@@ -1794,7 +1856,7 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
           {(Object.keys(TAB_CONFIG) as BookingTab[]).map(tab => (
             <button
               key={tab}
-              onClick={() => { setActiveTab(tab); setCurrentPage(1); }}
+              onClick={() => { setActiveTab(tab); setCurrentPage(1); if(tab==='maintenance_pending'){setDateView('all');setDateSub('all');} }}
               className={`flex-shrink-0 px-4 py-3 text-xs font-semibold transition-colors whitespace-nowrap border-b-2 ${
                 activeTab === tab
                   ? 'border-[#B4532A] text-[#B4532A] bg-[#FDF7EE]'
@@ -1901,17 +1963,15 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
 
               {dateSub === 'custom' && (
                 <div className="flex items-center gap-1.5 ml-2">
-                  <input
-                    type="date"
+                  <DateInput
                     value={dateFrom}
-                    onChange={e => { setDateFrom(e.target.value); setCurrentPage(1); }}
+                    onValueChange={dateValue => { setDateFrom(dateValue); setCurrentPage(1); }}
                     className="border border-[#E5E0D8] rounded px-2 py-0.5 text-[11px] bg-white focus:outline-none focus:ring-1 focus:ring-[#B4532A]"
                   />
                   <span className="text-xs text-[#78716C]">→</span>
-                  <input
-                    type="date"
+                  <DateInput
                     value={dateTo}
-                    onChange={e => { setDateTo(e.target.value); setCurrentPage(1); }}
+                    onValueChange={dateValue => { setDateTo(dateValue); setCurrentPage(1); }}
                     className="border border-[#E5E0D8] rounded px-2 py-0.5 text-[11px] bg-white focus:outline-none focus:ring-1 focus:ring-[#B4532A]"
                   />
                 </div>
@@ -1937,6 +1997,7 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
             onChange={e => { setFilterBookingType(e.target.value); setCurrentPage(1); }}
           >
             <option value="all">Tất cả loại lưu trú</option>
+              <option value="hourly">Theo giờ</option>
             <option value="overnight">Qua đêm</option>
             <option value="daily">Trong ngày</option>
             <option value="extended">Qua ngày</option>
@@ -1999,14 +2060,14 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
                 age,
               };
             }),
-            true
+            true, selectedBooking.source === 'admin'
           );
           const allGuestsComplete =
             detailGuests.length > 0 &&
             detailGuests.every(g => g.full_name.trim() && g.date_of_birth) &&
             detailDocErrors.length === 0;
           const isCheckoutToday = selectedBooking.booked_end_time
-            ? new Date(selectedBooking.booked_end_time).toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }) === todayVN()
+            ? bangkokDateString(new Date(selectedBooking.booked_end_time)) === todayVN()
             : false;
 
           const handleSaveDetailGuests = async () => {
@@ -2065,7 +2126,7 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
           return (
             <div className="flex flex-wrap items-center justify-end gap-2 w-full">
               <Button variant="outline" size="md" onClick={() => setShowDetailDrawer(false)}>Đóng</Button>
-              {['pending_payment', 'confirmed', 'checked_in'].includes(selectedBooking.booking_status) && detailGuestsDirty && (
+              {operate && ['pending_payment', 'confirmed', 'checked_in'].includes(selectedBooking.booking_status) && detailGuestsDirty && (
                 <Button
                   variant="secondary"
                   size="md"
@@ -2075,7 +2136,7 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
                   {detailGuestsSaving ? 'Đang lưu...' : 'Lưu thông tin khách'}
                 </Button>
               )}
-              {selectedBooking.booking_status === 'confirmed' && (
+              {operate && selectedBooking.booking_status === 'confirmed' && !selectedBooking.maintenance_cases?.length && (
                 <Button
                   variant="primary"
                   size="md"
@@ -2086,7 +2147,7 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
                   {detailCheckInLoading ? 'Đang Check-in...' : 'Check-in'}
                 </Button>
               )}
-              {selectedBooking.booking_status === 'checked_in' && (dateView === 'checkout_today' || isCheckoutToday) && (
+              {operate && selectedBooking.booking_status === 'checked_in' && (dateView === 'checkout_today' || isCheckoutToday) && (
                 <Button
                   variant="secondary"
                   size="md"
@@ -2101,7 +2162,7 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
         })()}
       >
         {selectedBooking && (() => {
-          const canEditGuests = ['pending_payment', 'confirmed', 'checked_in'].includes(selectedBooking.booking_status);
+          const canEditGuests = operate && ['pending_payment', 'confirmed', 'checked_in'].includes(selectedBooking.booking_status);
           const totalRoomCapacity = (selectedBooking.rooms || []).reduce((sum: number, r: any) => sum + Number(r.max_occupancy || 2), 0) || 2;
           const refDate = selectedBooking.booked_start_time ? new Date(selectedBooking.booked_start_time) : new Date();
           const calcAge = (dob: string) => {
@@ -2123,15 +2184,15 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
           return (
           <div className="space-y-4 text-xs">
             <div className="flex items-center gap-2">
-              {getBookingStatusBadge(selectedBooking.booking_status)}
+              {selectedBooking.maintenance_cases?.length ? <b className="text-amber-800">Chờ xử lý · Đã báo CSKH</b> : getBookingStatusBadge(selectedBooking.booking_status)}{selectedBooking.booking_status === 'checked_in' && Date.parse(selectedBooking.booked_end_time) < Date.now() && <p className="text-xs font-semibold text-red-700">Quá giờ · Xác minh khách đã rời phòng trước khi trả</p>}
               <span className="font-mono font-bold text-[#B4532A]">{selectedBooking.booking_code}</span>
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div><span className="text-[#78716C]">Loại lưu trú</span><div className="font-medium">{getStayTypeLabel(selectedBooking.booking_type)}</div></div>
               <div><span className="text-[#78716C]">Nguồn</span><div className="font-medium">{selectedBooking.source === 'admin' ? 'Tại quầy' : 'Online'}</div></div>
-              <div><span className="text-[#78716C]">Check-in</span><div className="font-medium">{new Date(selectedBooking.booked_start_time).toLocaleString('vi-VN')}</div></div>
-              <div><span className="text-[#78716C]">Check-out</span><div className="font-medium">{new Date(selectedBooking.booked_end_time).toLocaleString('vi-VN')}</div></div>
+              <div><span className="text-[#78716C]">Check-in</span><div className="font-medium">{formatDateTime(selectedBooking.booked_start_time)}</div></div>
+              <div><span className="text-[#78716C]">Check-out</span><div className="font-medium">{(selectedBooking.booking_type==='hourly' && !selectedBooking.check_out_actual ? 'Dự kiến ' : '') + formatDateTime(selectedBooking.check_out_actual || selectedBooking.booked_end_time)}</div></div>
               <div><span className="text-[#78716C]">Người lớn</span><div className="font-medium">{selectedBooking.adults}</div></div>
               <div><span className="text-[#78716C]">Trẻ em</span><div className="font-medium">{selectedBooking.children}</div></div>
               <div>
@@ -2145,6 +2206,7 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
             </div>
 
             <div className="border-t border-[#E5E0D8] pt-3">
+              <div className="mb-2">Chi nhánh: <strong>{selectedBooking.apartment_name || '—'}</strong></div>
               <div className="font-semibold text-[#44403C] mb-2">Khách hàng</div>
               <div className="space-y-1">
                 <div><span className="text-[#78716C]">Tên:</span> <span className="font-medium">{selectedBooking.customer_name || '—'}</span></div>
@@ -2202,7 +2264,7 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
                         age: gAge,
                       };
                     }),
-                    true
+                    true, selectedBooking.source === 'admin'
                   );
                   const errMap = new Map<number, string>();
                   for (const de of docErrors) errMap.set(de.index, de.message);
@@ -2280,12 +2342,11 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
 
                         <div>
                           <label className="text-[10px] text-[#78716C] block mb-0.5">Ngày sinh *</label>
-                          <input
-                            type="date"
+                          <DateInput
                             disabled={!canEditGuests}
                             value={g.date_of_birth}
-                            onChange={e => {
-                              const val = e.target.value;
+                            onValueChange={dateValue => {
+                              const val = dateValue;
                               setDetailGuests(prev => prev.map((row, i) => i === idx ? { ...row, date_of_birth: val } : row));
                               setDetailGuestsDirty(true);
                             }}
@@ -2297,14 +2358,14 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
 
                         <div>
                           <label className="text-[10px] text-[#78716C] block mb-0.5">
-                            {isChildUnder15 ? 'Mã định danh (12 số)' : 'CCCD (12 số) *'}
+                            {isChildUnder15 ? 'Mã định danh (12 số)' : selectedBooking.source === 'admin' ? 'CCCD (9–12 số) *' : 'CCCD (12 số) *'}
                           </label>
                           <input
                             type="text"
                             disabled={!canEditGuests}
                             maxLength={12}
                             value={g.doc_number}
-                            placeholder={isChildUnder15 ? '12 chữ số định danh...' : '12 chữ số CCCD...'}
+                            placeholder={isChildUnder15 ? '12 chữ số định danh...' : selectedBooking.source === 'admin' ? '9–12 chữ số...' : '12 chữ số CCCD...'}
                             onChange={e => {
                               const val = e.target.value.replace(/\D/g, '');
                               setDetailGuests(prev => prev.map((row, i) => i === idx ? { ...row, doc_number: val } : row));
@@ -2343,10 +2404,10 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
               </div>
             </div>
 
-            {selectedBooking.rooms?.length > 0 && (
+            {(selectedBooking.booking_rooms || selectedBooking.rooms)?.length > 0 && (
               <div className="border-t border-[#E5E0D8] pt-3">
                 <div className="font-semibold text-[#44403C] mb-2">Phòng</div>
-                {selectedBooking.rooms.map((r: any, i: number) => (
+                {(selectedBooking.booking_rooms || selectedBooking.rooms).map((r: any, i: number) => (
                   <div key={i} className="flex justify-between items-center py-1.5 border-b border-[#F4F2EE] last:border-0">
                     <div>
                       <span className="font-medium">{r.room_type_name}</span>
@@ -2355,12 +2416,25 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
                       {r.pricing_snapshot?.extra_bed&&<p className="text-[11px] text-[#78716C]">Nệm phụ: +{formatMoney(r.pricing_snapshot.extra_bed_price_per_night)}/đêm · {r.pricing_snapshot.nights} đêm</p>}
                       {!r.room_id && <span className="ml-1 italic text-[#78716C]">chưa gán</span>}
                     </div>
+                    {operate && r.id && ['confirmed','checked_in'].includes(selectedBooking.booking_status) &&
+                      <Button size="sm" variant="secondary" onClick={()=>setMove({bookingId:selectedBooking.id,line:r})}>
+                        {r.room_id?'Đổi phòng':'Gán phòng'}
+                      </Button>}
                     <span className="font-mono font-bold">{formatMoney(r.pricing_snapshot ? Number(r.unit_price||0)+Number(r.pricing_snapshot.extra_bed_total||0) : r.base_price)}</span>
                   </div>
                 ))}
               </div>
             )}
 
+            {selectedBooking.room_assignments?.length>0 && (
+              <div className="border-t border-[#E5E0D8] pt-3">
+                <h3 className="font-semibold mb-2">Lịch sử phân phòng</h3>
+                {selectedBooking.room_assignments.map((leg:any)=>(
+                  <p key={leg.id}>Phòng {leg.room_number} · {formatDateTime(leg.started_at)} đến {leg.ended_at ? formatDateTime(leg.ended_at) : 'hiện tại'}
+                    {leg.reason ? ' · '+leg.reason : ''}{leg.staff_name ? ' · '+leg.staff_name : ''}</p>
+                ))}
+              </div>
+            )}
             {selectedBooking.services?.length > 0 && (
               <div className="border-t border-[#E5E0D8] pt-3">
                 <div className="font-semibold text-[#44403C] mb-2">Dịch vụ thêm</div>
@@ -2460,6 +2534,14 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
       </Drawer>
 
       {/* ===== MODAL: TẠO BOOKING 3 BƯỚC ===== */}
+      {hourlyCheckout && <HourlyCheckout bookingId={hourlyCheckout} close={()=>setHourlyCheckout(undefined)}
+        done={amount=>{setHourlyCheckout(undefined);onShowToast('Đã quyết toán '+formatMoney(amount),'success');void fetchBookings();fetchDateCounts();}}/>}
+      {careRefund && <MaintenanceRefund booking={careRefund} close={()=>setCareRefund(undefined)} done={()=>{
+        setCareRefund(undefined);onShowToast('Đã hủy đơn và xử lý hoàn tiền theo số thực thu.','success');void fetchBookings();void fetchDateCounts();
+      }}/>}
+      {move && <MoveRoom bookingId={move.bookingId} line={move.line} close={()=>setMove(undefined)}
+        done={async()=>{setMove(undefined);onShowToast('Đã cập nhật phòng','success');void fetchBookings();
+          if(showDetailDrawer){setShowDetailDrawer(false);setSelectedBooking(null);}}}/>}
       <Modal
         isOpen={showWizard}
         onClose={() => { if (!wizardSubmitting.current) setShowWizard(false); }}
@@ -2808,7 +2890,7 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
                   <select
                     value={editBranchId}
                     onChange={e => handleEditBranchChange(Number(e.target.value))}
-                    disabled={currentUser.role === 'manager'}
+                    disabled={currentUser.role !== 'admin'}
                     className="w-full border border-[#E5E0D8] rounded-[6px] px-2.5 py-1.5 text-xs bg-white focus:outline-none focus:ring-1 focus:ring-[#B4532A]"
                   >
                     {branchesList.map(b => (
@@ -2895,12 +2977,11 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
                   <label className="text-[11px] font-medium text-[#78716C] block mb-1">
                     Ngày Check-in {editTarget.booking_status === 'checked_in' && '(Đã nhận phòng)'}
                   </label>
-                  <input
-                    type="date"
+                  <DateInput
                     disabled={editTarget.booking_status === 'checked_in'}
                     min={todayVN()}
                     value={editNewCheckIn}
-                    onChange={e => handleEditCheckInChange(e.target.value)}
+                    onValueChange={dateValue => handleEditCheckInChange(dateValue)}
                     className={`w-full border rounded-[6px] px-3 py-1.5 text-xs focus:outline-none ${
                       editTarget.booking_status === 'checked_in'
                         ? 'bg-[#E5E0D8]/40 text-[#78716C] cursor-not-allowed border-[#E5E0D8]'
@@ -2914,15 +2995,14 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
                   <label className="text-[11px] font-medium text-[#78716C] block mb-1">
                     Ngày Check-out * {editTarget.booking_status === 'checked_in' && '(Chỉ được gia hạn tăng)'}
                   </label>
-                  <input
-                    type="date"
+                  <DateInput
                     min={
                       editTarget.booking_status === 'checked_in'
                         ? addDays(editTarget.booked_end_time, 1)
                         : (editNewCheckIn ? addDays(editNewCheckIn, 1) : todayVN())
                     }
                     value={editNewCheckout}
-                    onChange={e => handleEditCheckoutChange(e.target.value)}
+                    onValueChange={dateValue => handleEditCheckoutChange(dateValue)}
                     className="w-full border border-[#E5E0D8] rounded-[6px] px-3 py-1.5 text-xs bg-white focus:outline-none focus:ring-1 focus:ring-[#B4532A]"
                   />
                 </div>

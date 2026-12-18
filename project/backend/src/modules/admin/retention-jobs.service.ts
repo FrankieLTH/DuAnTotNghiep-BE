@@ -5,7 +5,7 @@ import { AuditLogService } from './audit-log.service';
 
 export interface RetentionConfig {
   photoDeleteGraceDaysAfterCheckout: number; // Mặc định 0 (xóa ngay khi check-out) hoặc X ngày dự phòng
-  dataAnonymizeMonthsAfterCheckout: number; // Mặc định 36 tháng
+  dataAnonymizeMonthsAfterCheckout: number; // Tối đa 48 tháng
 }
 
 export interface RetentionJobLog {
@@ -24,28 +24,11 @@ export class RetentionJobsService {
   // Cấu hình thời hạn lưu trữ (có thể cấu hình bởi Admin)
   private config: RetentionConfig = {
     photoDeleteGraceDaysAfterCheckout: 0,
-    dataAnonymizeMonthsAfterCheckout: 36,
+    dataAnonymizeMonthsAfterCheckout: 48,
   };
 
   // Nhật ký các lần chạy job xóa dữ liệu
-  private jobExecutionLogs: RetentionJobLog[] = [
-    {
-      id: 'JOB-LOG-01',
-      job_type: 'PHOTO_CLEANUP',
-      executed_at: dayjs().subtract(1, 'day').format('YYYY-MM-DD HH:mm:ss'),
-      records_processed: 12,
-      status: 'SUCCESS',
-      details: 'Đã xóa an toàn 12 file ảnh CCCD của các đơn đã check-out và cập nhật doc_deleted_at.',
-    },
-    {
-      id: 'JOB-LOG-02',
-      job_type: 'ANONYMIZATION',
-      executed_at: dayjs().subtract(1, 'day').format('YYYY-MM-DD 02:00:00'),
-      records_processed: 5,
-      status: 'SUCCESS',
-      details: 'Đã ẩn danh hóa PII của 5 khách lưu trú sau 36 tháng kể từ ngày check-out.',
-    },
-  ];
+  private jobExecutionLogs: RetentionJobLog[] = [];
 
   constructor(
     private readonly dataSource: DataSource,
@@ -64,7 +47,7 @@ export class RetentionJobsService {
    */
   updateConfig(newConfig: Partial<RetentionConfig>, actor: string) {
     const oldConfig = { ...this.config };
-    this.config = { ...this.config, ...newConfig };
+    this.config = { ...this.config, ...newConfig, dataAnonymizeMonthsAfterCheckout: 48 };
 
     this.auditLogService.log({
       actor,
@@ -100,21 +83,13 @@ export class RetentionJobsService {
 
       // 3. Số bản ghi khách lưu trú đã được ẩn danh
       const [anonymizedGuests] = await this.dataSource.query(
-        `SELECT COUNT(*) AS count FROM booking_guests WHERE name = 'Khách lưu trú đã ẩn danh'`,
+        `SELECT COUNT(*) AS count FROM bookings WHERE is_archived=1`,
       );
 
-      // 4. Số bản ghi sắp đến hạn 36 tháng (trong vòng 30 ngày tới)
-      const cutoff35Months = dayjs().subtract(35, 'month').format('YYYY-MM-DD');
-      const cutoff36Months = dayjs().subtract(36, 'month').format('YYYY-MM-DD');
       const [upcomingAnonymization] = await this.dataSource.query(
-        `SELECT COUNT(bg.id) AS count
-         FROM booking_guests bg
-         JOIN BOOKINGS b ON bg.bookings_id = b.id
-         WHERE bg.name != 'Khách lưu trú đã ẩn danh'
-           AND (b.check_out_actual <= ? AND b.check_out_actual >= ?)`,
-        [cutoff35Months, cutoff36Months],
-      );
-
+        `SELECT COUNT(*) AS count FROM bookings WHERE is_archived=0
+         AND booking_status IN ('checked_out','cancelled','expired')
+         AND COALESCE(check_out_actual,cancelled_at,booked_end_time) < MAKEDATE(YEAR(CURDATE())-2,1)`);
       return {
         stats: {
           deleted_photos_count: Number(deletedPhotos?.count || 0),
@@ -208,79 +183,6 @@ export class RetentionJobsService {
         records_processed: 0,
         status: 'FAILED',
         details: `Lỗi thực thi: ${err.message}`,
-      };
-      this.jobExecutionLogs.unshift(failedLog);
-      throw err;
-    }
-  }
-
-  /**
-   * JOB 2: Hằng ngày: check_out + 36 tháng thì ẩn danh name, date_of_birth, doc_number
-   * Giữ nguyên dòng để không phá BOOKINGS và TRANSACTION
-   */
-  async runAnonymizationJob(actor: string = 'system_cron_job'): Promise<RetentionJobLog> {
-    const startTime = new Date().toISOString();
-    try {
-      const months = this.config.dataAnonymizeMonthsAfterCheckout || 36;
-      const cutoffDate = dayjs().subtract(months, 'month').format('YYYY-MM-DD HH:mm:ss');
-
-      // Tìm các khách đã check-out trước ngày cutoffDate mà chưa được ẩn danh
-      const guestsToAnonymize = await this.dataSource.query(
-        `SELECT bg.id, b.id AS booking_id, b.booking_code
-         FROM booking_guests bg
-         JOIN BOOKINGS b ON bg.bookings_id = b.id
-         WHERE bg.name != 'Khách lưu trú đã ẩn danh'
-           AND (
-             (b.check_out_actual IS NOT NULL AND b.check_out_actual <= ?)
-             OR (b.booked_end_time <= ?)
-           )`,
-        [cutoffDate, cutoffDate],
-      );
-
-      let processedCount = 0;
-      for (const guest of guestsToAnonymize) {
-        await this.dataSource.query(
-          `UPDATE booking_guests
-           SET name = 'Khách lưu trú đã ẩn danh',
-               date_of_birth = NULL,
-               doc_number = NULL,
-               doc_image_front = NULL,
-               doc_image_back = NULL,
-               doc_deleted_at = IFNULL(doc_deleted_at, NOW())
-           WHERE id = ?`,
-          [guest.id],
-        );
-        processedCount++;
-      }
-
-      const logEntry: RetentionJobLog = {
-        id: `ANON_${Date.now()}`,
-        job_type: 'ANONYMIZATION',
-        executed_at: startTime,
-        records_processed: processedCount,
-        status: 'SUCCESS',
-        details: `Đã hoàn tất ẩn danh hóa PII cho ${processedCount} hồ sơ lưu trú đã qua ${months} tháng kể từ khi trả phòng.`,
-      };
-
-      this.jobExecutionLogs.unshift(logEntry);
-
-      await this.auditLogService.log({
-        actor,
-        action: 'RUN_ANONYMIZATION_JOB',
-        entity_type: 'DATA_RETENTION',
-        entity_id: 0, // retention jobs have no numeric id; the job id is kept in new_value
-        new_value: logEntry,
-      });
-
-      return logEntry;
-    } catch (err: any) {
-      const failedLog: RetentionJobLog = {
-        id: `ANON_ERR_${Date.now()}`,
-        job_type: 'ANONYMIZATION',
-        executed_at: startTime,
-        records_processed: 0,
-        status: 'FAILED',
-        details: `Lỗi ẩn danh: ${err.message}`,
       };
       this.jobExecutionLogs.unshift(failedLog);
       throw err;

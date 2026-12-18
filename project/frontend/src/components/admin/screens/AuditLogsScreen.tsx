@@ -146,7 +146,7 @@ function formatAuditValue(raw: string): string[] {
     try {
       const parsed = JSON.parse(trimmed);
       if (Array.isArray(parsed)) {
-        return parsed.length === 0 ? ['Không có'] : [parsed.join(', ')];
+        return parsed.length === 0 ? ['Không có'] : [parsed.map(v => formatDateValue(String(v))).join(', ')];
       }
       if (parsed && typeof parsed === 'object') {
         const entries = Object.entries(parsed).filter(([, v]) => v !== null && v !== undefined && v !== '');
@@ -155,14 +155,14 @@ function formatAuditValue(raw: string): string[] {
           const kLabel = FIELD_LABELS[k] || k.replace(/_/g, ' ');
           let vStr = '';
           if (Array.isArray(v)) {
-            vStr = v.join(', ');
+            vStr = v.map(item => formatDateValue(String(item))).join(', ');
           } else if (typeof v === 'boolean') {
             vStr = v ? 'Có' : 'Không';
           } else if (typeof v === 'number' && /(price|amount|total|surcharge)/i.test(k)) {
             vStr = `${v.toLocaleString('vi-VN')}đ`;
           } else {
             const s = String(v);
-            vStr = VALUE_LABELS[s.toLowerCase()] || s;
+            vStr = VALUE_LABELS[s.toLowerCase()] || formatDateValue(s);
           }
           return `${kLabel}: ${vStr}`;
         });
@@ -171,7 +171,7 @@ function formatAuditValue(raw: string): string[] {
       // Fallback to raw string
     }
   }
-  return [trimmed];
+  return [formatDateValue(trimmed)];
 }
 
 interface AuditLogsScreenProps {
@@ -398,3 +398,4 @@ export const AuditLogsScreen: React.FC<AuditLogsScreenProps> = ({
     </div>
   );
 };
+import { formatDateValue } from '../../../utils/dateDisplay';

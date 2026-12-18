@@ -2,6 +2,11 @@ import { Injectable, Logger } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { OnEvent } from '@nestjs/event-emitter';
 import { AvailabilityService } from './availability.service';
+import { RoomInventoryService } from './room-inventory.service';
+import { bookingParty, ChildGroups, findGuestRoomPlan } from '@shared/guest-booking';
+import { computeStayWindow } from '@shared/stay-window';
+import { nearbyRooms } from '@shared/front-desk';
+import { isStayBookableNow } from '../customer/customer-stay-window';
 import {
   SearchCriteria,
   AvailableRoomType,
@@ -21,7 +26,83 @@ export class BasketService {
   constructor(
     private readonly dataSource: DataSource,
     private readonly availabilityService: AvailabilityService,
+    private readonly inventory: RoomInventoryService,
   ) {}
+
+  async searchGuestBaskets(criteria: SearchCriteria, groups: ChildGroups): Promise<Basket[]> {
+    const party = bookingParty(criteria.adults, criteria.children, groups);
+    if (!party) return [];
+    const window = computeStayWindow(criteria.checkIn, criteria.checkOut, criteria.stayType);
+    const start = new Date(`${window.startAt}+07:00`);
+    const end = new Date(`${window.endAt}+07:00`);
+    if (!isStayBookableNow(start, end)) return [];
+    const typeRows: { id: number }[] = await this.dataSource.query(
+      'SELECT id FROM room_types WHERE is_active = 1' + (criteria.apartmentId ? ' AND apartment_id = ?' : '') + ' ORDER BY id',
+      criteria.apartmentId ? [criteria.apartmentId] : [],
+    );
+    const units = await this.inventory.available(typeRows.map(row => Number(row.id)), start, end, undefined, 0, criteria.apartmentId);
+    type Offer = ReturnType<RoomInventoryService['guestOffer']>;
+    const branches = new Map<number, Offer[]>();
+    for (const unit of units) {
+      const branch = branches.get(unit.type.apartment_id) ?? [];
+      branch.push(this.inventory.guestOffer(unit, window.nightsOrDays, window.priceFactor));
+      branches.set(unit.type.apartment_id, branch);
+    }
+    const baskets: Basket[] = [];
+    for (const [apartmentId, offers] of branches) {
+      const plan = findGuestRoomPlan(offers, party, { roomCount: criteria.autoRooms ? undefined : criteria.rooms });
+      if (!plan) continue;
+      const signature = (offer:Offer) => [offer.unit.type.id,offer.roomTotal,offer.childFee,offer.capacity,
+        offer.childCapacity,offer.unit.features.map(f=>f.id).join(',')].join(':');
+      const shortlist = nearbyRooms(plan.assignments.map(({room}) => offers
+        .filter(offer=>signature(offer)===signature(room))
+        .map(offer=>({offer,id:offer.id,floor:offer.unit.room.floor,roomNumber:offer.unit.room.room_number}))));
+      const items = new Map<string, Basket['items'][number]>();
+      for (const [index,assignment] of plan.assignments.entries()) {
+        const room = shortlist[index]?.offer ?? assignment.room;
+        const { unit, snapshot } = room;
+        const key = `${unit.type.id}-${unit.features.map(feature => feature.id).join('-')}`;
+        const item = items.get(key) ?? {
+          variantKey: key,
+          roomTypeId: unit.type.id,
+          roomId: room.id,
+          roomIds: [],
+          roomTypeName: unit.type.name,
+          quantity: 0,
+          maxOccupancy: room.capacity,
+          childCapacity: room.childCapacity,
+          childFee: room.childFee,
+          basePrice: Number(unit.type.base_price),
+          unitPrice: room.roomTotal,
+          area: Number(unit.type.area || 0),
+          bedConfig: unit.type.bed_config,
+          features: snapshot.features,
+          featurePricePerNight: snapshot.feature_price_per_night,
+          guests: [],
+        };
+        item.quantity++;
+        item.roomIds.push(room.id);
+        item.guests.push({ adults: assignment.adults, children: assignment.children });
+        items.set(key, item);
+      }
+      const count = plan.assignments.length;
+      const spare = plan.capacity - party.capacity;
+      baskets.push({
+        id: `guest-${apartmentId}-${count}`, apartmentId,
+        apartmentName: offers[0].unit.room.apartment?.name,
+        items: [...items.values()], totalRooms: count, totalCapacity: plan.capacity, spare,
+        roomSubtotal: plan.roomTotal, childSurchargeTotal: plan.childSurcharge,
+        totalPrice: plan.total, nightlyPrice: Math.round(plan.total / window.nightsOrDays),
+        tags: spare === 0 ? ['exact_fit'] : [], reasons: [],
+      });
+    }
+    const byValue = (a: Basket, b: Basket) => a.totalPrice - b.totalPrice || a.totalRooms - b.totalRooms || a.spare - b.spare;
+    baskets.sort(byValue);
+    if (baskets.length) baskets[0].tags.push('cheapest');
+    return criteria.sort === 'price_desc'
+      ? [...baskets].sort((a, b) => b.totalPrice - a.totalPrice || byValue(a, b))
+      : baskets;
+  }
 
   /**
    * Xóa toàn bộ cache khi có booking mới hoặc phòng thay đổi trạng thái

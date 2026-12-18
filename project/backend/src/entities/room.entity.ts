@@ -99,21 +99,6 @@ export class RoomType {
   created_at: Date;
 }
 
-@Entity('room_groups')
-export class RoomGroup {
-  @PrimaryGeneratedColumn()
-  id: number;
-
-  @Column({ unique: true })
-  name: string;
-
-  @Column({ default: true })
-  is_active: boolean;
-
-  @CreateDateColumn()
-  created_at: Date;
-}
-
 @Entity('room_features')
 export class RoomFeature {
   @PrimaryGeneratedColumn()
@@ -177,7 +162,7 @@ export class Room {
   @JoinColumn({ name: 'apartment_id' })
   apartment: Apartment;
 
-  @Column()
+  @Column({nullable:true})
   room_type_id: number;
 
   @ManyToOne(() => RoomType)
@@ -189,13 +174,6 @@ export class Room {
 
   @Column({ type: 'int', default: 1 })
   floor: number;
-
-  @Column({ type: 'int', nullable: true })
-  room_group_id?: number | null;
-
-  @ManyToOne(() => RoomGroup, { nullable: true, onDelete: 'SET NULL' })
-  @JoinColumn({ name: 'room_group_id' })
-  room_group?: RoomGroup | null;
 
   @Column({ type: 'text', nullable: true })
   note?: string | null;
@@ -211,10 +189,6 @@ export class Room {
 
   @Column({ type: 'varchar', length: 500, nullable: true, comment: 'Mô tả đặc điểm đặc biệt của phòng (nhập tay, không ảnh hưởng giá)' })
   special_features?: string | null;
-
-  get room_group_name(): string | undefined {
-    return this.room_group?.name;
-  }
 
   get blocked_periods(): any[] {
     return this.room_blocks || [];
@@ -265,6 +239,9 @@ export class Amenity {
 
   @Column({ nullable: true })
   category: string;
+
+  @Column({ type: 'boolean', default: true })
+  is_active: boolean;
 }
 
 @Entity('room_images')

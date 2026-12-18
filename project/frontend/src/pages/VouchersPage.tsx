@@ -1,3 +1,4 @@
+import { formatDate } from '../utils/dateDisplay';
 import React, { useEffect, useState } from 'react';
 import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
@@ -9,7 +10,7 @@ interface VouchersPageProps {
 }
 
 const vnd = (value: number) => Math.round(value).toLocaleString('vi-VN');
-const formatDate = (value?: string | null) => value ? new Date(value).toLocaleDateString('vi-VN') : 'Không giới hạn';
+const voucherDate = (value?: string | null) => value ? formatDate(value) : 'Không giới hạn';
 
 const describeVoucher = (voucher: VoucherPublic) => {
   const parts = [
@@ -88,7 +89,7 @@ export const VouchersPage: React.FC<VouchersPageProps> = ({ onGoHome, onBookNow 
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-4 text-xs text-secondary-sand/80">
-                <span>📅 HSD: {formatDate(featured.end_date)}</span>
+                <span>📅 HSD: {voucherDate(featured.end_date)}</span>
                 {featured.min_order_value > 0 && <><span>•</span><span>Đơn từ {vnd(featured.min_order_value)}đ</span></>}
               </div>
             </div>
@@ -127,7 +128,7 @@ export const VouchersPage: React.FC<VouchersPageProps> = ({ onGoHome, onBookNow 
                     <Badge variant="signature">
                       {voucher.discount_type === 'percentage' ? `Giảm ${voucher.discount_value}%` : `Giảm ${vnd(voucher.discount_value)}đ`}
                     </Badge>
-                    <span className="text-[11px] text-brand-earth/60 font-medium">HSD: {formatDate(voucher.end_date)}</span>
+                    <span className="text-[11px] text-brand-earth/60 font-medium">HSD: {voucherDate(voucher.end_date)}</span>
                   </div>
                   <h4 className="text-base font-serif font-bold text-brand-earth">{voucher.title}</h4>
                   <p className="text-xs text-brand-earth/70 leading-relaxed">{describeVoucher(voucher)}</p>

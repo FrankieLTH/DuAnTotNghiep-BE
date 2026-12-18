@@ -1,0 +1,11 @@
+[Unit]
+Description=Run bookings retention in Vietnam local time
+
+[Timer]
+Unit=dbg-retention@bookings.service
+OnCalendar=*-01-01 00:01:00 Asia/Ho_Chi_Minh
+Persistent=true
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

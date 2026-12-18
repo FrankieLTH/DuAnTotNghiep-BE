@@ -41,7 +41,7 @@ export class PinDeliveryService {
     }
   }
 
-  async ensureAndSend(bookingId: number, actor = 'system', throwOnMailError = false) {
+  async ensureAndSend(bookingId: number, actor = 'system', throwOnMailError = false, roomId?: number) {
     const [booking] = await this.db.query(
       `SELECT b.id, b.booking_code, b.booking_status, b.verification_status,
               b.booked_start_time, b.booked_end_time, b.lock_email, b.customer_id, b.checkout_data,
@@ -60,9 +60,9 @@ export class PinDeliveryService {
 
     const [room] = await this.db.query(
       `SELECT br.room_id, r.room_number
-       FROM Booking_rooms br LEFT JOIN rooms r ON r.id = br.room_id
-       WHERE br.bookings_id = ? AND br.room_id IS NOT NULL LIMIT 1`,
-      [bookingId],
+       FROM Booking_rooms br LEFT JOIN rooms r ON r.room_id = br.room_id
+       WHERE br.bookings_id = ? AND br.room_id IS NOT NULL AND (? IS NULL OR br.room_id=?) ORDER BY br.id LIMIT 1`,
+      [bookingId,roomId ?? null,roomId ?? null],
     );
     if (!room?.room_id) return { sent: false, reason: 'NO_ROOM' as const };
 
