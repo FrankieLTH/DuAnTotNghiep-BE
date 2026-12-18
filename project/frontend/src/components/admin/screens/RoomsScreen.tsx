@@ -1,3 +1,4 @@
+import { GradeRooms } from './rooms/GradeRooms';
 import { FloorTemplates, type FloorTemplate, type TemplateAction } from './rooms/FloorTemplates';
 import { formatDate } from '../../../utils/dateDisplay';
 import { DateInput } from '../../ui/DateInput';
@@ -739,6 +740,9 @@ function RoomBoard({
               )}
               <p>Tiện ích chung · {detail.common_features || 'Chưa khai báo'}</p>
             </div>
+            {setup && !!detail.grade_id && (
+              <GradeRooms key={detail.grade_id} gradeId={detail.grade_id} currentRoom={detail.room_id} />
+            )}
             {setup ? (
               <>
                 <div className="pair">

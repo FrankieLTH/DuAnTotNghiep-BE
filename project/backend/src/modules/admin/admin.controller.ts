@@ -166,6 +166,12 @@ export class AdminController {
   @RequirePermissions(Permission.ROOM_TYPES_MANAGE)
   grades(){ return this.properties.grades(); }
 
+  @Get('grades/:id/rooms')
+  @RequirePermissions(Permission.ROOM_TYPES_MANAGE)
+  gradeRooms(@Param('id', ParseIntPipe) id: number) {
+    return this.properties.gradeRooms(id);
+  }
+
   @Get('amenities')
   @RequirePermissions(Permission.ROOM_TYPES_MANAGE)
   listAmenities() {

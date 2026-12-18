@@ -292,6 +292,12 @@ async function main() {
     await ask('/admin/room-types/1', 'DELETE', null, [404]);
     console.log('PASS CN01/PQ01 branch creation, rollback, authorization, retired delete routes');
     await configure({ rooms: refs(rooms), grade_id: 1 });
+    const assignedRooms = await ask('/admin/grades/1/rooms');
+    assert.equal(assignedRooms.length,10);
+    assert.equal(new Set(assignedRooms.map(r=>r.branch_id)).size,2);
+    assert.deepEqual(assignedRooms.filter(r=>r.branch_id===id).map(r=>r.room_id).sort(),rooms.map(r=>r.room_id).sort());
+    await ask('/admin/grades/1/rooms','GET',null,[403],manager);
+    console.log('PASS grade room assignments across branches and manager isolation');
     await configure({ visibility: 'active' });
     await configure({ rooms: refs(rooms), hidden: true }, [409]);
     rooms = (await board()).rooms;
@@ -399,6 +405,7 @@ async function main() {
     assert.equal(newGrade.bed_config,'1 giường đơn, 2 giường đôi');
     assert.equal(newGrade.max_occupancy,5);
     assert.equal(newGrade.child_capacity,5);
+    assert.deepEqual(await ask('/admin/grades/'+newId+'/rooms'),[]);
     assert.equal(newGrade.images.length, 1);
     assert.equal((await fetch(newGrade.images[0])).status, 200);
     await ask('/admin/grades', 'POST', extra, [403], manager);

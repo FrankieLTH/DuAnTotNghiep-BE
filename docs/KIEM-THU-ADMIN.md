@@ -39,7 +39,7 @@
 
 | ID | Thao tác | Kết quả mong đợi | KQ |
 |---|---|---|---|
-| T06 | Vào **Thiết lập phòng → Loại phòng · Toàn hệ thống**. Tìm một hạng hiện có, mở chi tiết và hủy chỉnh sửa. | Thông tin giữ nguyên. Phân biệt giá gốc với giá theo chi nhánh. | □ |
+| T06 | Vào **Thiết lập phòng → Loại phòng · Toàn hệ thống**. Chọn một hạng có phòng ở nhiều chi nhánh → Xem chi tiết. Tìm theo tên chi nhánh, mã phòng và từ khóa không khớp. Thử thêm hạng chưa gán. | Hiện giá gốc, tổng số phòng và chi nhánh khớp với thẻ hạng khi chưa lọc. Phòng được nhóm theo chi nhánh và tầng. Có thông báo riêng cho hạng chưa gán và tìm kiếm không khớp. | □ |
 | T07 | Thêm tiện ích chung thử, thử tên trùng, sửa tên, ẩn rồi hiện lại. | Tên trùng bị chặn. Danh sách chọn phản ánh trạng thái, không mất liên kết đã gán. | □ |
 | T08 | Thử tạo hạng thiếu tên, giá âm, sức chứa sai và tệp ảnh không hợp lệ. | Có thông báo lỗi, không phát sinh hạng hoặc ảnh rác. | □ |
 | T09 | Tạo **QA Góc**, 1.000.000 đ/đêm và **QA Chuẩn**, 600.000 đ/đêm. Nhập 1 giường đơn và 2 giường đôi, kiểm tra tự tính 5 người lớn và 5 trẻ em. Điền mô tả, tiện ích, ảnh. | Hai hạng lưu đủ trường, đúng giá gốc và ảnh. Ghi lại sức chứa để thử đặt quá số khách. | □ |
@@ -75,7 +75,7 @@ Dùng các tầng mới để thử thay đổi kết cấu. Giữ nguyên ba t�
 
 | ID | Thao tác | Kết quả mong đợi | KQ |
 |---|---|---|---|
-| T23 | Chọn A trong Thiết lập phòng. Xem thứ tự tầng, lọc hạng và trạng thái, bấm P203. | Tầng tăng dần từ trên xuống. Bấm thường mở chi tiết, đúng mã, giá, hạng và ban công. | □ |
+| T23 | Chọn A trong Thiết lập phòng. Xem thứ tự tầng, lọc hạng và trạng thái, bấm P203. | Tầng tăng dần từ trên xuống. Bấm thường mở chi tiết, đúng mã, giá, hạng và ban công. Danh sách phòng cùng hạng có P203 được đánh dấu Đang xem, không lẫn phòng khác hạng. | □ |
 | T24 | Bật chọn nhiều, chọn từng ô, cả tầng, bỏ chọn, cuộn trang rồi thoát chế độ chọn. | Bảng gán ở bên phải vẫn thao tác được trên desktop. Chọn cả tầng chỉ xuất hiện khi chọn nhiều. Thoát xong bấm ô lại mở chi tiết. | □ |
 | T25 | Tạo mẫu **QA 5 vị trí** theo quy ước 01/05 là Góc, còn lại Chuẩn. Gán thêm rồi bỏ đặc điểm ở một vị trí. | Lưu đúng tên, số vị trí, hạng và đặc điểm từng ô. | □ |
 | T26 | Quản lý chi nhánh → sửa sơ đồ A → thêm 2 tầng theo mẫu chung 5 phòng. Xem trước rồi lưu. | Tầng 4 và 5 có 5 phòng mỗi tầng, không kế thừa ngoại lệ P203. Kiểm tra liên kết với mẫu. | □ |

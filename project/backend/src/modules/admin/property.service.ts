@@ -429,6 +429,20 @@ export class PropertyService {
       LEFT JOIN rooms r ON r.room_type_id=l.id AND r.deleted_at IS NULL GROUP BY g.id ORDER BY g.is_active DESC,g.name`);
   }
 
+  gradeRooms(id: number) {
+    return this.db.query(
+      `SELECT a.id AS branch_id, a.name AS branch_name, a.branch_code,
+              r.room_id, r.room_number, r.floor, f.label AS floor_label, r.is_hidden
+       FROM room_type_links l
+       JOIN rooms r ON r.room_type_id=l.id AND r.deleted_at IS NULL
+       JOIN apartments a ON a.id=r.apartment_id
+       LEFT JOIN branch_floors f ON f.apartment_id=r.apartment_id AND f.floor=r.floor
+       WHERE l.grade_id=?
+       ORDER BY a.name, a.id, r.floor, r.floor_position, r.room_number, r.room_id`,
+      [id],
+    );
+  }
+
   amenities() {
     return this.db.query(
       'SELECT id,name,category,is_active FROM amenities ORDER BY is_active DESC,category,name,id',

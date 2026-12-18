@@ -1,3 +1,4 @@
+import { GradeRooms } from './GradeRooms';
 import { bedCapacity } from '@shared/occupancy';
 import { useEffect, useState } from 'react';
 import { Drawer } from '../../AdminUI';
@@ -32,6 +33,7 @@ const fields = {
 };
 
 export function Grades({ grades, refresh }: { grades: Grade[]; refresh: () => void }) {
+  const [detail, setDetail] = useState<Grade>();
   const [form, set] = useState<Grade>();
   const [beds, setBeds] = useState(['0', '1']);
   const [changingBeds, changeBeds] = useState(false);
@@ -128,11 +130,25 @@ export function Grades({ grades, refresh }: { grades: Grade[]; refresh: () => vo
               <span>
                 {g.total_rooms} phòng · {g.branches} chi nhánh
               </span>
-              <button onClick={() => open(g)}>Chỉnh sửa</button>
+              <div className="bar">
+                <button onClick={() => setDetail(g)}>Xem chi tiết</button>
+                <button onClick={() => open(g)}>Chỉnh sửa</button>
+              </div>
             </div>
           </article>
         ))}
       </div>
+      {detail?.id && (
+        <Drawer isOpen title={detail.name} onClose={() => setDetail(undefined)}>
+          <div className="property form-stack">
+            <div>
+              <b>{detail.code} · Giá gốc {cash(detail.base_price)}/đêm</b>
+              <p>{detail.bed_config} · {detail.max_occupancy} người lớn · {detail.child_capacity} trẻ em</p>
+            </div>
+            <GradeRooms gradeId={detail.id} />
+          </div>
+        </Drawer>
+      )}
       {error && !form && <p role="alert">{error}</p>}
       {manageAmenities && (
         <RoomCatalogModal kind="amenities" items={amenities} onClose={() => setManageAmenities(false)}
