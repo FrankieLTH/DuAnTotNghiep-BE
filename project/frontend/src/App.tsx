@@ -37,9 +37,11 @@ import { followingDate, onlineStay } from './utils/onlineStay';
 
 export type { ViewState } from './services/bookingNavigation';
 
+import { useBookingClearance } from './hooks/useBookingClearance';
 function App() {
   const [route, setRoute] = useState(readBookingRoute);
   const { view: currentView, filters: searchParams, bookingId, roomId: selectedRoomId } = route;
+  useBookingClearance(currentView);
   const [showHomeOpening, setShowHomeOpening] = useState(() => route.view === 'home');
   const bookingScope = (route.state.customerScope || (bookingId ? sessionStorage.getItem('payment_scope_' + bookingId) : null)
     || (getCustomerToken('lookup') ? 'lookup' : getCustomerToken('account') ? 'account' : 'lookup')) as CustomerScope;

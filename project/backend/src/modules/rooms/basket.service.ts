@@ -74,6 +74,7 @@ export class BasketService {
           childFee: room.childFee,
           basePrice: Number(unit.type.base_price),
           unitPrice: room.roomTotal,
+          nightlyPrices: snapshot.nightly_prices,
           area: Number(unit.type.area || 0),
           bedConfig: unit.type.bed_config,
           features: snapshot.features,

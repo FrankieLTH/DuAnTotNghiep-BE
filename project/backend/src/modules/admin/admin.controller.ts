@@ -81,6 +81,18 @@ export class AdminController {
   // ============================================================
   // 1. QUẢN LÝ CHI NHÁNH (BRANCHES / APARTMENT)
   // ============================================================
+  @Get('nightly-policy')
+  @RequirePermissions(Permission.BRANCHES_MANAGE)
+  campaignData(){return this.branchService.campaignData();}
+
+  @Put('nightly-policy')
+  @RequirePermissions(Permission.BRANCHES_MANAGE)
+  async saveCampaigns(@Body() data:import('@shared/night-pricing').Policy,@CurrentStaff() staff:StaffContext){
+    const result=await this.branchService.saveCampaigns(data,staff.actor);
+    this.realtimeSyncService.emitPostCommit('catalog.changed',0,{});
+    return result;
+  }
+
   @Get('price-zones')
   @RequirePermissions(Permission.BRANCHES_MANAGE)
   prices(){ return this.branchService.prices(); }

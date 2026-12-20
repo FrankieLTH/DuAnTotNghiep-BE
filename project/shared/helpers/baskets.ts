@@ -89,6 +89,7 @@ export interface SearchCriteria {
 }
 
 export interface AvailableRoomType {
+  stayRoomPrice?: number;
   variantKey?: string;
   roomIds?: number[];
   featurePricePerNight?: number;
@@ -128,6 +129,7 @@ export interface BasketItem {
   bedConfig?: string;
   image?: string;
   basePrice: number;
+  nightlyPrices?: import("../night-pricing").NightlyRate[];
   unitPrice: number; // Đơn giá trọn kỳ lưu trú cho 1 phòng loại này
   specialFeatures?: string;
   hasExtraMattress?: boolean;
@@ -409,7 +411,7 @@ export function buildBaskets(
         criteria.checkIn,
         criteria.checkOut
       );
-      const unitPrice=typePrice+Number(group.rt.featurePricePerNight||0)*stayNights;
+      const unitPrice=(group.rt.stayRoomPrice??typePrice)+Number(group.rt.featurePricePerNight||0)*stayNights;
       const totalItemPrice = unitPrice * group.qty;
       subtotalPrice += totalItemPrice;
 

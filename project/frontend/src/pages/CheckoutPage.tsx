@@ -1,3 +1,4 @@
+import { stayBreakdown } from '@shared/night-pricing';
 import { formatDate } from '../utils/dateDisplay';
 import { DateInput } from '../components/ui/DateInput';
 import { paymentService, type PaymentState } from '../services/paymentService';
@@ -967,7 +968,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                     <Button variant="ghost" type="button" onClick={onGoBack}>
                       {draft.server_booking_id ? '← Quay lại danh sách đơn' : '← Quay lại chọn phòng'}
                     </Button>
-                    <Button variant="primary" type="submit" disabled={savingBooker} className="font-semibold">
+                    <Button variant="primary" type="submit" data-booking-action disabled={savingBooker} className="font-semibold">
                       {savingBooker ? 'Đang lưu đơn giữ chỗ…' : `Tiếp tục: Điền thông tin người đi cùng (${slots.length} người) →`}
                     </Button>
                   </div>
@@ -1295,7 +1296,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                   <Button
                     variant="primary"
                     type="button"
-                    onClick={handleGuestsSubmit}
+                    data-booking-action onClick={handleGuestsSubmit}
                       disabled={savingGuests}
                     className="font-semibold"
                   >
@@ -1479,7 +1480,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                       variant="primary"
                       type="button"
                       disabled={isProcessingPayment}
-                      onClick={handleFinishPayment}
+                      data-booking-action onClick={handleFinishPayment}
                       className="font-bold py-3 px-8 shadow-md text-sm"
                     >
                       {isProcessingPayment ? (
@@ -1593,7 +1594,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                           {br.count} phòng • Sức chứa {br.max_occupancy} khách{br.has_extra_bed ? ' · Có nệm phụ' : ''}
                         </span>
                         <span className="text-[11px] text-[#9E472A] font-semibold block">
-                          {Math.round(br.price * br.count * draft.nights + (br.has_extra_bed ? EXTRA_BED_PRICE_PER_NIGHT * draft.nights : 0)).toLocaleString('vi-VN')}đ
+                          {Math.round(br.price * br.count * draft.nights + ((br.extra_beds ?? (br.has_extra_bed ? br.count : 0)) * EXTRA_BED_PRICE_PER_NIGHT * draft.nights)).toLocaleString('vi-VN')}đ
                         </span>
                       </div>
                     </div>
@@ -1630,18 +1631,8 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
               {/* Chi tiết từng đêm theo form chuẩn */}
               {(() => {
                 const nightsCount = Math.max(1, draft.nights || 1);
-                const nightlyRoomPrice = Math.round((draft.room_subtotal ?? draft.total_price) / nightsCount);
-                const dayNames = ['Chủ Nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
-                const nightsList = Array.from({ length: nightsCount }, (_, idx) => {
-                  const d = new Date(new Date(draft.check_in_date).getTime() + idx * 86400000);
-                  const dayName = isNaN(d.getTime()) ? `Đêm ${idx + 1}` : dayNames[d.getUTCDay()];
-                  const dateFormatted = isNaN(d.getTime()) ? '' : formatDate(d.toISOString().slice(0, 10));
-                  return {
-                    label: `Đêm ${idx + 1} · ${dayName} ${dateFormatted}`.trim(),
-                    price: nightlyRoomPrice
-                  };
-                });
-                const roomTotalAllNights = nightlyRoomPrice * nightsCount;
+                const roomTotalAllNights = draft.room_subtotal ?? draft.total_price;
+                const nightsList = stayBreakdown(draft.booking_rooms ?? [], draft.check_in_date, nightsCount, roomTotalAllNights);
                 const vatAmount = Math.round(finalTotalAmount * 10 / 110);
 
                 return (
@@ -1652,9 +1643,9 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
 
                     {/* Từng đêm */}
                     {nightsList.map((night, idx) => (
-                      <div key={idx} className="flex justify-between text-[#443E38] py-0.5">
-                        <span>{night.label}</span>
-                        <span className="font-semibold text-[#1A1615]">{night.price.toLocaleString('vi-VN')}đ</span>
+                      <div key={night.date} className="flex justify-between gap-3 text-[#443E38] py-0.5">
+                        <span>Đêm {idx + 1} · {formatDate(night.date)}<span className="block font-sans text-[#736B63]">{night.label}</span></span>
+                        <span className="shrink-0 font-semibold text-[#1A1615]">{night.price.toLocaleString('vi-VN')}đ</span>
                       </div>
                     ))}
 

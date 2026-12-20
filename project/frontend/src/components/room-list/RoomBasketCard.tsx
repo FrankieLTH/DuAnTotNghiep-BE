@@ -35,6 +35,7 @@ function itemFromOption(option: RoomTypeOption, quantity: number): BasketItem {
     featurePricePerNight: option.featurePricePerNight,
     basePrice: option.basePricePerNight,
     unitPrice: option.totalPrice,
+    nightlyPrices: option.nightlyPrices,
     quantity,
     guests: [],
   };
@@ -287,7 +288,7 @@ export function RoomBasketCard({
                         {options.length > 0 && !selectedOption && <option value={item.roomTypeId} disabled>{item.roomTypeName} · hiện không còn trống</option>}
                         {options.map(option => (
                           <option key={option.roomTypeId} value={option.roomTypeId}>
-                              {option.variantLabel} · {Math.round(option.totalPrice / Math.max(1, nights)).toLocaleString('vi-VN')}đ/{nightLabel} · còn {option.availableCount}
+                              {option.variantLabel} · {nights > 1 && 'Trung bình '}{Math.round(option.totalPrice / Math.max(1, nights)).toLocaleString('vi-VN')}đ/{nightLabel} · còn {option.availableCount}
                           </option>
                         ))}
                       </select>
@@ -387,7 +388,7 @@ export function RoomBasketCard({
 
                 <div className="text-right">
                   <span className="text-xs text-[#736B63] block">
-                    Đơn giá {item.quantity > 1 ? 'mỗi phòng' : 'phòng này'}:
+                    {nights > 1 ? 'Giá trung bình mỗi phòng' : 'Đơn giá mỗi phòng'}:
                   </span>
                   <span className="font-bold text-sm text-[#1A1615]">
                     {Math.round((item.unitPrice + (item.hasExtraMattress ? EXTRA_MATTRESS_NIGHTLY_RATE * nights : 0)) / nights).toLocaleString('vi-VN')}đ{' '}
@@ -498,7 +499,7 @@ export function RoomBasketCard({
 
           <button
             type="button"
-            onClick={() => onSelectBasket(basket, dates)}
+            data-booking-action onClick={() => onSelectBasket(basket, dates)}
             disabled={!canBook}
             className="w-full sm:w-auto bg-[#9E472A] hover:bg-[#853C23] text-white font-bold py-3.5 px-8 rounded-xl shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 text-sm cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
           >

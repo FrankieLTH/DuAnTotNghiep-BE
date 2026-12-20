@@ -95,6 +95,7 @@ export interface RoomTypeOption {
   featurePricePerNight: number;
   area?: number;
   bedConfig?: string;
+  nightlyPrices?: import('@shared/night-pricing').NightlyRate[];
   basePricePerNight: number;
   nights: number;
   totalPrice: number;
@@ -672,6 +673,7 @@ export interface BookingGuestSlot {
 }
 
 export interface SelectedRoomDetail {
+  nightly_prices?: import('@shared/night-pricing').NightlyRate[];
   room_ids?: number[];
   base_price_per_night?: number;
   feature_price_per_night?: number;

@@ -275,6 +275,8 @@ export function PriceZones({
           </div>
         ))}
         {error && <p role="alert">{error}</p>}
+        <button type="button" disabled={busy||draft.length>=255} onClick={()=>setDraft([...draft,'0'])}>+ Thêm khu vực mới</button>
+        {draft.length>rates.length&&<button type="button" disabled={busy} onClick={()=>setDraft(draft.slice(0,-1))}>Bỏ khu vực vừa thêm</button>}
         <button
           className="primary"
           disabled={busy || draft.some((v) => !v || Number(v) <= -100)}

@@ -1,3 +1,6 @@
+import { night, plus, Policy } from '@shared/night-pricing';
+import { policy } from './night-policy';
+import { bangkokDateString } from '../../common/utils/bangkok-date';
 import { Injectable } from '@nestjs/common';
 import { DataSource, EntityManager } from 'typeorm';
 import { Room, RoomType } from '../../entities/room.entity';
@@ -8,6 +11,7 @@ import { getSuggestedCapacityDefaults } from '@shared/occupancy';
 import { branchOpenForStay } from './branch-availability';
 
 export interface AvailableRoomUnit {
+  pricing?: Policy; arrival?: string;
   room: Room; type: RoomType; features: {id:number;name:string;extra_price_per_night:number}[]; featurePricePerNight:number;
 }
 @Injectable()
@@ -50,6 +54,10 @@ export class RoomInventoryService {
     // Existing type-only reservations consume capacity before offering specific rooms.
     const result:AvailableRoomUnit[]=[];
     for(const typeId of typeIds){const pool=units.filter(u=>u.type.id===typeId).sort((a,b)=>a.room.id-b.room.id);result.push(...pool.slice(unassigned.get(typeId)||0));}
+    if(result.length){
+      const pricing=await policy(manager);
+      for(const unit of result){unit.pricing=pricing;unit.arrival=bangkokDateString(start);}
+    }
     return result;
   }
   async loadFeatures(units: AvailableRoomUnit[], manager: EntityManager = this.db.manager) {
@@ -96,6 +104,9 @@ export class RoomInventoryService {
   }
   snapshot(unit:AvailableRoomUnit,nights:number,factor:number,extraBed=false){
     const base=Number(unit.type.base_price);const baseNightly=Math.round(base*factor);const features=unit.features.map(f=>({...f}));const featureNightly=unit.featurePricePerNight;
-    return {room_id:unit.room.id,room_number:unit.room.room_number,room_type_id:unit.type.id,base_price_per_night:base,stay_price_factor:factor,base_nightly_price:baseNightly,features,feature_price_per_night:featureNightly,extra_bed:extraBed,extra_bed_price_per_night:extraBed?EXTRA_BED_PRICE_PER_NIGHT:0,nights,room_total:(baseNightly+featureNightly)*nights,extra_bed_total:extraBed?EXTRA_BED_PRICE_PER_NIGHT*nights:0};
+    const nightly_prices=unit.pricing&&unit.arrival?Array.from({length:nights},(_,i)=>
+      night(unit.pricing!,plus(unit.arrival!,i),unit.type.apartment_id,unit.type.id,baseNightly)):undefined;
+    const stayTotal=nightly_prices?.reduce((sum,x)=>sum+x.price,0)??baseNightly*nights;
+    return {nightly_prices,room_id:unit.room.id,room_number:unit.room.room_number,room_type_id:unit.type.id,base_price_per_night:base,stay_price_factor:factor,base_nightly_price:baseNightly,features,feature_price_per_night:featureNightly,extra_bed:extraBed,extra_bed_price_per_night:extraBed?EXTRA_BED_PRICE_PER_NIGHT:0,nights,room_total:stayTotal+featureNightly*nights,extra_bed_total:extraBed?EXTRA_BED_PRICE_PER_NIGHT*nights:0};
   }
 }

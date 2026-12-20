@@ -1,3 +1,4 @@
+import { PriceNotice } from '../PriceNotice';
 import { followingDate, onlineStay } from '../../utils/onlineStay';
 import { OvernightOption } from '../room-detail/OvernightOption';
 import { SearchDateField } from './SearchDateField';
@@ -424,6 +425,7 @@ export const SearchBookingBar: React.FC<SearchBookingBarProps> = ({
           </button>
         </div>
       </form>
+      <PriceNotice start={checkIn} end={checkOut} branch={branchId} showToday/>
     </div>
   );
 };

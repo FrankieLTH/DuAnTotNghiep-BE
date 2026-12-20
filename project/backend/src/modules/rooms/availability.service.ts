@@ -1,3 +1,5 @@
+import { policy } from './night-policy';
+import { night,plus } from '@shared/night-pricing';
 import { Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { SearchCriteria, AvailableRoomType, computeStayWindow } from '@shared/recommendation';
@@ -44,7 +46,7 @@ export class AvailabilityService {
    * HAVING availableCount > 0
    */
   async getAvailableRoomTypes(criteria: SearchCriteria): Promise<AvailableRoomType[]> {
-    const { startAt, endAt } = computeStayWindow(
+    const { startAt, endAt, nightsOrDays, priceFactor } = computeStayWindow(
       criteria.checkIn,
       criteria.checkOut,
       criteria.stayType
@@ -115,7 +117,11 @@ export class AvailabilityService {
 
     const rows = await this.dataSource.query(sql, [...queryParams, endAt, startAt]);
 
+    if(!rows.length)return [];
+    const pricing=await policy(this.dataSource.manager);
     return rows.map((r: any) => ({
+      stayRoomPrice:Array.from({length:nightsOrDays},(_,i)=>night(pricing,plus(criteria.checkIn.slice(0,10),i),
+        Number(r.apartmentId),Number(r.roomTypeId),Math.round(Number(r.basePrice)*priceFactor)).price).reduce((a,b)=>a+b,0),
       roomTypeId: Number(r.roomTypeId),
       parentId: r.parentId !== null && r.parentId !== undefined ? Number(r.parentId) : null,
       variantKey: `rt-${r.roomTypeId}-${r.apartmentId}`,

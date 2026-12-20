@@ -2412,6 +2412,7 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
                     <div>
                       <span className="font-medium">{r.room_type_name}</span>
                       {r.room_number && <span className="ml-2 font-mono text-[#B4532A]">({r.room_number})</span>}
+                      {r.pricing_snapshot?.nightly_prices?.map((n:any)=><p key={n.date} className="text-xs">{n.date.split('-').reverse().join('/')} · {n.label} · {formatMoney(n.price)}</p>)}
                       {r.pricing_snapshot?.features?.length>0&&<p className="text-[11px] text-[#78716C] mt-1">{r.pricing_snapshot.features.map((f:any)=>`${f.name}: +${formatMoney(f.extra_price_per_night)}/đêm`).join(' · ')}</p>}
                       {r.pricing_snapshot?.extra_bed&&<p className="text-[11px] text-[#78716C]">Nệm phụ: +{formatMoney(r.pricing_snapshot.extra_bed_price_per_night)}/đêm · {r.pricing_snapshot.nights} đêm</p>}
                       {!r.room_id && <span className="ml-1 italic text-[#78716C]">chưa gán</span>}

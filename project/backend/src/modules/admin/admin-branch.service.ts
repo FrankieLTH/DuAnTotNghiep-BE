@@ -1,3 +1,5 @@
+import { Policy, validate } from '@shared/night-pricing';
+import { policy } from '../rooms/night-policy';
 import { nextRoomPrefix } from '@shared/rooms';
 import {
   record,
@@ -48,8 +50,32 @@ export class AdminBranchService {
     private readonly auditLogService: AuditLogService,
   ) {}
 
-  private zone(id: number) {
-    if (!Number.isInteger(id) || id < 1 || id > 4) throw new BadRequestException('Chọn khu vực từ 1 đến 4.');
+  async campaignData(){
+    const rooms=await this.dataSource.query('SELECT t.id,t.name,t.apartment_id branch,t.base_price base,a.name location FROM room_types t JOIN apartments a ON a.id=t.apartment_id WHERE t.is_active=1 ORDER BY a.name,t.name');
+    const current=await policy(this.dataSource.manager);
+    const affected:Record<string,number>={};
+    for(const c of current.campaigns){
+      const [result]=await this.dataSource.query(
+        'SELECT COUNT(*) AS total FROM bookings WHERE ('+liveBookings+') AND (?=0 OR apartment_id=?) AND booked_start_time < DATE_ADD(?,INTERVAL 1 DAY) AND booked_end_time >= DATE_ADD(?,INTERVAL 1 DAY)',
+        [c.branch,c.branch,c.until,c.from]);
+      affected[c.id]=Number(result.total);
+    }
+    return {policy:current,rooms,affected};
+  }
+  async saveCampaigns(p:Policy,actor:string){
+    const error=validate(p);
+    if(error)throw new BadRequestException(error);
+    return this.dataSource.transaction(async m=>{
+      const old=await policy(m,true);
+      if(old.revision!==p.revision)throw new ConflictException('Dữ liệu đã thay đổi, vui lòng tải lại.');
+      const config={campaigns:p.campaigns,weekend:p.weekend,round:p.round};
+      await m.query('UPDATE nightly_policy SET config=?,revision=revision+1 WHERE id=1',[JSON.stringify(config)]);
+      await record(m,actor,'UPDATE_NIGHTLY_POLICY','NIGHTLY_POLICY',1,old,config);
+      return {...config,revision:old.revision+1};
+    });
+  }
+  private async zone(id: number,m:EntityManager) {
+    if (!Number.isInteger(id) || id < 1 || id > 255 || !(await m.query('SELECT id FROM price_zones WHERE id=?',[id])).length) throw new BadRequestException('Khu vực không tồn tại.');
     return id;
   }
 
@@ -61,17 +87,20 @@ export class AdminBranchService {
   async setPrices(rates: number[], previous: number[], actor: string) {
     if (
       !Array.isArray(rates) ||
-      rates.length !== 4 ||
+      rates.length < 4 || rates.length > 255 ||
       rates.some((n) => !Number.isFinite(n) || n <= -100 || n > 99999.99 || Number(n.toFixed(2)) !== n)
     )
-      throw new BadRequestException('Nhập đủ bốn tỷ lệ lớn hơn -100%, tối đa hai chữ số thập phân.');
+      throw new BadRequestException('Nhập tỷ lệ lớn hơn -100%, tối đa hai chữ số thập phân.');
     return this.dataSource.transaction(async (m) => {
       const old = (await m.query('SELECT percent_change FROM price_zones ORDER BY id FOR UPDATE')).map((r) =>
         Number(r.percent_change),
       );
       if (JSON.stringify(old) !== JSON.stringify(previous))
         throw new ConflictException('Tỷ lệ đã thay đổi. Vui lòng tải lại trang.');
-      for (let i = 0; i < 4; i++)
+      if (rates.length < old.length) throw new BadRequestException('Không thể xóa khu vực đã tạo.');
+      for (let i=old.length;i<rates.length;i++)
+        await m.query('INSERT INTO price_zones (id,percent_change) VALUES (?,?)',[i+1,rates[i]]);
+      for (let i = 0; i < old.length; i++)
         await m.query('UPDATE price_zones SET percent_change=? WHERE id=?', [rates[i], i + 1]);
       await record(m, actor, 'UPDATE_PRICE_ZONES', 'PRICE_ZONES', 1, old, rates);
       return rates;
@@ -168,7 +197,7 @@ export class AdminBranchService {
           code,
           prefix,
           dto.rooms_per_floor ?? null,
-          this.zone(dto.price_zone ?? 3),
+          await this.zone(dto.price_zone ?? 3,manager),
         ],
       );
       await applyFloors(manager, result.insertId, dto.floors, actor, !!dto.initial_plan);
@@ -216,7 +245,7 @@ export class AdminBranchService {
           );
       }
       const status = before.status;
-      const price_zone = this.zone(dto.price_zone ?? before.price_zone);
+      const price_zone = await this.zone(dto.price_zone ?? before.price_zone,manager);
       await manager.query(
         `UPDATE apartments SET price_zone=?, name = ?, address = ?, hotline = ?, status = ?, closure_start = ?, closure_end = ? WHERE id = ?`,
         [

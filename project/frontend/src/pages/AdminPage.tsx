@@ -9,6 +9,7 @@ import { RoomsScreen } from '../components/admin/screens/RoomsScreen';
 import { BranchesScreen } from '../components/admin/screens/BranchesScreen';
 import { CustomersScreen } from '../components/admin/screens/CustomersScreen';
 import { ReviewsScreen } from '../components/admin/screens/ReviewsScreen';
+import { Campaigns } from '../components/Campaigns';
 import { VouchersScreen } from '../components/admin/screens/VouchersScreen';
 import { StaffScreen } from '../components/admin/screens/StaffScreen';
 import { AuditLogsScreen } from '../components/admin/screens/AuditLogsScreen';
@@ -123,6 +124,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onGoHome }) => {
           subtitle: 'Xem nhận xét, điểm đánh giá theo chi nhánh và phản hồi khách hàng',
           isViewOnly: false,
         };
+      case 'campaigns': return {title:'Chiến dịch tăng giá',subtitle:'Quản lý giá theo đêm lưu trú',isViewOnly:false};
       case 'vouchers':
         return {
           title: 'Mã giảm giá & Khuyến mãi',
@@ -231,6 +233,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onGoHome }) => {
         )}
 
         {/* Screen 7: Mã giảm giá */}
+        {activeScreen === 'campaigns' && currentUser.role==='admin' && <Campaigns/>}
         {activeScreen === 'vouchers' && (
           <VouchersScreen currentUser={currentUser} onShowToast={showToast} />
         )}

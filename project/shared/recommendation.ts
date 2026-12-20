@@ -26,6 +26,7 @@ export interface SearchCriteria {
 }
 
 export interface AvailableRoomType {
+  stayRoomPrice?: number;
   variantKey?: string;
   parentId?: number;
   variantGroup?: string;
@@ -310,7 +311,7 @@ export function buildPlans(
           childSurchargePerNight: cap.childSurcharge,
           nights,
         });
-        const roomCost = (Math.round(rt.basePrice * factor) + (rt.featurePricePerNight || 0)) * nights;
+        const roomCost = (rt.stayRoomPrice ?? Math.round(rt.basePrice * factor) * nights) + (rt.featurePricePerNight || 0) * nights;
         const extraBedCost = eb.extraBedsNeeded * cap.extraBedPrice * nights;
         const totalPrice = roomCost + extraBedCost + childCalc.totalChildSurcharge;
         const bedText = (rt.bedConfig || '').toLowerCase();
@@ -400,7 +401,7 @@ export function buildPlans(
           totalCapacity += cap.adultCapacity + eb.extraBedsNeeded;
         }
 
-        const roomCost = (Math.round(item.type.basePrice * factor) + (item.type.featurePricePerNight || 0)) * nights * item.qty;
+        const roomCost = ((item.type.stayRoomPrice ?? Math.round(item.type.basePrice * factor) * nights) + (item.type.featurePricePerNight || 0) * nights) * item.qty;
         const extraBedCost = itemExtraBeds * cap.extraBedPrice * nights;
         totalPrice += roomCost + extraBedCost;
         totalArea += (item.type.area || 28) * item.qty;

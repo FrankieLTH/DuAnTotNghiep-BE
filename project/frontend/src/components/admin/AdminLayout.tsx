@@ -36,6 +36,7 @@ export type AdminScreenKey =
   | 'branches'
   | 'customers'
   | 'reviews'
+  | 'campaigns'
   | 'vouchers'
   | 'staff'
   | 'access-codes'
@@ -120,6 +121,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
         </svg>
       ),
     },
+    { key: 'campaigns', label: 'Chiến dịch tăng giá', icon: <IconVoucher className="w-4 h-4" />, adminOnly: true },
     { key: 'vouchers', label: 'Mã giảm giá', icon: <IconVoucher className="w-4 h-4" /> },
     {
       key: 'staff',

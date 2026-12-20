@@ -1,3 +1,4 @@
+import { policy } from './night-policy';
 import { Controller, Get, Param, Query, ParseIntPipe, BadRequestException, NotFoundException, Res, StreamableFile } from '@nestjs/common';
 import type { Response } from 'express';
 import { RoomsService } from './rooms.service';
@@ -22,6 +23,13 @@ export class RoomsController {
     private readonly db: DataSource,
     private readonly inventory: RoomInventoryService,
   ) {}
+
+  @Get('nightly-policy')
+  async activePricing(){
+    const p=await policy(this.db.manager);
+    const branches=await this.db.query('SELECT id,name FROM apartments WHERE status=?',['active']);
+    return {...p,branches:Object.fromEntries(branches.map(b=>[b.id,b.name])),campaigns:p.campaigns.filter(c=>c.state==='active').map(({id,name,from,until,branch,mode,value,state,prices})=>({id,name,from,until,branch,mode,value,state,prices}))};
+  }
 
   @Get('room-type-images/:key')
   async roomTypeImage(@Param('key') key: string, @Res({ passthrough: true }) response: Response) {
@@ -155,7 +163,7 @@ export class RoomsController {
         area: Number(variant.area || 0), bedConfig: variant.bed_config,
         features: [], featureGroups: includeFeatures ? this.inventory.featureGroups(available) : undefined,
          featurePricePerNight: offer.snapshot.feature_price_per_night,
-        basePricePerNight: offer.snapshot.base_nightly_price, nights: stay.nightsOrDays, totalPrice: offer.roomTotal,
+        nightlyPrices:offer.snapshot.nightly_prices, basePricePerNight: offer.snapshot.base_nightly_price, nights: stay.nightsOrDays, totalPrice: offer.roomTotal,
       }];
     });
   }

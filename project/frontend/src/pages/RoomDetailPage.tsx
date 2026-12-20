@@ -1,3 +1,4 @@
+import {PriceNotice} from '../components/PriceNotice';
 import { formatDate } from '../utils/dateDisplay';
 import { roomOptionPlan } from '../services/roomOptionPlan';
 import { bookingParty, groupChildAges } from '@shared/guest-booking';
@@ -221,7 +222,7 @@ export const RoomDetailPage: React.FC<RoomDetailPageProps> = ({
       items: [{
         roomTypeId: option.roomTypeId, roomTypeName: option.name,
         quantity: plan.assignments.length, maxOccupancy: option.maxOccupancy, basePrice: option.basePricePerNight,
-        unitPrice: option.totalPrice, image: displayRoom?.images[0], features: option.features,
+        unitPrice: option.totalPrice, nightlyPrices: option.nightlyPrices, image: displayRoom?.images[0], features: option.features,
         featurePricePerNight: option.featurePricePerNight, guests: plan.assignments,
       }],
       totalRooms: plan.assignments.length, totalCapacity: plan.capacity, spare: plan.capacity - (party?.capacity ?? adults),
@@ -423,7 +424,8 @@ export const RoomDetailPage: React.FC<RoomDetailPageProps> = ({
                 <Badge variant="signature">Loại phòng</Badge>
               </div>
 
-                            {/* Date-range bar (Booking.com style): pick check-in then check-out on a range calendar */}
+                            <PriceNotice start={checkInDate} end={checkOutDate} branch={room.apartment_id} type={calendarVariantId}/>
+              {/* Date-range bar (Booking.com style): pick check-in then check-out on a range calendar */}
               <div className="space-y-3">
                 <div className="grid grid-cols-2 gap-2">
                   <button type="button" onClick={() => { setRangeAnchor(''); setCalendarOpen(true); }} className={`text-left bg-[#FAF7F2] border rounded-xl px-3 py-2.5 ${!checkInDate ? 'border-[#C85A32] ring-1 ring-[#C85A32]' : 'border-[#E8DFD1]'}`}>
@@ -581,7 +583,7 @@ export const RoomDetailPage: React.FC<RoomDetailPageProps> = ({
                           </span>
                           <span className="mt-1 flex flex-wrap justify-between gap-1 text-xs text-[#795341]">
                             <span>{option.name} · Còn {option.availableCount} phòng</span>
-                            <span>{option.basePricePerNight.toLocaleString('vi-VN')}đ/đêm</span>
+                            <span>{option.totalPrice.toLocaleString('vi-VN')}đ/kỳ ở</span>
                           </span>
                         </span>
                       </label>;
@@ -592,16 +594,17 @@ export const RoomDetailPage: React.FC<RoomDetailPageProps> = ({
               {chosenOption && chosenPlan && (
                 <div className="space-y-3 rounded-xl border border-[#E8DFD1] bg-[#FAF7F2] p-4 text-sm">
                   <div className="flex justify-between"><span>Tiền phòng</span><span>{chosenPlan.roomTotal.toLocaleString('vi-VN')}đ</span></div>
+                  {chosenOption.nightlyPrices?.length ? <details><summary className="cursor-pointer text-[#9E472A]">Xem giá từng đêm mỗi phòng</summary>{chosenOption.nightlyPrices.map(n=><div key={n.date} className="flex justify-between py-1 text-xs"><span>{n.date.split('-').reverse().join('/')} · {n.label}</span><b>{n.price.toLocaleString('vi-VN')}đ</b></div>)}</details>:null}
                   <div className="flex justify-between"><span>Phụ thu trẻ em</span><span>{chosenPlan.childSurcharge.toLocaleString('vi-VN')}đ</span></div>
                   <div className="flex justify-between font-bold"><span>Tổng · {chosenPlan.assignments.length} phòng · {chosenOption.nights} đêm</span><span>{chosenPlan.total.toLocaleString('vi-VN')}đ</span></div>
                   <p className="text-xs leading-relaxed text-emerald-800">Khách hủy · hoàn 50% khi duyệt. Cơ sở hủy do bảo trì hoặc tạm đóng · hoàn 100% vào ví.</p>
-                  <Button variant="primary" size="lg" className="w-full" onClick={() => handleProceedSingleRoom(chosenOption)}>
+                  <Button variant="primary" size="lg" className="w-full" data-booking-action onClick={() => handleProceedSingleRoom(chosenOption)}>
                     Đặt {chosenPlan.assignments.length} phòng
                   </Button>
                 </div>
               )}
               {sourceBasket && !chosenOption?.features.length && sourceMatches && (
-                <Button variant="primary" size="lg" className="w-full font-bold" onClick={() => proceedWithBasket(sourceBasket)}>
+                <Button variant="primary" size="lg" className="w-full font-bold" data-booking-action onClick={() => proceedWithBasket(sourceBasket)}>
                   Tiếp tục với giỏ từ kết quả tìm kiếm ({sourceBasket.totalRooms} phòng)
                 </Button>
               )}
